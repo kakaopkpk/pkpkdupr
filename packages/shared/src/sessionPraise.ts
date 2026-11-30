@@ -51,7 +51,7 @@ export const SESSION_PRAISE_CLUTCH_MIN_POINTS = 12;
 /** 세션 지배자 점수: 평점 상승 이만큼당 1점 */
 export const SESSION_PRAISE_DOMINATOR_POINT_UNIT = 0.012;
 /** 이 수 이상 칭찬받으면 세션 상세·소식에서 강조하고 칭찬 업적에 센다 */
-export const SESSION_PRAISE_HIGHLIGHT_MIN = 5;
+export const SESSION_PRAISE_HIGHLIGHT_MIN = 3;
 /** 칭찬 마감: 세션 끝 시각부터 1시간 */
 export const SESSION_PRAISE_WINDOW_MS = 60 * 60 * 1000;
 /** 이 시각 뒤에 끝난 세션부터 칭찬한다(기능 배포일 00:00 KST). 그 전 세션에는 칭찬 섹션이 없다 */

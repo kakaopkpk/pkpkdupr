@@ -262,13 +262,13 @@ describe("세션 칭찬 API", () => {
     );
   });
 
-  it("칭찬 5개째에 이쁨받기 업적을 그 세션 마지막 경기로 받는다", async () => {
+  it("칭찬 3개째에 이쁨받기 업적을 그 세션 마지막 경기로 받는다", async () => {
     vi.spyOn(
       PlayerSeenAchievementRepository.prototype,
       "findByPlayerId",
     ).mockResolvedValue([]);
-    const voters = ["Pv000001", "Pv000002", "Pv000003", "Pv000004", "Pv000005"];
-    const fifthAt = new Date(openAt.getTime() + 5 * 60_000);
+    const voters = ["Pv000001", "Pv000002", "Pv000003"];
+    const thirdAt = new Date(openAt.getTime() + 3 * 60_000);
     mockSessions(
       voters.map((voter, index) =>
         praise(voter, alice.id, new Date(openAt.getTime() + (index + 1) * 60_000)),
@@ -282,7 +282,7 @@ describe("세션 칭찬 API", () => {
     expect(praised).toMatchObject({
       playerId: alice.id,
       earnedMatchId: matches[3].id,
-      earnedAt: fifthAt.toISOString(),
+      earnedAt: thirdAt.toISOString(),
     });
   });
 });

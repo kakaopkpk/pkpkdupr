@@ -153,7 +153,7 @@ export const PlayerLineButton: React.FC<{
   hasFlameAura?: boolean;
   /** 세션 연승. 주면 아바타에 앰버 링과 숫자 태그를 붙인다 */
   sessionWinStreak?: number;
-  /** 그 세션에서 받은 칭찬 수. 5개 이상이면 아바타에 앰버 링과 엄지 배지를 붙인다 */
+  /** 그 세션에서 받은 칭찬 수. 3개 이상이면 아바타에 앰버 링과 엄지 배지를 붙인다 */
   praiseCount?: number;
 }> = ({
   player,
