@@ -53,6 +53,11 @@ const SIGNAL_ROUTES: readonly SignalRoute[] = [
   },
   {
     method: "POST",
+    pattern: /^\/api\/match-sessions\/[^/]+\/recommended-matches$/i,
+    kinds: MATCH_START_KINDS,
+  },
+  {
+    method: "POST",
     pattern: /^\/api\/match-sessions\/[^/]+\/guests$/i,
     kinds: ["sessions", "players"],
   },

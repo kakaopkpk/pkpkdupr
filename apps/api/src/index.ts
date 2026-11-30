@@ -108,14 +108,11 @@ import {
 } from "@pkpkdupr/shared/achievements";
 import {
   MATCHMAKING_DEFAULT_COURTS,
-  MATCHMAKING_GUEST_RATING,
-  clampMatchmakingCourts,
   getMatchmakingSeed,
   recommendDoublesMatches,
-  type MatchSessionRecommendationResponse,
   type MatchmakingPlayedMatch,
-  type RecommendationPlayer,
-  type RecommendedTeam,
+  type StartRecommendedMatchesRequest,
+  type StartRecommendedMatchesResponse,
 } from "@pkpkdupr/shared/matchmaking";
 import {
   DUPR_DEFAULT_RATING,
@@ -1868,18 +1865,6 @@ app.get("/api/match-sessions/:sessionId", async (req, res) => {
   }
 });
 
-/** courts 쿼리: 생략이면 기본값, 숫자가 아니면 400, 숫자면 1~4로 자른다 */
-const parseRecommendationCourts = (value: unknown): number => {
-  if (value === undefined) {
-    return MATCHMAKING_DEFAULT_COURTS;
-  }
-  const courts = typeof value === "string" && value.trim() ? Number(value) : NaN;
-  if (Number.isNaN(courts)) {
-    throw new MatchSessionRequestError("courts는 숫자여야 합니다.", 400);
-  }
-  return clampMatchmakingCourts(courts);
-};
-
 /** 0 이상 정수 쿼리 값. 숫자만으로 된 문자열이 아니거나 안전한 정수 범위를 넘으면 NaN */
 const parseUnsignedIntegerQuery = (value: unknown): number => {
   const parsed =
@@ -1889,156 +1874,228 @@ const parseUnsignedIntegerQuery = (value: unknown): number => {
   return Number.isSafeInteger(parsed) ? parsed : NaN;
 };
 
-/** reroll 쿼리: 생략이면 0(첫 추천), 0 이상 정수가 아니면 400. 순환 주기를 넘으면 추천 함수가 순환한다 */
-const parseRecommendationReroll = (value: unknown): number => {
-  if (value === undefined) {
-    return 0;
-  }
-  const reroll = parseUnsignedIntegerQuery(value);
-  if (Number.isNaN(reroll)) {
-    throw new MatchSessionRequestError("reroll은 0 이상 정수여야 합니다.", 400);
-  }
-  return reroll;
-};
-
-/** 추천 매칭 응답·입력의 복식 평점. 게스트는 평점을 보이지 않고(null), 알고리즘은 isGuest로 게스트 평점을 쓴다 */
+/** 추천 매칭 입력의 복식 평점. 게스트는 isGuest로 게스트 평점을 쓰므로 null로 넘긴다 */
 const getRecommendationDoublesRating = (member: MatchSessionMember) =>
   member.isGuest ? null : (member.duprRating?.doubles ?? null);
 
-const toRecommendationPlayer = (
-  member: MatchSessionMember,
-  special: SpecialMatchCandidatePlayer | undefined,
-): RecommendationPlayer => ({
-  id: member.id,
-  username: member.username,
-  avatarUrl: member.avatarUrl,
-  doublesRating: getRecommendationDoublesRating(member),
-  doublesRank: special?.rank ?? null,
-  winStreak: special?.winStreak ?? 0,
-});
+/** excludedPlayerIds: 생략·null이면 빈 목록, 문자열 배열이 아니면 400 */
+const parseExcludedPlayerIds = (value: unknown): string[] => {
+  if (value == null) {
+    return [];
+  }
+  if (
+    !Array.isArray(value) ||
+    value.some((id) => typeof id !== "string")
+  ) {
+    throw new MatchSessionRequestError(
+      "excludedPlayerIds는 선수 id 배열이어야 합니다.",
+      400,
+    );
+  }
+  return value as string[];
+};
 
-app.get("/api/match-sessions/:sessionId/recommendations", async (req, res) => {
-  try {
-    if (!(await getAuthPayload(req, res))) {
+const RECOMMENDED_MATCH_UNAVAILABLE_MESSAGE =
+  "지금은 추천 매칭을 시작할 수 없어요.";
+
+/**
+ * 추천 매칭 시작. 세션 단위 잠금 안에서 지금 상태를 다시 읽어 대기자(참여자 − 진행 중 − 제외)로 추천을 계산하고,
+ * 빈 코트(MATCHMAKING_DEFAULT_COURTS − 이 세션 진행 중 경기 수)를 채울 수 있는 만큼 진행 중 경기를 한 번에 만든다.
+ */
+app.post(
+  "/api/match-sessions/:sessionId/recommended-matches",
+  async (req, res) => {
+    const decoded = await getMemberAuthPayload(req, res);
+    if (!decoded) {
       return;
     }
 
-    const sessionId = req.params.sessionId;
-    if (!isEntityId(sessionId, "session")) {
-      throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
-    }
-    const courts = parseRecommendationCourts(req.query.courts);
-    // 옛 rank 쿼리는 읽지 않는다. 업데이트 전 캐시된 웹이 보내도 첫 추천을 돌려준다
-    const reroll = parseRecommendationReroll(req.query.reroll);
+    try {
+      const sessionId = req.params.sessionId;
+      if (!isEntityId(sessionId, "session")) {
+        throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
+      }
+      const body = req.body as
+        | Partial<StartRecommendedMatchesRequest>
+        | undefined;
+      const excludedPlayerIds = parseExcludedPlayerIds(body?.excludedPlayerIds);
 
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    const session = await requireMatchSessionDetail(sessionId, now);
-    if (!session.isToday) {
-      throw new MatchSessionRequestError(
-        "오늘 세션에서만 추천 매칭을 볼 수 있습니다.",
-        403,
+      // 시작 시각은 진행 중 만료(2시간)·24시간 수정 기한·정기 세션 판정의 기준이라 서버 now로 정한다.
+      const now = new Date();
+      await matchRepository.cleanupExpired(now);
+
+      const response = await matchRepository.withRecommendedMatchStartLock(
+        sessionId,
+        async (): Promise<StartRecommendedMatchesResponse> => {
+          const requestedSession =
+            await matchRepository.findSessionById(sessionId);
+          if (!requestedSession) {
+            throw new MatchSessionRequestError("세션을 찾을 수 없습니다.", 404);
+          }
+          if (!isSessionOnToday(requestedSession, now)) {
+            throw new MatchSessionRequestError(
+              "오늘 세션에서만 경기를 시작할 수 있습니다.",
+              403,
+            );
+          }
+          // 정기 시간대가 아닌 정기 세션처럼 새 경기가 이 세션에 붙지 않는 때는 시작하지 않는다
+          const session = await resolveSessionForNewMatch(sessionId, now);
+          if (session?.id !== sessionId) {
+            throw new MatchSessionRequestError(
+              RECOMMENDED_MATCH_UNAVAILABLE_MESSAGE,
+              409,
+            );
+          }
+
+          const [detail, busyPlayerIds, sessionMatches, rankingSource] =
+            await Promise.all([
+              requireMatchSessionDetail(sessionId, now),
+              matchRepository.findInProgressPlayerIds(now),
+              matchRepository.findBySession(sessionId),
+              // 특수 유형은 부가 정보라 원천 조회가 실패하면 가산점·판정 없이 추천한다
+              loadRankingSource().catch((err) => {
+                console.error(
+                  "[RECOMMENDATION] 랭킹 원천 조회 실패",
+                  sessionId,
+                  err,
+                );
+                return null;
+              }),
+            ]);
+          const freeCourts =
+            MATCHMAKING_DEFAULT_COURTS -
+            sessionMatches.filter((match) => match.status === "created")
+              .length;
+          if (freeCourts <= 0) {
+            throw new MatchSessionRequestError(
+              "코트가 모두 경기 중이에요.",
+              409,
+            );
+          }
+
+          // 추천은 복식만이라 특수 유형 판정은 복식 랭킹 기준이다
+          const specialPlayers = rankingSource
+            ? buildSpecialMatchCandidatePlayers(
+                rankingSource.context,
+                "doubles",
+                detail.participants,
+              )
+            : undefined;
+          // 같은 팀·맞대결 감쇠가 경기 순서를 쓰므로 완료 시각 오름차순으로 넘긴다
+          const completedMatches: MatchmakingPlayedMatch[] = sessionMatches
+            .filter((match) => match.status === "completed")
+            .sort((a, b) => compareMatchesByRecordedAtDesc(b, a))
+            .map((match) => ({
+              teams: [
+                match.teams[0].players.map((player) => player.id),
+                match.teams[1].players.map((player) => player.id),
+              ],
+              winningTeamIndex: getWinningTeamIndex(match),
+            }));
+          const plan = recommendDoublesMatches({
+            participants: detail.participants.map((member) => ({
+              id: member.id,
+              doublesRating: getRecommendationDoublesRating(member),
+              isGuest: member.isGuest,
+              gender: member.gender,
+            })),
+            busyPlayerIds,
+            excludedPlayerIds,
+            completedMatches,
+            courts: freeCourts,
+            seed: getMatchmakingSeed(sessionId, completedMatches.length),
+            specialPlayers,
+          });
+          if (plan.courts.length === 0) {
+            throw new MatchSessionRequestError(
+              "추천할 대기 인원이 4명보다 적어요.",
+              409,
+            );
+          }
+
+          const lineups = [];
+          for (const court of plan.courts) {
+            lineups.push(
+              await prepareMatchLineup(
+                undefined,
+                [
+                  { name: "Team A", playerIds: court.teams[0] },
+                  { name: "Team B", playerIds: court.teams[1] },
+                ],
+                decoded.playerId,
+              ),
+            );
+          }
+          const result = await matchRepository.createInProgressBatch(
+            lineups.map((lineup, index) => ({
+              type: lineup.type,
+              teams: lineup.teams,
+              scores: [],
+              session: {
+                id: session.id,
+                name: session.name,
+                date: session.date,
+                location: session.location,
+              },
+              source: "player_created" as const,
+              creatorPlayerId: decoded.playerId,
+              status: "created" as const,
+              resultSubmittedByPlayerId: null,
+              resultSubmittedAt: null,
+              location: session.location,
+              matchStartsAt: now,
+              completedAt: null,
+              // 평점 미반영 여부는 첫 점수로 completed가 될 때(PUT) 정한다.
+              ratingExcluded: false,
+              specialMatch: plan.courts[index].specialMatch,
+            })),
+            now,
+          );
+          if ("conflictPlayerId" in result) {
+            const lineup =
+              lineups.find((candidate) =>
+                getTeamPlayerIds(candidate.teams).includes(
+                  result.conflictPlayerId,
+                ),
+              ) ?? lineups[0];
+            throw toPlayerBusyError(lineup, result.conflictPlayerId);
+          }
+          return {
+            matches: result.matches,
+            restingPlayerIds: plan.restingPlayerIds,
+            playerStats: Object.fromEntries(
+              plan.courts
+                .flatMap((court) => court.teams.flat())
+                .flatMap((id) => {
+                  const special = specialPlayers?.get(id);
+                  return special
+                    ? [
+                        [
+                          id,
+                          {
+                            doublesRank: special.rank,
+                            winStreak: special.winStreak,
+                          },
+                        ],
+                      ]
+                    : [];
+                }),
+            ),
+          };
+        },
       );
+      res.status(201).json(response);
+    } catch (err) {
+      const status =
+        err instanceof MatchSessionRequestError ||
+        err instanceof MatchRecordRequestError ||
+        err instanceof MatchRepositoryError
+          ? err.status
+          : 500;
+      res.status(status).json({ error: (err as Error).message });
     }
-
-    const [busyPlayerIds, sessionMatches, rankingSource] = await Promise.all([
-      matchRepository.findInProgressPlayerIds(now),
-      matchRepository.findBySession(sessionId),
-      // 특수 유형·주인공 정보는 부가 정보라 원천 조회가 실패하면 가산점 없이 추천한다
-      loadRankingSource().catch((err) => {
-        console.error("[RECOMMENDATION] 랭킹 원천 조회 실패", sessionId, err);
-        return null;
-      }),
-    ]);
-    // 추천은 복식만이라 특수 유형 판정·주인공 순위는 복식 랭킹 기준이다
-    const specialPlayers = rankingSource
-      ? buildSpecialMatchCandidatePlayers(
-          rankingSource.context,
-          "doubles",
-          session.participants,
-        )
-      : undefined;
-    // 같은 팀·맞대결 감쇠가 경기 순서를 쓰므로 완료 시각 오름차순으로 넘긴다
-    const completedMatches: MatchmakingPlayedMatch[] = sessionMatches
-      .filter((match) => match.status === "completed")
-      .sort((a, b) => compareMatchesByRecordedAtDesc(b, a))
-      .map((match) => ({
-        teams: [
-          match.teams[0].players.map((player) => player.id),
-          match.teams[1].players.map((player) => player.id),
-        ],
-        winningTeamIndex: getWinningTeamIndex(match),
-      }));
-    const plan = recommendDoublesMatches({
-      participants: session.participants.map((member) => ({
-        id: member.id,
-        doublesRating: getRecommendationDoublesRating(member),
-        isGuest: member.isGuest,
-        gender: member.gender,
-      })),
-      busyPlayerIds,
-      completedMatches,
-      courts,
-      seed: getMatchmakingSeed(sessionId, completedMatches.length),
-      reroll,
-      specialPlayers,
-    });
-
-    // 알고리즘은 participants 안의 id만 돌려주므로 조회가 항상 성공한다.
-    const playersById = new Map(
-      session.participants.map((member) => [
-        member.id,
-        toRecommendationPlayer(member, specialPlayers?.get(member.id)),
-      ]),
-    );
-    const playerOf = (id: string) => playersById.get(id)!;
-    const guestIds = new Set(
-      session.participants
-        .filter((member) => member.isGuest)
-        .map((member) => member.id),
-    );
-    // 표시용 팀 평균은 게스트를 팀 나누기와 같은 게스트 평점으로, NR 정회원을 기본 평점(3.0)으로 친다.
-    // NR 정회원의 3.0은 팀 나누기에 쓰는 NR 대체값(참여자 중앙값)과 다르다.
-    const displayRatingOf = (player: RecommendationPlayer) =>
-      guestIds.has(player.id)
-        ? MATCHMAKING_GUEST_RATING
-        : (player.doublesRating ?? DUPR_DEFAULT_RATING);
-    const toTeam = ([first, second]: [string, string]): RecommendedTeam => {
-      const players: [RecommendationPlayer, RecommendationPlayer] = [
-        playerOf(first),
-        playerOf(second),
-      ];
-      return {
-        players,
-        averageRating:
-          players.reduce(
-            (sum, player) => sum + displayRatingOf(player),
-            0,
-          ) / players.length,
-      };
-    };
-
-    const response: MatchSessionRecommendationResponse = {
-      sessionId,
-      requestedCourts: courts,
-      reroll: plan.reroll,
-      candidateCount: plan.candidateCount,
-      courts: plan.courts.map((court) => ({
-        teams: [
-          toTeam(court.teams[0]),
-          toTeam(court.teams[1]),
-        ],
-        repeatedPartnerPairs: court.repeatedPartnerPairs,
-        repeatedOpponentPairs: court.repeatedOpponentPairs,
-        specialMatch: court.specialMatch,
-      })),
-      restingPlayers: plan.restingPlayerIds.map(playerOf),
-    };
-    res.json(response);
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
+  },
+);
 
 app.post("/api/match-sessions/:sessionId/participants", async (req, res) => {
   try {

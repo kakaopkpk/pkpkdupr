@@ -1877,20 +1877,56 @@ export class MatchRepository {
       }
     | { conflictPlayerId: string }
   > {
-    if (!isEntityId(data.id, "match")) {
-      throw new Error("유효한 매치 ID가 필요합니다.");
+    const result = await this.createInProgressMatches([data], now);
+    if (result.conflictPlayerId !== undefined) {
+      return { conflictPlayerId: result.conflictPlayerId };
     }
-    if (data.status !== "created" || (data.scores?.length ?? 0) > 0) {
-      throw new Error("점수 없는 진행 중 경기만 만들 수 있습니다.");
+    return {
+      match: result.matches[0],
+      sessionParticipantsAdded: result.sessionParticipantsAdded,
+    };
+  }
+
+  /**
+   * 점수 없는 진행 중 경기 여러 개를 한 트랜잭션으로 만든다(전부 만들거나 하나도 만들지 않는다).
+   * 확인·잠금 규칙은 createInProgressMatch와 같고, 한 선수가 두 경기에 들어 있으면 오류다.
+   */
+  async createInProgressMatches(
+    dataList: CreateMatchInput[],
+    now: Date,
+  ): Promise<
+    | {
+        matches: Match[];
+        /** 이 경기들로 세션 참여자가 새로 들어갔으면 true */
+        sessionParticipantsAdded: boolean;
+        conflictPlayerId?: undefined;
+      }
+    | { conflictPlayerId: string }
+  > {
+    if (dataList.length === 0) {
+      throw new Error("만들 경기가 필요합니다.");
     }
-    if (data.session && !isEntityId(data.session.id, "session")) {
-      throw new Error("유효한 세션 ID가 필요합니다.");
-    }
-    const playerIds = [
-      ...new Set(data.teams.flatMap((team) => team.players.map((p) => p.id))),
-    ];
-    if (playerIds.length === 0) {
-      throw new Error("경기 선수가 필요합니다.");
+    const playerIdsByMatch = dataList.map((data) => {
+      if (!isEntityId(data.id, "match")) {
+        throw new Error("유효한 매치 ID가 필요합니다.");
+      }
+      if (data.status !== "created" || (data.scores?.length ?? 0) > 0) {
+        throw new Error("점수 없는 진행 중 경기만 만들 수 있습니다.");
+      }
+      if (data.session && !isEntityId(data.session.id, "session")) {
+        throw new Error("유효한 세션 ID가 필요합니다.");
+      }
+      const playerIds = [
+        ...new Set(data.teams.flatMap((team) => team.players.map((p) => p.id))),
+      ];
+      if (playerIds.length === 0) {
+        throw new Error("경기 선수가 필요합니다.");
+      }
+      return playerIds;
+    });
+    const allPlayerIds = playerIdsByMatch.flat();
+    if (new Set(allPlayerIds).size !== allPlayerIds.length) {
+      throw new Error("한 선수를 여러 경기에 넣을 수 없습니다.");
     }
 
     const transaction = await this.client.transaction("write");
@@ -1901,7 +1937,7 @@ export class MatchRepository {
 
       const conflictPlayerId = await findFirstBusyPlayerId(
         transaction,
-        playerIds,
+        allPlayerIds,
         now,
       );
       if (conflictPlayerId) {
@@ -1909,84 +1945,87 @@ export class MatchRepository {
       }
 
       const nowSeconds = toUnixTimestampSeconds(now);
-      const session = data.session;
-      if (session) {
-        // 경기 저장 전에 참여자를 넣어, 저장된 세션 경기의 선수는 항상 참여자이게 한다.
-        sessionParticipantsAdded = await insertSessionParticipants(
-          transaction,
-          session.id,
-          playerIds,
-          nowSeconds,
-        );
-      }
+      for (const [index, data] of dataList.entries()) {
+        const session = data.session;
+        if (session) {
+          // 경기 저장 전에 참여자를 넣어, 저장된 세션 경기의 선수는 항상 참여자이게 한다.
+          const added = await insertSessionParticipants(
+            transaction,
+            session.id,
+            playerIdsByMatch[index],
+            nowSeconds,
+          );
+          sessionParticipantsAdded ||= added;
+        }
 
-      await transaction.execute({
-        sql: `
-          INSERT INTO matches (
-            id,
-            type,
-            source,
-            creator_player_id,
-            name,
-            session_id,
-            session_name,
-            session_date,
-            status,
-            location,
-            court_name,
-            match_starts_at,
-            completed_at,
-            result_submitted_by_player_id,
-            result_submitted_at,
-            special_match,
-            created_at,
-            updated_at
-          )
-          VALUES (${placeholders(15)}, $16::jsonb, $17, $18)
-        `,
-        args: [
-          data.id,
-          data.type,
-          data.source ?? "player_created",
-          data.creatorPlayerId,
-          data.name?.trim() || null,
-          session?.id ?? null,
-          session?.name?.trim() || null,
-          session ? toUnixTimestampSeconds(toDate(session.date)) : null,
-          data.status,
-          data.location,
-          data.courtName?.trim() || null,
-          toUnixTimestampSeconds(new Date(data.matchStartsAt)),
-          null,
-          null,
-          null,
-          data.specialMatch ? JSON.stringify(data.specialMatch) : null,
-          nowSeconds,
-          nowSeconds,
-        ],
-      });
+        await transaction.execute({
+          sql: `
+            INSERT INTO matches (
+              id,
+              type,
+              source,
+              creator_player_id,
+              name,
+              session_id,
+              session_name,
+              session_date,
+              status,
+              location,
+              court_name,
+              match_starts_at,
+              completed_at,
+              result_submitted_by_player_id,
+              result_submitted_at,
+              special_match,
+              created_at,
+              updated_at
+            )
+            VALUES (${placeholders(15)}, $16::jsonb, $17, $18)
+          `,
+          args: [
+            data.id,
+            data.type,
+            data.source ?? "player_created",
+            data.creatorPlayerId,
+            data.name?.trim() || null,
+            session?.id ?? null,
+            session?.name?.trim() || null,
+            session ? toUnixTimestampSeconds(toDate(session.date)) : null,
+            data.status,
+            data.location,
+            data.courtName?.trim() || null,
+            toUnixTimestampSeconds(new Date(data.matchStartsAt)),
+            null,
+            null,
+            null,
+            data.specialMatch ? JSON.stringify(data.specialMatch) : null,
+            nowSeconds,
+            nowSeconds,
+          ],
+        });
 
-      for (const [teamIndex, team] of data.teams.entries()) {
-        for (const player of team.players) {
-          await transaction.execute({
-            sql: `
-              INSERT INTO match_participants (
-                id,
-                match_id,
-                team_index,
-                player_id,
-                dupr_rating_json
-              )
-              VALUES ($1, $2, $3, $4, $5)
-            `,
-            args: [
-              `${data.id}-team-${teamIndex}-${player.id}`,
-              data.id,
-              teamIndex,
-              player.id,
-              JSON.stringify(player.duprRating ?? null),
-            ],
-          });
+        for (const [teamIndex, team] of data.teams.entries()) {
+          for (const player of team.players) {
+            await transaction.execute({
+              sql: `
+                INSERT INTO match_participants (
+                  id,
+                  match_id,
+                  team_index,
+                  player_id,
+                  dupr_rating_json
+                )
+                VALUES ($1, $2, $3, $4, $5)
+              `,
+              args: [
+                `${data.id}-team-${teamIndex}-${player.id}`,
+                data.id,
+                teamIndex,
+                player.id,
+                JSON.stringify(player.duprRating ?? null),
+              ],
+            });
+          }
         }
       }
 
@@ -1998,11 +2037,13 @@ export class MatchRepository {
       }
     }
 
-    const created = await this.findById(data.id);
-    if (!created) {
+    const created = await Promise.all(
+      dataList.map((data) => this.findById(data.id)),
+    );
+    if (created.some((match) => !match)) {
       throw new Error("매치 생성에 실패했습니다.");
     }
-    return { match: created, sessionParticipantsAdded };
+    return { matches: created as Match[], sessionParticipantsAdded };
   }
 
   /**

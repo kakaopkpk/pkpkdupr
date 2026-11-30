@@ -833,6 +833,58 @@ export class MatchRepository {
   }
 
   /**
+   * 점수 없는 진행 중 경기 여러 개를 한 번에 만든다(전부 만들거나 하나도 만들지 않는다, 세션 참여자 추가 포함).
+   * 선수 중 누구든 이미 진행 중 경기에 있으면 겹치는 첫 선수 id를 돌려준다.
+   */
+  async createInProgressBatch(
+    matches: NewMatchInput[],
+    now: Date,
+  ): Promise<{ matches: Match[] } | { conflictPlayerId: string }> {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      try {
+        const result = await this.run(
+          () =>
+            db.matches.createInProgressMatches(
+              matches.map(toCreateMatchInput),
+              now,
+            ),
+          500,
+          (error) => (isUniqueViolation(error) ? 409 : undefined),
+        );
+        if (result.conflictPlayerId !== undefined) {
+          return { conflictPlayerId: result.conflictPlayerId };
+        }
+        const created = result.matches.map(hydrateMatch);
+        if (result.sessionParticipantsAdded) {
+          this.notifySessionsChanged(
+            created.map((match) => match.session?.id),
+          );
+        }
+        return { matches: created };
+      } catch (error) {
+        // 생성한 경기 id가 겹친 경우만 새 id로 다시 시도한다.
+        if (
+          attempt === 7 ||
+          !(error instanceof MatchRepositoryError) ||
+          error.status !== 409
+        ) {
+          throw error;
+        }
+      }
+    }
+
+    throw new MatchRepositoryError("매치 ID 생성에 실패했습니다.", 500);
+  }
+
+  /** 추천 매칭 시작을 세션마다 하나씩 실행한다. fn 안에서 지금 상태를 다시 읽어야 한다 */
+  async withRecommendedMatchStartLock<T>(
+    sessionId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    return await db.recommendedMatchStartLock.run(sessionId, fn);
+  }
+
+  /**
    * 대진 예정 경기를 진행 중(created, matchStartsAt=now)으로 바꾼다. 진행 중 경기 시작과 같은 잠금 안에서 확인한다.
    * 경기 없음 404, 예정 경기가 아니면 409. 선수가 이미 진행 중 경기에 있으면 바꾸지 않고 그 선수 id를 돌려준다.
    */

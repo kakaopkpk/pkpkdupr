@@ -3,10 +3,8 @@ import {
   MATCHMAKING_ALL_NR_FALLBACK_RATING,
   MATCHMAKING_SAME_GENDER_COURT_BONUS,
   MATCHMAKING_GUEST_RATING,
-  MATCHMAKING_CANDIDATE_PENALTY_MARGIN,
   MATCHMAKING_DEFAULT_COURTS,
   MATCHMAKING_REPEAT_DECAY,
-  MATCHMAKING_REROLL_CYCLE,
   clampMatchmakingCourts,
   getMatchmakingSeed,
   getSpecialMatchRecommendationBonus,
@@ -37,7 +35,6 @@ const recommend = (
     completedMatches: [],
     courts: 3,
     seed: 1,
-    reroll: 0,
     ...overrides,
   });
 
@@ -55,22 +52,11 @@ const matchupKey = (plan: DoublesRecommendationPlan): string =>
     .sort()
     .join(" | ");
 
-/** 대진의 코트 키 목록(팀 순서·팀 안 순서 무시) */
-const courtKeys = (plan: DoublesRecommendationPlan): string[] =>
-  plan.courts.map((court) =>
-    court.teams
-      .map((team) => [...team].sort().join("+"))
-      .sort()
-      .join(" vs "),
-  );
-
-/** reroll 0~CYCLE 결과 */
-const rerollPlans = (
+/** seed 0~19 결과 */
+const seedPlans = (
   input: Partial<RecommendDoublesMatchesInput>,
 ): DoublesRecommendationPlan[] =>
-  Array.from({ length: MATCHMAKING_REROLL_CYCLE + 1 }, (_, reroll) =>
-    recommend({ ...input, reroll }),
-  );
+  Array.from({ length: 20 }, (_, seed) => recommend({ ...input, seed }));
 
 /** 해당 선수가 한 판씩 뛴 완료 경기 목록(상대는 참여자가 아닌 선수) */
 const gamesFor = (id: string, count: number): MatchmakingPlayedMatch[] =>
@@ -89,7 +75,6 @@ describe("recommendDoublesMatches", () => {
       completedMatches: [{ teams: [["p01", "p02"], ["p03", "p04"]] }],
       courts: 3,
       seed: 42,
-      reroll: 2,
     };
     expect(recommendDoublesMatches(input)).toEqual(
       recommendDoublesMatches(input),
@@ -125,42 +110,38 @@ describe("recommendDoublesMatches", () => {
     expect(tooFew.courts).toEqual([]);
     expect(tooFew.restingPlayerIds).toEqual(["p01", "p02", "p03"]);
     expect(tooFew.penalty).toBe(0);
-    expect(tooFew.reroll).toBe(0);
     expect(tooFew.candidateCount).toBe(0);
   });
 
-  it("오늘 경기 수가 적은 사람은 어떤 seed·reroll에서도 많이 친 사람보다 늦게 뽑히지 않는다(1판 차이 포함)", () => {
+  it("오늘 경기 수가 적은 사람은 어떤 seed에서도 많이 친 사람보다 늦게 뽑히지 않는다(1판 차이 포함)", () => {
     const participants = players(5);
     for (const games of [1, 2]) {
       const completedMatches = gamesFor("p05", games);
       for (let seed = 0; seed < 100; seed += 1) {
-        for (const reroll of [0, 1, 3]) {
-          const plan = recommend({
-            participants,
-            completedMatches,
-            courts: 1,
-            seed,
-            reroll,
-          });
-          expect(plan.restingPlayerIds).toEqual(["p05"]);
-        }
+        const plan = recommend({
+          participants,
+          completedMatches,
+          courts: 1,
+          seed,
+        });
+        expect(plan.restingPlayerIds).toEqual(["p05"]);
       }
     }
   });
 
-  it("오늘 경기 수가 같은 사람끼리만 reroll에 따라 쉬는 사람이 바뀐다", () => {
+  it("오늘 경기 수가 같은 사람끼리만 seed에 따라 쉬는 사람이 바뀐다", () => {
     // 10명 2코트. p09·p10만 1판을 쳐서 0판 8명이 늘 뽑힌다
     const completedMatches = [...gamesFor("p09", 1), ...gamesFor("p10", 1)];
-    for (const plan of rerollPlans({
+    for (const plan of seedPlans({
       participants: players(10),
       completedMatches,
       courts: 2,
     })) {
       expect(plan.restingPlayerIds).toEqual(["p09", "p10"]);
     }
-    // 9명이 모두 0판이면 경계 동점자 중 누가 쉴지가 reroll마다 바뀐다
+    // 9명이 모두 0판이면 경계 동점자 중 누가 쉴지가 seed마다 바뀐다
     const resting = new Set(
-      rerollPlans({ participants: players(9), courts: 2 }).map((plan) =>
+      seedPlans({ participants: players(9), courts: 2 }).map((plan) =>
         plan.restingPlayerIds.join(","),
       ),
     );
@@ -281,7 +262,7 @@ describe("recommendDoublesMatches", () => {
     expect(court.repeatedOpponentPairs).toEqual([]);
   });
 
-  it("reroll 0은 여유폭 안 후보 중 감점이 가장 낮은 대진이다", () => {
+  it("여유폭 안 후보 중 감점이 가장 낮은 대진을 고른다", () => {
     // 4명 1코트는 팀 나누기가 3가지뿐이다. a+b vs c+d(15점)만 여유폭 안이고 나머지 둘은 60점이다
     const participants = [
       { id: "a", doublesRating: 5 },
@@ -291,86 +272,30 @@ describe("recommendDoublesMatches", () => {
     ];
     for (let seed = 0; seed < 20; seed += 1) {
       const plan = recommend({ participants, courts: 1, seed });
-      expect(plan.reroll).toBe(0);
       expect(plan.penalty).toBeCloseTo(15);
       expect(plan.candidateCount).toBe(1);
     }
   });
 
-  it("다시 추천은 직전 대진과 다르고, 여유폭 안 후보에서만 고른다", () => {
-    const completedMatches: MatchmakingPlayedMatch[] = [
-      { teams: [["p01", "p02"], ["p03", "p04"]] },
-      { teams: [["p05", "p06"], ["p07", "p08"]] },
-    ];
-    for (const seed of [1, 2]) {
-      const plans = rerollPlans({
-        participants: players(12),
-        completedMatches,
-        courts: 3,
-        seed,
-      });
-      const best = plans[0].penalty;
-      for (let reroll = 1; reroll < plans.length; reroll += 1) {
-        const plan = plans[reroll];
-        expect(plan.reroll).toBe(reroll);
-        expect(plan.candidateCount).toBeGreaterThan(1);
-        expect(matchupKey(plan)).not.toBe(matchupKey(plans[reroll - 1]));
-        // 12명 3코트는 선발이 늘 같아 단계마다 최저 감점도 같다
-        expect(plan.penalty).toBeLessThanOrEqual(
-          best + MATCHMAKING_CANDIDATE_PENALTY_MARGIN + 1e-9,
-        );
-      }
-    }
-  });
-
-  it("다시 추천은 직전 대진과 같은 코트가 가장 적은 후보를 고른다", () => {
-    // 평점이 모두 같고 오늘 기록이 없으면 모든 대진의 감점이 0이라 직전 대진과 겹치는 코트가 없는 후보가 늘 있다
-    const participants = Array.from({ length: 12 }, (_, index) => ({
-      id: `p${index}`,
+  it("감점이 같은 대진이 여럿이면 seed와 상관없이 대진 키 순 첫 번째를 고른다", () => {
+    // 평점이 모두 같으면 팀 나누기 3가지가 모두 0점이다
+    const participants = ["a", "b", "c", "d"].map((id) => ({
+      id,
       doublesRating: 3,
     }));
-    const plans = rerollPlans({ participants, courts: 3 });
-    for (let reroll = 1; reroll < plans.length; reroll += 1) {
-      const previous = new Set(courtKeys(plans[reroll - 1]));
-      expect(courtKeys(plans[reroll]).filter((key) => previous.has(key))).toEqual(
-        [],
-      );
-    }
-  });
-
-  it("여유폭 안 후보가 직전 대진 하나뿐이면 같은 대진을 돌려주고 여유폭 밖으로 가지 않는다", () => {
-    const participants = [
-      { id: "a", doublesRating: 5 },
-      { id: "b", doublesRating: 2 },
-      { id: "c", doublesRating: 3.5 },
-      { id: "d", doublesRating: 3.5 },
-    ];
-    const plans = rerollPlans({ participants, courts: 1 });
+    const plans = seedPlans({ participants, courts: 1 });
     for (const plan of plans) {
-      expect(plan.candidateCount).toBe(1);
-      expect(plan.penalty).toBeCloseTo(15);
+      expect(plan.penalty).toBeCloseTo(0);
+      expect(plan.candidateCount).toBe(3);
       expect(matchupKey(plan)).toBe(matchupKey(plans[0]));
     }
   });
 
   it("candidateCount는 여유폭 안 대진 수이고 최소 개수를 채우지 않는다", () => {
     // players(4)는 2.25점·6.75점·11.25점 대진이고 앞의 둘만 여유폭 안이다
-    const plan = recommend({ participants: players(4), courts: 1 });
-    expect(plan.penalty).toBeCloseTo(2.25);
-    expect(plan.candidateCount).toBe(2);
-
-    const next = recommend({ participants: players(4), courts: 1, reroll: 1 });
-    expect(next.penalty).toBeCloseTo(6.75);
-    expect(next.candidateCount).toBe(2);
-  });
-
-  it("reroll이 CYCLE을 넘으면 ((reroll - 1) mod CYCLE) + 1과 같다", () => {
-    const input = { participants: players(10), courts: 2, seed: 9 };
-    for (const reroll of [11, 12, 20, 21, 1_000_000]) {
-      const expected = ((reroll - 1) % MATCHMAKING_REROLL_CYCLE) + 1;
-      const plan = recommend({ ...input, reroll });
-      expect(plan.reroll).toBe(expected);
-      expect(plan).toEqual(recommend({ ...input, reroll: expected }));
+    for (const plan of seedPlans({ participants: players(4), courts: 1 })) {
+      expect(plan.penalty).toBeCloseTo(2.25);
+      expect(plan.candidateCount).toBe(2);
     }
   });
 
@@ -379,16 +304,6 @@ describe("recommendDoublesMatches", () => {
     expect(getMatchmakingSeed("Sabc", 4)).not.toBe(getMatchmakingSeed("Sabc", 3));
     expect(getMatchmakingSeed("Sxyz", 3)).not.toBe(getMatchmakingSeed("Sabc", 3));
     expect(Number.isInteger(getMatchmakingSeed("Sabc", 0))).toBe(true);
-  });
-
-  it("reroll이 음수·NaN·Infinity면 0, 소수면 내린다", () => {
-    const participants = players(8);
-    const at = (reroll: number) =>
-      recommend({ participants, courts: 2, reroll });
-    expect(at(-3)).toEqual(at(0));
-    expect(at(Number.NaN)).toEqual(at(0));
-    expect(at(Number.POSITIVE_INFINITY)).toEqual(at(0));
-    expect(at(1.9)).toEqual(at(1));
   });
 });
 
@@ -423,18 +338,15 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
     );
   };
 
-  /** seed 0~14의 reroll 0~2 결과 중 대진이 서로 다른 것 */
+  /** seed 0~44 결과 중 대진이 서로 다른 것 */
   const distinctPlans = (
     input: Partial<RecommendDoublesMatchesInput>,
   ): DoublesRecommendationPlan[] => {
     const byMatchup = new Map<string, DoublesRecommendationPlan>();
-    for (let seed = 0; seed < 15; seed += 1) {
-      for (const plan of [0, 1, 2].map((reroll) =>
-        recommend({ ...input, seed, reroll }),
-      )) {
-        if (!byMatchup.has(matchupKey(plan))) {
-          byMatchup.set(matchupKey(plan), plan);
-        }
+    for (let seed = 0; seed < 45; seed += 1) {
+      const plan = recommend({ ...input, seed });
+      if (!byMatchup.has(matchupKey(plan))) {
+        byMatchup.set(matchupKey(plan), plan);
       }
     }
     return [...byMatchup.values()];
@@ -485,12 +397,12 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
 
   it("특수 유형 판정 입력이 없거나 아무도 해당하지 않으면 기존과 같은 결과이고 specialMatch는 모두 null이다", () => {
     const participants = players(10);
-    const input = { participants, courts: 2, seed: 7 };
-    for (let reroll = 0; reroll < 5; reroll += 1) {
-      const withoutSpecial = recommend({ ...input, reroll });
+    const input = { participants, courts: 2 };
+    for (let seed = 0; seed < 5; seed += 1) {
+      const withoutSpecial = recommend({ ...input, seed });
       const allGuests = recommend({
         ...input,
-        reroll,
+        seed,
         specialPlayers: toSpecialPlayers(
           participants,
           { p01: 6 },
@@ -533,9 +445,8 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
     const input = { participants, courts: 1, specialPlayers };
     const base = basePenaltyByMatchup(input);
     // a+d vs b+c(5.1 - 1.5), a+c vs b+d(5.4 - 1.5)만 여유폭 안이고 a+b vs c+d(34.8)는 밖이다
-    const plans = rerollPlans(input);
-    expect(plans[0].penalty).toBeCloseTo(3.6);
-    for (const plan of plans) {
+    for (const plan of seedPlans(input)) {
+      expect(plan.penalty).toBeCloseTo(3.6);
       expect(plan.candidateCount).toBe(2);
       const [court] = plan.courts;
       // 같은 실력끼리 한 팀(a+b vs c+d)이면 평점 0.05 이내 맞상대가 없다
@@ -578,7 +489,7 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
     const specialPlayers = toSpecialPlayers(participants, {}, ["g"]);
     const input = { participants, courts: 1, specialPlayers };
     const first = recommend(input);
-    for (const plan of rerollPlans(input)) {
+    for (const plan of seedPlans(input)) {
       expect(plan.courts[0].specialMatch).toBeNull();
     }
     expect(first.penalty).toBeCloseTo(
@@ -662,10 +573,112 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
       participants,
       courts: 2,
       seed: 11,
-      reroll: 2,
       specialPlayers: toSpecialPlayers(participants, { p03: 5 }),
     };
     expect(recommend(input)).toEqual(recommend(input));
+  });
+});
+
+describe("recommendDoublesMatches 이번 추천에서 뺀 대기자", () => {
+  it("뺀 사람은 코트에 없고 쉬는 명단에 참여자 순서로 들어간다", () => {
+    for (const plan of seedPlans({
+      participants: players(10),
+      excludedPlayerIds: ["p08", "p03"],
+      courts: 3,
+    })) {
+      expect(plan.courts).toHaveLength(2);
+      expect(assignedIds(plan)).not.toContain("p03");
+      expect(assignedIds(plan)).not.toContain("p08");
+      expect(plan.restingPlayerIds).toEqual(["p03", "p08"]);
+    }
+  });
+
+  it("뺀 사람과 선발에서 밀린 사람이 쉬는 명단에 참여자 순서로 함께 나온다", () => {
+    const participants = players(10);
+    const order = participants.map((participant) => participant.id);
+    for (const plan of seedPlans({
+      participants,
+      excludedPlayerIds: ["p05"],
+      courts: 2,
+    })) {
+      expect(assignedIds(plan)).toHaveLength(8);
+      expect(assignedIds(plan)).not.toContain("p05");
+      expect(plan.restingPlayerIds).toHaveLength(2);
+      expect(plan.restingPlayerIds).toContain("p05");
+      expect(plan.restingPlayerIds).toEqual(
+        order.filter((id) => plan.restingPlayerIds.includes(id)),
+      );
+    }
+  });
+
+  it("빼고 남은 사람이 4명 미만이면 코트가 없고 쉬는 명단은 대기자 전원이다", () => {
+    const plan = recommend({
+      participants: players(7),
+      busyPlayerIds: ["p01"],
+      excludedPlayerIds: ["p06", "p02", "p04"],
+      courts: 3,
+    });
+    expect(plan.courts).toEqual([]);
+    expect(plan.restingPlayerIds).toEqual([
+      "p02",
+      "p03",
+      "p04",
+      "p05",
+      "p06",
+      "p07",
+    ]);
+    expect(plan.penalty).toBe(0);
+    expect(plan.candidateCount).toBe(0);
+  });
+
+  it("뺀 사람도 NR 중앙값 계산에 들어간다", () => {
+    const plan = recommend({
+      participants: [
+        { id: "a", doublesRating: 3 },
+        { id: "b", doublesRating: 4 },
+        { id: "c", doublesRating: null },
+        { id: "d", doublesRating: 5 },
+        { id: "out", doublesRating: 6 },
+      ],
+      excludedPlayerIds: ["out"],
+      courts: 1,
+    });
+    // non-null [3, 4, 5, 6]의 중앙값 4.5가 c의 평점이 된다
+    const [averageA, averageB] = plan.courts[0].teamAverages;
+    expect(averageA + averageB).toBeCloseTo((3 + 4 + 4.5 + 5) / 2);
+    expect(plan.restingPlayerIds).toEqual(["out"]);
+  });
+
+  it("진행 중이면서 뺀 사람은 쉬는 명단에도 없다", () => {
+    const plan = recommend({
+      participants: players(10),
+      busyPlayerIds: ["p01", "p02"],
+      excludedPlayerIds: ["p02", "p03"],
+      courts: 3,
+    });
+    expect(plan.courts).toHaveLength(1);
+    expect(assignedIds(plan)).not.toContain("p03");
+    expect(plan.restingPlayerIds).toContain("p03");
+    const everyone = [...assignedIds(plan), ...plan.restingPlayerIds];
+    expect(everyone).toHaveLength(8);
+    expect(everyone).not.toContain("p01");
+    expect(everyone).not.toContain("p02");
+
+    const tooFew = recommend({
+      participants: players(5),
+      busyPlayerIds: ["p01"],
+      excludedPlayerIds: ["p01", "p02"],
+      courts: 1,
+    });
+    expect(tooFew.courts).toEqual([]);
+    expect(tooFew.restingPlayerIds).toEqual(["p02", "p03", "p04", "p05"]);
+  });
+
+  it("참여자가 아닌 id를 빼도 결과가 같다", () => {
+    const input = { participants: players(9), courts: 2, seed: 5 };
+    expect(recommend({ ...input, excludedPlayerIds: ["nobody"] })).toEqual(
+      recommend(input),
+    );
   });
 });
 
