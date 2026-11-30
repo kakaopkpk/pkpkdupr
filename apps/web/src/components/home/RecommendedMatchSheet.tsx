@@ -22,6 +22,7 @@ import RecommendedCourtBoard from "./RecommendedCourtBoard";
 import {
   findNewSessionMatches,
   getRevealDurationMs,
+  REVEAL_SETTLE_MS,
   orderMyCourtFirst,
   toBoardCourt,
   type BoardCourt,
@@ -84,6 +85,8 @@ const RecommendedMatchSheetContent: React.FC<{
   const [hasStartFailed, setHasStartFailed] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [isRevealing, setIsRevealing] = useState(false);
+  // 결과가 보인 직후. 판의 연출 클래스를 잠깐 더 남겨 VS 원·유형 알약이 끝까지 나타나게 한다
+  const [isSettling, setIsSettling] = useState(false);
   // 시트를 열 때 이미 있던 이 세션 진행 중 경기. 그 뒤 생긴 남의 경기를 남의 매칭으로 본다
   const [knownMatchIds] = useState(
     () => new Set(inProgressMatches.map((match) => match.id)),
@@ -111,12 +114,21 @@ const RecommendedMatchSheetContent: React.FC<{
   // 연출은 서버 응답이 빨리 와도 끝까지 보인 뒤 결과로 넘어간다
   useEffect(() => {
     if (!result || !isRevealing) return undefined;
-    const timer = window.setTimeout(
-      () => setIsRevealing(false),
-      getRevealDurationMs(result.courts),
-    );
+    const timer = window.setTimeout(() => {
+      setIsRevealing(false);
+      setIsSettling(true);
+    }, getRevealDurationMs(result.courts));
     return () => window.clearTimeout(timer);
   }, [isRevealing, result]);
+
+  useEffect(() => {
+    if (!isSettling) return undefined;
+    const timer = window.setTimeout(
+      () => setIsSettling(false),
+      REVEAL_SETTLE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isSettling]);
 
   // 남의 매칭 감지. 내 결과가 이미 보이면 바꾸지 않는다
   useEffect(() => {
@@ -227,7 +239,7 @@ const RecommendedMatchSheetContent: React.FC<{
               <RecommendedCourtBoard
                 key={court.matchId}
                 court={court}
-                revealFrom={isRevealing ? from : null}
+                revealFrom={isRevealing || isSettling ? from : null}
                 sessionWinStreaks={sessionWinStreaks}
               />
             );
