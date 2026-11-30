@@ -558,9 +558,9 @@ describe("buildNewsFeedPage 칭찬 줄", () => {
     return item.lines;
   };
 
-  it("마감 뒤 칭찬 5개 이상 받은 후보를 맨 앞에 두고, 이 세션으로 칭찬 업적을 받은 회원은 업적 줄만 둔다", () => {
+  it("마감 뒤 칭찬 3개 이상 받은 후보를 맨 앞에 두고, 이 세션으로 칭찬 업적을 받은 회원은 업적 줄만 둔다", () => {
     const result = lines(
-      [...praises(ann.id, 5), ...praises(ben.id, 6, 10)],
+      [...praises(ann.id, 3), ...praises(ben.id, 4, 10)],
       closedAt,
     );
     // ann·ben 모두 이 세션으로 '이쁨받기'를 받아 칭찬 줄 대신 업적 줄만 나온다
@@ -587,10 +587,10 @@ describe("buildNewsFeedPage 칭찬 줄", () => {
     const build = (pageNow: Date) => {
       const players = [ann, ben, cal];
       const sessions = [
-        { ...session, praises: praises(ann.id, 6) },
+        { ...session, praises: praises(ann.id, 4) },
         {
           ...earlier,
-          praises: praises(ann.id, 5, 20).map((praise) => ({
+          praises: praises(ann.id, 3, 20).map((praise) => ({
             ...praise,
             sessionId: earlier.id,
             createdAt: at("2026-11-30T13:30:00.000Z"),
@@ -617,7 +617,7 @@ describe("buildNewsFeedPage 칭찬 줄", () => {
     expect(build(closedAt)[0]).toEqual({
       kind: "praise",
       player: { id: ann.id, username: "ann", avatarUrl: undefined },
-      praiseCount: 6,
+      praiseCount: 4,
       category: "mostWins",
       value: 3,
     });

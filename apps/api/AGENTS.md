@@ -192,7 +192,7 @@
   - 세션 항목 `lines`는 지금 활성 정회원만, 칭찬 → 랭킹 → 연승 → 업적 순이다.
   - 랭킹 줄: 세션 참가자 중 복식 `rankAfter` ≤ 3이고 `rankBefore`가 null이거나 더 큰 회원, 순위 오름차순. `rankChange`는 `rankBefore - rankAfter`(`rankBefore` null이면 null).
   - 연승 줄: 그 세션에서 경기(게스트가 낀 경기 포함)를 뛰었고, 세션 마지막 완료 경기까지 센 연승(랭킹 `winStreak` 규칙)이 `WIN_STREAK_MIN` 이상인 회원. 연승 내림차순 → 아이디 순.
-  - 칭찬 줄(`kind: 'praise'`): 칭찬 마감(`closed`) 뒤 칭찬을 5개 이상 받은 후보, 후보 순서. `lines` 맨 앞이다.
+  - 칭찬 줄(`kind: 'praise'`): 칭찬 마감(`closed`) 뒤 칭찬을 3개 이상 받은 후보, 후보 순서. `lines` 맨 앞이다.
     - 이 세션으로 받은 칭찬 업적이 업적 줄에 보이는 회원은 칭찬 줄 대신 업적 줄만 나온다.
   - 업적 줄: 세션 리포트 `achievements` 중에서 최대 3개(`NEWS_FEED_ACHIEVEMENT_LINE_LIMIT`).
     - 업적 점수 내림차순 → 업적 이름 가나다순 → 아이디 순으로 앞에서부터 고른다.
@@ -268,8 +268,8 @@
   - 경기가 열린 정기 회차에 빠지면 1부터 다시 세고, 진행도는 최고 연속 참여 수다.
 - 천적: 같은 상대 한 명에게 10번 이긴 것이다.
 - 세션 지배자 업적은 만료된 세션의 `topRiser`로 세며, 그 회원의 세션 마지막 경기로 받는다.
-- 칭찬 업적(이쁨받기·이 구역 사랑둥이)은 한 세션에서 칭찬을 5개(`SESSION_PRAISE_HIGHLIGHT_MIN`) 이상 받은 세션 수로 센다.
-  - 받은 시각은 5번째 칭찬 시각, 받은 경기는 그 세션에서 그 회원의 마지막 완료 경기(게스트가 낀 경기 포함)다. 그 세션에 경기가 없으면 세지 않는다.
+- 칭찬 업적(이쁨받기·이 구역 사랑둥이)은 한 세션에서 칭찬을 3개(`SESSION_PRAISE_HIGHLIGHT_MIN`) 이상 받은 세션 수로 센다.
+  - 받은 시각은 3번째 칭찬 시각, 받은 경기는 그 세션에서 그 회원의 마지막 완료 경기(게스트가 낀 경기 포함)다. 그 세션에 경기가 없으면 세지 않는다.
   - 칭찬 기록은 `findEndedSessions`가 세션 원천의 `praises`로 업적 입력(`praisedSessionsByPlayerId`)에 붙인다.
   - `newAchievements`에는 나오지 않고 미확인 업적으로 축하한다.
 - 모범생(분류 입문, `RULES_GUIDE_ACHIEVEMENT_ID` `rules-guide`)

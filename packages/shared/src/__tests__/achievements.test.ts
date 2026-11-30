@@ -1774,7 +1774,7 @@ describe("칭찬 업적", () => {
   const progressOf = (endedSessions: EndedSessions, id: string) =>
     computeAchievements(ME, [], endedSessions).find((item) => item.id === id)!;
 
-  it("칭찬 5개 이상 받은 첫 세션으로 이쁨받기를 받는다(받은 시각은 닿은 칭찬 시각)", () => {
+  it("칭찬 3개 이상 받은 첫 세션으로 이쁨받기를 받는다(받은 시각은 닿은 칭찬 시각)", () => {
     const reachedAt = new Date(BASE_MS + 60_000);
     const progress = progressOf(
       praisedEndedSessions([

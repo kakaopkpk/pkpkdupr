@@ -341,7 +341,7 @@ const risersBlock = (target: SessionSummaryShareTarget): Block => {
 };
 
 /**
- * 칭찬 5개 이상 아바타 테두리(PraisedAvatarFrame과 같은 모양): 앰버 링 2와 링 바깥으로 번지는 앰버 빛(55%).
+ * 칭찬 3개 이상 아바타 테두리(PraisedAvatarFrame과 같은 모양): 앰버 링 2와 링 바깥으로 번지는 앰버 빛(55%).
  * 아바타보다 먼저 그려 링이 아바타 바깥 2px로 보이게 한다
  */
 const drawPraisedAvatarRing = (draw: DrawContext, cx: number, cy: number, size: number) => {
@@ -365,7 +365,7 @@ const drawPraiseBadge = (draw: DrawContext, avatarRight: number, avatarBottom: n
 
 /**
  * "하이라이트": "평점 상승 TOP 3"와 같은 줄 목록(줄 높이 56, 줄 사이 구분선).
- * 아바타 36(칭찬 5개 이상이면 앰버 링·빛 + 엄지 배지) → 아이디·분류 줄 → 블루 엄지 + 칭찬 수
+ * 아바타 36(칭찬 3개 이상이면 앰버 링·빛 + 엄지 배지) → 아이디·분류 줄 → 블루 엄지 + 칭찬 수
  */
 const praisedBlock = (target: SessionSummaryShareTarget): Block => {
   const avatarSize = 36;

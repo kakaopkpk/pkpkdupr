@@ -346,12 +346,12 @@ describe("getSessionPraiseStatus", () => {
 });
 
 describe("findPraiseReachedSessions", () => {
-  it("5개째 칭찬 시각으로 세션별 도달을 모은다", () => {
-    const praises = Array.from({ length: 6 }, (_, index) => ({
+  it("3개째 칭찬 시각으로 세션별 도달을 모은다", () => {
+    const praises = Array.from({ length: 4 }, (_, index) => ({
       sessionId: "s-1",
       voterPlayerId: `v-${index}`,
       targetPlayerId: "t",
-      createdAt: new Date(BASE_MS + (6 - index) * 1000),
+      createdAt: new Date(BASE_MS + (4 - index) * 1000),
     }));
     praises.push({
       sessionId: "s-2",
@@ -360,7 +360,7 @@ describe("findPraiseReachedSessions", () => {
       createdAt: new Date(BASE_MS),
     });
     expect(findPraiseReachedSessions(praises).get("t")).toEqual([
-      { sessionId: "s-1", reachedAt: new Date(BASE_MS + 5000) },
+      { sessionId: "s-1", reachedAt: new Date(BASE_MS + 3000) },
     ]);
   });
 });
