@@ -1,6 +1,6 @@
 import type {
-  MatchSessionRecommendationResponse,
-  RecommendedCourt,
+  StartRecommendedMatchesRequest,
+  StartRecommendedMatchesResponse,
 } from "@pkpkdupr/shared/matchmaking";
 import type { PlayerInfo } from "@/hooks/usePlayers";
 import type {
@@ -8,7 +8,6 @@ import type {
   AddMatchSessionParticipantRequest,
   CreateMatchSessionRequest,
   MatchSessionDetail,
-  StartSessionMatchRequest,
   TodayMatchSessionsResponse,
   UpcomingMatchSessionsResponse,
 } from "@pkpkdupr/shared/session";
@@ -159,20 +158,47 @@ export const removeMatchSessionParticipant = async (
   );
 };
 
-/** reroll은 다시 추천 횟수(0 = 첫 추천). 순환 주기를 넘으면 서버가 순환한 값으로 계산해 응답 reroll에 담는다 */
-export const fetchSessionRecommendations = (
+/** JSON 응답 형태(경기 날짜는 문자열) */
+export type StartRecommendedMatchesInfo = Omit<
+  StartRecommendedMatchesResponse,
+  "matches"
+> & {
+  matches: MatchInfo[];
+};
+
+/** 추천 매칭 시작을 서버가 거절했다(4xx·5xx). status 409는 그사이 상황이 바뀌어 만들 수 없게 된 경우다 */
+export class RecommendedMatchStartError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "RecommendedMatchStartError";
+  }
+}
+
+/** 대기자 중 excludedPlayerIds를 뺀 사람으로 추천을 계산해 빈 코트만큼 진행 중 경기를 바로 시작한다 */
+export const startRecommendedMatches = async (
   sessionId: string,
-  courts: number,
-  reroll: number,
-) => {
-  const searchParams = new URLSearchParams({
-    courts: String(courts),
-    reroll: String(reroll),
-  });
-  return requestJson<MatchSessionRecommendationResponse>(
-    `${sessionPath(sessionId)}/recommendations?${searchParams.toString()}`,
-    "추천 매칭을 불러오지 못했어요.",
+  excludedPlayerIds: readonly string[],
+): Promise<StartRecommendedMatchesInfo> => {
+  const body: StartRecommendedMatchesRequest = {
+    excludedPlayerIds: [...excludedPlayerIds],
+  };
+  const res = await apiFetch(
+    `${sessionPath(sessionId)}/recommended-matches`,
+    jsonInit("POST", body),
   );
+  if (!res.ok) {
+    const errorData = (await res.json().catch(() => ({}))) as {
+      error?: string;
+    };
+    throw new RecommendedMatchStartError(
+      errorData.error || "경기를 시작하지 못했어요.",
+      res.status,
+    );
+  }
+  return (await res.json()) as StartRecommendedMatchesInfo;
 };
 
 /** 세션의 경기 전부(진행 중 경기 포함) */
@@ -181,37 +207,6 @@ export const fetchSessionMatches = (sessionId: string) =>
     `${sessionPath(sessionId)}/matches`,
     "세션 경기를 불러오지 못했어요.",
   );
-
-/** 점수 없는 진행 중 경기를 시작한다 */
-export const startSessionMatch = async (
-  sessionId: string,
-  body: StartSessionMatchRequest,
-) => {
-  await requestJson<unknown>(
-    `${sessionPath(sessionId)}/matches`,
-    "경기를 시작하지 못했어요.",
-    jsonInit("POST", body),
-  );
-};
-
-/**
- * 추천 코트로 경기 시작 요청을 만든다. 팀 순서는 추천 응답 그대로이고(카드의 좌우 배치와 무관),
- * 특수 유형은 서버가 시작 때 같은 규칙으로 다시 판정해 저장한다
- */
-export const buildRecommendedMatchRequest = (
-  court: RecommendedCourt,
-): StartSessionMatchRequest => ({
-  teams: [
-    {
-      name: "Team A",
-      playerIds: court.teams[0].players.map((player) => player.id),
-    },
-    {
-      name: "Team B",
-      playerIds: court.teams[1].players.map((player) => player.id),
-    },
-  ],
-});
 
 const SESSION_KIND_SHORT_LABELS: Record<MatchSessionDetailInfo["kind"], string> = {
   regular: "정기",
