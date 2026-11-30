@@ -1,133 +1,65 @@
 import React from "react";
 import {
+  MATCHMAKING_DEFAULT_COURTS,
   MATCHMAKING_PLAYERS_PER_COURT,
-  type RecommendedCourt,
 } from "@pkpkdupr/shared/matchmaking";
-import SkeletonBlock from "@/components/SkeletonBlock";
-import { Card } from "@/components/ui/Card";
+import { buttonPressClassName } from "@/components/ui/Button";
+import { Section } from "@/components/ui/Section";
 import { cx } from "@/components/ui/cx";
-import { Section, TextLink } from "@/components/ui/Section";
-import type { SessionWinStreakByPlayer } from "@/components/ui/PlayerAvatar";
-import RecommendationCard from "./RecommendationCard";
-import {
-  getCourtKey,
-  type SessionRecommendationsState,
-} from "./useSessionRecommendations";
+import type { RecommendationAvailability } from "./recommendedMatch.utils";
 
-const RecommendationSkeleton: React.FC = () => (
-  <Card className="flex flex-col gap-3 py-4">
-    <SkeletonBlock className="h-[134px] w-full rounded-pk-sm" />
-    <SkeletonBlock className="h-10 w-full rounded-pk-sm" />
-  </Card>
+const ShuffleIcon: React.FC = () => (
+  <svg
+    aria-hidden="true"
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M3 7h3.5c2 0 3.2 1 4.3 2.8l2.4 4.4C14.3 16 15.5 17 17.5 17H21" />
+    <path d="M18 14l3 3-3 3" />
+    <path d="M3 17h3.5c1.3 0 2.3-.5 3.1-1.3" />
+    <path d="M14 8.3C14.9 7.4 16 7 17.5 7H21" />
+    <path d="M18 4l3 3-3 3" />
+  </svg>
 );
 
-/** "추천 매칭 · 대기 N명" 섹션. 추천 코트마다 카드 한 장이고 코트 번호는 보이지 않는다 */
+/**
+ * 홈 추천 매칭 자리. 추천할 수 있으면 흰 카드 안 버튼 하나("추천 매칭 · 대기 N명")이고 누르면 추천 매칭 시트를 연다.
+ * 추천할 수 없으면 꺼진 버튼 대신 이유 한 줄만 보인다(docs/design.md "홈")
+ */
 const RecommendationSection: React.FC<{
-  state: SessionRecommendationsState;
+  availability: RecommendationAvailability;
   waitingCount: number;
-  /** 시작 요청 중인 추천 행 키 */
-  startingKey: string | null;
-  /** 시작에 실패한 행 키와 서버 문구 */
-  startError: { key: string; message: string } | null;
-  /** 든 회원 아바타에 세션 연승 링을 두른다 */
-  sessionWinStreaks?: SessionWinStreakByPlayer;
-  onStart: (court: RecommendedCourt) => void;
-}> = ({
-  state,
-  waitingCount,
-  startingKey,
-  startError,
-  sessionWinStreaks,
-  onStart,
-}) => {
-  const {
-    recommendation,
-    status,
-    error,
-    isRerolling,
-    requestedCourts,
-    recommendAgain,
-  } = state;
-  const isAllCourtsBusy = requestedCourts === 0;
-
-  const renderBody = () => {
-    if (isAllCourtsBusy) {
-      return (
-        <Card className="py-4">
-          <p className="text-pk-13 text-pk-sub">코트가 모두 경기 중이에요.</p>
-        </Card>
-      );
-    }
-    if (
-      status === "loading" ||
-      (status === "idle" && !recommendation) ||
-      (isRerolling && !recommendation)
-    ) {
-      return <RecommendationSkeleton />;
-    }
-    if (status === "error" && !recommendation) {
-      return (
-        <p role="alert" className="px-1 text-pk-13 font-medium text-pk-down">
-          {error ?? "추천 매칭을 불러오지 못했어요."}
-        </p>
-      );
-    }
-    if (!recommendation || recommendation.courts.length === 0) {
-      return (
-        <Card className="py-4">
-          <p className="text-pk-13 text-pk-sub">
-            {`추천하려면 대기 중인 참여자가 ${MATCHMAKING_PLAYERS_PER_COURT}명 이상 필요해요.`}
-          </p>
-        </Card>
-      );
-    }
-
-    return (
-      <div
-        aria-busy={isRerolling}
-        className={cx(
-          "flex flex-col gap-3 transition-opacity duration-150",
-          isRerolling && "opacity-50",
-        )}
-      >
-        {recommendation.courts.map((court) => {
-          const key = getCourtKey(court);
-          return (
-            <RecommendationCard
-              key={key}
-              court={court}
-              isStarting={startingKey === key}
-              // 시작 요청 중에는 다른 추천도 막아 같은 선수가 두 경기에 들어가지 않게 한다.
-              // 다시 추천을 받는 중에는 곧 바뀔 카드라 시작하지 않는다
-              isStartDisabled={startingKey !== null || isRerolling}
-              error={startError?.key === key ? startError.message : null}
-              sessionWinStreaks={sessionWinStreaks}
-              onStart={() => onStart(court)}
-            />
-          );
-        })}
-        {/* 다시 받기에 실패하면 보던 추천을 두고 실패만 알린다 */}
-        {status === "error" ? (
-          <p role="alert" className="px-1 text-pk-13 font-medium text-pk-down">
-            {error ?? "추천 매칭을 불러오지 못했어요."}
-          </p>
-        ) : null}
-      </div>
-    );
-  };
-
-  return (
-    <Section
-      title={`추천 매칭 · 대기 ${waitingCount}명`}
-      right={
-        startingKey === null && !isAllCourtsBusy ? (
-          <TextLink onPress={recommendAgain}>다시 추천</TextLink>
-        ) : null
-      }
-    >
-      {renderBody()}
-    </Section>
-  );
-};
+  onOpen: () => void;
+}> = ({ availability, waitingCount, onOpen }) => (
+  <Section>
+    {availability === "available" ? (
+      <article className="rounded-pk-lg bg-white p-3">
+        <button
+          type="button"
+          onClick={onOpen}
+          className={cx(
+            "flex h-12 w-full items-center justify-center gap-1.5 rounded-pk-sm bg-pk-primary-soft text-pk-15 font-extrabold text-pk-primary touch-manipulation",
+            buttonPressClassName,
+          )}
+        >
+          <ShuffleIcon />
+          {`추천 매칭 · 대기 ${waitingCount}명`}
+        </button>
+      </article>
+    ) : (
+      <p className="px-1 text-pk-13 text-pk-sub">
+        {availability === "courts_full"
+          ? `코트 ${MATCHMAKING_DEFAULT_COURTS}개가 모두 경기 중이에요`
+          : `대기 ${waitingCount}명 · ${MATCHMAKING_PLAYERS_PER_COURT}명이 모이면 추천할 수 있어요`}
+      </p>
+    )}
+  </Section>
+);
 
 export default RecommendationSection;

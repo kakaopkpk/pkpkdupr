@@ -853,6 +853,54 @@
     border-color: var(--color-pk-primary);
     box-shadow: inset 0 0 0 1px var(--color-pk-primary);
   }
+
+  /* 추천 매칭 연출(RecommendedCourtBoard). 물음표 원이 왼쪽부터 통통 튀는 물결이 두 번 지나간 뒤,
+     순번(--pk-match-order)대로 0.3초 간격으로 한 명씩 뒤집혀 드러나고, 판의 마지막 선수 뒤에 VS 원이 튀어나온다.
+     시점은 recommendedMatch.utils.ts의 getRevealDurationMs와 같아야 한다 */
+  .pk-match-slot {
+    --pk-match-flip-at: calc(1000ms + var(--pk-match-order) * 300ms);
+    animation:
+      pk-match-hop 1200ms calc(var(--pk-match-hop-order) * 150ms) both,
+      pk-match-flip 300ms var(--pk-match-flip-at) both;
+    animation-iteration-count: var(--pk-match-hop-count, 1), 1;
+  }
+
+  /* 뒤집힘 한가운데(옆면)에서 물음표와 아바타가 바뀐다 */
+  .pk-match-slot > .pk-match-face {
+    animation: pk-fade-in 1ms calc(var(--pk-match-flip-at) + 150ms) both;
+  }
+
+  .pk-match-slot > .pk-match-question {
+    animation: pk-fade-out 1ms calc(var(--pk-match-flip-at) + 150ms) both;
+  }
+
+  .pk-match-text[data-reveal] {
+    animation: pk-fade-in 150ms
+      calc(1150ms + var(--pk-match-order) * 300ms) both;
+  }
+
+  .pk-match-vs[data-reveal] {
+    animation: pk-match-vs 450ms var(--ease-pk-move)
+      calc(1300ms + var(--pk-match-order) * 300ms) both;
+  }
+
+  .pk-match-after[data-reveal] {
+    animation: pk-fade-in 200ms
+      calc(1300ms + var(--pk-match-order) * 300ms) both;
+  }
+
+  /* "매칭하는 중…" 제목의 점 세 개가 차례로 깜빡인다 */
+  .pk-match-dot {
+    animation: pk-match-dot 900ms infinite;
+  }
+
+  .pk-match-dot:nth-child(2) {
+    animation-delay: 150ms;
+  }
+
+  .pk-match-dot:nth-child(3) {
+    animation-delay: 300ms;
+  }
 }
 
 @keyframes pk-flame-spin {
@@ -968,5 +1016,49 @@
   }
   86% {
     transform: scale(1) rotate(0);
+  }
+}
+
+/* 추천 매칭 연출. 다른 transform과 겹치지 않게 translate·rotate·scale 속성을 따로 움직인다 */
+@keyframes pk-match-hop {
+  0%,
+  25%,
+  41.7%,
+  66.7%,
+  100% {
+    translate: 0 0;
+  }
+
+  12.5%,
+  54.2% {
+    translate: 0 -7px;
+  }
+}
+
+@keyframes pk-match-flip {
+  50% {
+    rotate: y 90deg;
+  }
+}
+
+@keyframes pk-match-vs {
+  0% {
+    scale: 0;
+  }
+
+  55% {
+    scale: 1.25;
+  }
+}
+
+@keyframes pk-match-dot {
+  0%,
+  20%,
+  100% {
+    opacity: 0.2;
+  }
+
+  50% {
+    opacity: 1;
   }
 }

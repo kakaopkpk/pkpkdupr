@@ -81,6 +81,7 @@ describe("게스트 로그인 쓰기 제한", () => {
     ["post", "/api/match-sessions"],
     ["post", "/api/match-sessions/regular/today"],
     ["post", "/api/match-sessions/Scustom1/matches"],
+    ["post", "/api/match-sessions/Scustom1/recommended-matches"],
     ["post", "/api/match-sessions/Scustom1/complete"],
     ["post", "/api/match-sessions/Scustom1/guests"],
   ] as const)("%s %s는 403이다", async (method, path) => {

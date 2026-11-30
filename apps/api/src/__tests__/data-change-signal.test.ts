@@ -33,6 +33,7 @@ describe("resolveDataChangeKinds", () => {
     ["POST", "/api/matches/start", ["sessions", "matches"]],
     ["POST", "/api/matches/M1/start", ["sessions", "matches"]],
     ["POST", "/api/match-sessions/S1/matches", ["sessions", "matches"]],
+    ["POST", "/api/match-sessions/S1/recommended-matches", ["sessions", "matches"]],
     ["POST", "/api/match-sessions", ["sessions"]],
     ["POST", "/api/match-sessions/regular/today", ["sessions"]],
     ["POST", "/api/match-sessions/S1/participants", ["sessions"]],

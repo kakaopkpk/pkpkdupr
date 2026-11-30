@@ -7,6 +7,7 @@ import {
   type SpecialMatchCandidatePlayer,
   type SpecialMatchKind,
 } from "./specialMatch.js";
+import type { Match } from "./match.js";
 import type { Player } from "./player.js";
 
 export const MATCHMAKING_DEFAULT_COURTS = 3;
@@ -36,8 +37,6 @@ export const MATCHMAKING_REPEAT_DECAY = 0.5;
 export const MATCHMAKING_RANDOM_STARTS = 40;
 /** 최저 감점 + 이 값 이하 대진을 후보로 모은다 */
 export const MATCHMAKING_CANDIDATE_PENALTY_MARGIN = 5;
-/** 다시 추천 횟수 순환 주기. 1 이상은 ((reroll - 1) % 이 값) + 1로 계산한다 */
-export const MATCHMAKING_REROLL_CYCLE = 10;
 /** 참여자 전원이 NR일 때 쓰는 복식 평점 */
 export const MATCHMAKING_ALL_NR_FALLBACK_RATING = 3.5;
 /** 게스트 복식 평점. 게스트는 보통 정회원보다 실력이 낮아 NR 대체 중앙값 대신 이 값으로 친다 */
@@ -64,17 +63,17 @@ export interface RecommendDoublesMatchesInput {
   participants: MatchmakingParticipant[];
   /** 진행 중 경기에 들어가 있어 이번 추천에서 빠지는 선수 id */
   busyPlayerIds: readonly string[];
+  /**
+   * 이번 추천에서만 빼는 대기자 id(참여자 확인에서 체크를 끈 사람). 코트에 들지 않고 restingPlayerIds에는 들어간다.
+   * NR 대체 중앙값은 이들을 포함한 참여자 전체로 계산한다
+   */
+  excludedPlayerIds?: readonly string[];
   /** 오늘 이 세션의 완료 경기, 완료 시각 오름차순. 경기 수·같은 팀·맞대결 집계 기준이고 감쇠가 이 순서를 쓴다 */
   completedMatches: MatchmakingPlayedMatch[];
   /** 요청 코트 수. 정수로 내리고 1~4로 자른다 */
   courts: number;
-  /** 선발 동점 깨기·탐색 출발점용 난수 seed. 같은 입력·같은 seed·같은 reroll이면 같은 결과 */
+  /** 선발 동점 깨기·탐색 출발점용 난수 seed. 같은 입력·같은 seed면 같은 결과 */
   seed: number;
-  /**
-   * 다시 추천 횟수(0 = 첫 추천). 음수·유한하지 않은 수는 0, 소수는 내리고,
-   * MATCHMAKING_REROLL_CYCLE을 넘으면 1~CYCLE로 순환한다
-   */
-  reroll: number;
   /**
    * 특수 유형 판정 입력 선수(복식 랭킹 기준). 주면 대진마다 특수 유형 코트 하나의 가산점을 총 감점에서 빼고,
    * 고른 대진의 코트마다 특수 유형을 판정한다. 없으면 가산점이 없고 모든 코트의 specialMatch가 null이다
@@ -94,54 +93,35 @@ export interface RecommendedCourtPlan {
 
 export interface DoublesRecommendationPlan {
   courts: RecommendedCourtPlan[];
-  /** 추천 대상 중 이번에 선발되지 않은 선수 id */
+  /** 진행 중이 아닌 참여자 중 이번에 코트에 들지 않은 선수 id(excludedPlayerIds 포함), 참여자 순서 */
   restingPlayerIds: string[];
   /** 고른 대진의 총 감점(특수 유형·남복·여복 가산점을 뺀 값이라 음수일 수 있다) */
   penalty: number;
-  /** 적용한 다시 추천 횟수(순환 반영) */
-  reroll: number;
-  /** 고른 대진이 속한 후보 중 최저 감점 + 여유폭 안 대진 수. 대진이 없으면 0 */
+  /** 최저 감점 + 여유폭 안 대진 수. 대진이 없으면 0 */
   candidateCount: number;
 }
 
-/** 추천 API 응답의 선수 */
-export interface RecommendationPlayer {
-  id: string;
-  username: string;
-  avatarUrl?: string;
-  /** 복식 평점. NR이면 null */
-  doublesRating: number | null;
-  /** 복식 랭킹 순위. 랭킹에 없으면(게스트·NR·비활성) null */
+/** POST /api/match-sessions/:sessionId/recommended-matches 요청 */
+export interface StartRecommendedMatchesRequest {
+  /** 이번 추천에서만 뺄 선수 id. 생략하면 빈 목록 */
+  excludedPlayerIds?: string[];
+}
+
+/** POST /api/match-sessions/:sessionId/recommended-matches 응답 */
+export interface StartRecommendedMatchesResponse {
+  /** 이번에 시작한 진행 중 경기(코트 순서). 특수 매치는 Match.specialMatch */
+  matches: Match[];
+  /** 진행 중이 아닌 세션 참여자 중 이번에 뛰지 않는 선수 id(요청에서 뺀 사람 포함) */
+  restingPlayerIds: string[];
+  /** 시작한 경기 선수의 판 표시용 정보(선수 id → 정보). 랭킹 원천을 못 읽으면 빈 객체 */
+  playerStats: Record<string, RecommendedMatchPlayerStats>;
+}
+
+export interface RecommendedMatchPlayerStats {
+  /** 복식 랭킹 순위. 랭킹에 없으면(게스트·NR) null */
   doublesRank: number | null;
   /** 지금 연승 수(랭킹 winStreak과 같은 규칙) */
   winStreak: number;
-}
-
-export interface RecommendedTeam {
-  players: [RecommendationPlayer, RecommendationPlayer];
-  /** 표시용 팀 평균 평점. 게스트는 MATCHMAKING_GUEST_RATING, NR 정회원은 기본 평점 3.0으로 치며, 후자는 팀 나누기의 NR 대체값과 다르다 */
-  averageRating: number;
-}
-
-export interface RecommendedCourt {
-  teams: [RecommendedTeam, RecommendedTeam];
-  repeatedPartnerPairs: Array<[string, string]>;
-  repeatedOpponentPairs: Array<[string, string]>;
-  /** 특수 유형 코트면 판정 결과(outcome null), 아니면 null. 여러 코트에 붙을 수 있다 */
-  specialMatch: SpecialMatch | null;
-}
-
-/** GET /api/match-sessions/:sessionId/recommendations?courts=N&reroll=R 응답 */
-export interface MatchSessionRecommendationResponse {
-  sessionId: string;
-  /** 1~4로 자른 요청 코트 수 */
-  requestedCourts: number;
-  /** 적용한 다시 추천 횟수. 요청 reroll에 순환을 반영한 값이다 */
-  reroll: number;
-  /** 최저 감점 + 여유폭 안 후보 수. 대진이 없으면 0 */
-  candidateCount: number;
-  courts: RecommendedCourt[];
-  restingPlayers: RecommendationPlayer[];
 }
 
 /** 부동소수 합산 오차로 후보 경계·개선 판정이 흔들리지 않게 하는 허용치 */
@@ -160,7 +140,7 @@ const createRandom = (seed: number): (() => number) => {
 };
 
 /**
- * 추천 탐색 seed. 세션과 오늘 완료 경기 수로 정해 같은 상황이면 누구에게나 같은 추천이 보이고,
+ * 추천 탐색 seed. 세션과 오늘 완료 경기 수로 정해 같은 상황이면 같은 추천이 나오고,
  * 경기가 끝날 때마다 바뀌어 선발 동점 깨기가 한 사람에게 계속 유리하지 않다(FNV-1a 32비트).
  */
 export const getMatchmakingSeed = (
@@ -173,26 +153,6 @@ export const getMatchmakingSeed = (
     hash = Math.imul(hash, 0x01000193);
   }
   return hash >>> 0;
-};
-
-/** 다시 추천 단계별 난수 seed. 0단계는 seed 그대로, 나머지는 seed와 단계 번호를 섞는다(murmur3 finalizer) */
-const getRerollStepSeed = (seed: number, step: number): number => {
-  const base = Math.trunc(Number.isFinite(seed) ? seed : 0) >>> 0;
-  if (step === 0) {
-    return base;
-  }
-  let hash = (base ^ Math.imul(step, 0x9e3779b9)) >>> 0;
-  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
-  return (hash ^ (hash >>> 16)) >>> 0;
-};
-
-/** 0 이상 정수로 내리고(유한한 수가 아니면 0) CYCLE을 넘으면 1~CYCLE로 순환한다 */
-const normalizeReroll = (reroll: number): number => {
-  const value = Number.isFinite(reroll) ? Math.max(0, Math.floor(reroll)) : 0;
-  return value > MATCHMAKING_REROLL_CYCLE
-    ? ((value - 1) % MATCHMAKING_REROLL_CYCLE) + 1
-    : value;
 };
 
 /** 정수로 내리고 1~4로 자른다. NaN만 기본값이고 ±Infinity는 상·하한으로 잘린다 */
@@ -329,22 +289,11 @@ export const getSpecialMatchRecommendationBonus = (
   kind: SpecialMatchKind,
 ): number => SPECIAL_MATCH_RECOMMENDATION_BONUS[kind];
 
-/** 한 단계(다시 추천 횟수 하나)에서 고른 대진 */
-interface RecommendationStep {
-  arrangement: Arrangement;
-  penalty: number;
-  restingPlayerIds: string[];
-  /** 이 단계 후보 중 최저 감점 + 여유폭 안 대진 수 */
-  candidateCount: number;
-  key: string;
-  courtKeys: ReadonlySet<string>;
-}
-
 export const recommendDoublesMatches = (
   input: RecommendDoublesMatchesInput,
 ): DoublesRecommendationPlan => {
-  const reroll = normalizeReroll(input.reroll);
   const busy = new Set(input.busyPlayerIds);
+  const excluded = new Set(input.excludedPlayerIds ?? []);
   const seen = new Set<string>();
   // 같은 id가 여러 번 들어와도 NR 중앙값·추천 대상 모두 한 번만 센다
   const participants = input.participants.filter((participant) => {
@@ -354,8 +303,11 @@ export const recommendDoublesMatches = (
     seen.add(participant.id);
     return true;
   });
-  const eligible = participants.filter(
+  const waiting = participants.filter(
     (participant) => !busy.has(participant.id),
+  );
+  const eligible = waiting.filter(
+    (participant) => !excluded.has(participant.id),
   );
 
   const courtCount = Math.min(
@@ -365,9 +317,8 @@ export const recommendDoublesMatches = (
   if (courtCount === 0) {
     return {
       courts: [],
-      restingPlayerIds: eligible.map((participant) => participant.id),
+      restingPlayerIds: waiting.map((participant) => participant.id),
       penalty: 0,
-      reroll,
       candidateCount: 0,
     };
   }
@@ -443,7 +394,7 @@ export const recommendDoublesMatches = (
       history,
     );
   };
-  // 유형은 팀 순서와 상관없으므로 코트 키로 가산점을 캐시한다(단계가 달라도 같은 코트면 같은 값)
+  // 유형은 팀 순서와 상관없으므로 코트 키로 가산점을 캐시한다
   const bonusByCourtKey = new Map<string, number>();
   const courtBonus = (arrangement: Arrangement, court: number): number => {
     if (!specialPlayers) {
@@ -466,165 +417,123 @@ export const recommendDoublesMatches = (
   const courtOf = (slot: number): number =>
     Math.floor(slot / MATCHMAKING_PLAYERS_PER_COURT);
   const teamOf = (slot: number): number => Math.floor(slot / 2);
-  const courtKeysOf = (arrangement: Arrangement): Set<string> =>
-    new Set(
-      Array.from({ length: courtCount }, (_, court) =>
-        courtKey(arrangement, court),
-      ),
-    );
 
-  /**
-   * 다시 추천 한 단계. 단계마다 난수가 달라 같은 경기 수끼리의 선발 순서와 탐색 출발점이 바뀐다.
-   * 0단계는 최저 감점 대진, 그 뒤 단계는 여유폭 안에서 직전 단계 대진(previous)을 피해 고른다.
-   */
-  const runStep = (
-    step: number,
-    previous: RecommendationStep | null,
-  ): RecommendationStep => {
-    const random = createRandom(getRerollStepSeed(input.seed, step));
+  const random = createRandom(input.seed);
 
-    // 선발: 오늘 경기 수 오름차순. 같은 경기 수끼리만 난수로 순서를 정한다
-    const selectionOrder = eligible
-      .map((participant) => ({
-        id: participant.id,
-        games: history.gamesPlayed.get(participant.id) ?? 0,
-        tieBreak: random(),
-      }))
-      .sort((a, b) => a.games - b.games || a.tieBreak - b.tieBreak);
-    const selectedIds = new Set(
-      selectionOrder.slice(0, selectedCount).map((entry) => entry.id),
-    );
-    const selected = eligible
-      .filter((participant) => selectedIds.has(participant.id))
-      .map((participant) => participant.id);
-    const restingPlayerIds = eligible
-      .filter((participant) => !selectedIds.has(participant.id))
-      .map((participant) => participant.id);
+  // 선발: 오늘 경기 수 오름차순. 같은 경기 수끼리만 난수로 순서를 정한다
+  const selectionOrder = eligible
+    .map((participant) => ({
+      id: participant.id,
+      games: history.gamesPlayed.get(participant.id) ?? 0,
+      tieBreak: random(),
+    }))
+    .sort((a, b) => a.games - b.games || a.tieBreak - b.tieBreak);
+  const selectedIds = new Set(
+    selectionOrder.slice(0, selectedCount).map((entry) => entry.id),
+  );
+  const selected = eligible
+    .filter((participant) => selectedIds.has(participant.id))
+    .map((participant) => participant.id);
+  const restingPlayerIds = waiting
+    .filter((participant) => !selectedIds.has(participant.id))
+    .map((participant) => participant.id);
 
-    // 평가한 배치 중 (지금까지의 최저 + 여유폭) 안 대진만 대진 키로 모은다.
-    // 대진이 같으면 감점도 같으므로 키마다 처음 본 배치 하나만 둔다. 최저가 나중에 내려가 밖으로 밀린 대진은 마지막에 거른다.
-    const candidates = new Map<
-      string,
-      { arrangement: Arrangement; penalty: number }
-    >();
-    let bestPenalty = Number.POSITIVE_INFINITY;
-    const isWithinMargin = (penalty: number): boolean =>
-      penalty <=
-      bestPenalty + MATCHMAKING_CANDIDATE_PENALTY_MARGIN + PENALTY_EPSILON;
-    const record = (arrangement: Arrangement, penalty: number): void => {
-      bestPenalty = Math.min(bestPenalty, penalty);
-      if (!isWithinMargin(penalty)) {
-        return;
-      }
-      const key = canonicalKey(arrangement, courtCount);
-      if (!candidates.has(key)) {
-        candidates.set(key, { arrangement: [...arrangement], penalty });
-      }
-    };
-
-    for (let start = 0; start < MATCHMAKING_RANDOM_STARTS; start += 1) {
-      const arrangement = shuffle(selected, random);
-      const perCourt = Array.from({ length: courtCount }, (_, court) =>
-        courtPenalty(arrangement, court),
-      );
-      const perBonus = Array.from({ length: courtCount }, (_, court) =>
-        courtBonus(arrangement, court),
-      );
-      let penaltySum = perCourt.reduce((sum, value) => sum + value, 0);
-      let total = penaltySum - maxBonus(perBonus);
-      record(arrangement, total);
-
-      // 두 자리 교환 국소 탐색(최선 개선). 같은 팀 안 교환은 같은 대진이라 건너뛴다
-      let improved = true;
-      while (improved) {
-        improved = false;
-        let bestSwap: { i: number; j: number; total: number } | null = null;
-        for (let i = 0; i < selectedCount; i += 1) {
-          for (let j = i + 1; j < selectedCount; j += 1) {
-            if (teamOf(i) === teamOf(j)) {
-              continue;
-            }
-            const courtI = courtOf(i);
-            const courtJ = courtOf(j);
-            [arrangement[i], arrangement[j]] = [arrangement[j], arrangement[i]];
-            let swappedPenaltySum = penaltySum - perCourt[courtI];
-            swappedPenaltySum += courtPenalty(arrangement, courtI);
-            if (courtJ !== courtI) {
-              swappedPenaltySum +=
-                courtPenalty(arrangement, courtJ) - perCourt[courtJ];
-            }
-            const swappedBonuses = [...perBonus];
-            swappedBonuses[courtI] = courtBonus(arrangement, courtI);
-            swappedBonuses[courtJ] = courtBonus(arrangement, courtJ);
-            const swappedTotal = swappedPenaltySum - maxBonus(swappedBonuses);
-            record(arrangement, swappedTotal);
-            [arrangement[i], arrangement[j]] = [arrangement[j], arrangement[i]];
-            if (
-              swappedTotal < total - PENALTY_EPSILON &&
-              (bestSwap === null || swappedTotal < bestSwap.total)
-            ) {
-              bestSwap = { i, j, total: swappedTotal };
-            }
-          }
-        }
-        if (bestSwap) {
-          const { i, j } = bestSwap;
-          [arrangement[i], arrangement[j]] = [arrangement[j], arrangement[i]];
-          for (const court of [courtOf(i), courtOf(j)]) {
-            perCourt[court] = courtPenalty(arrangement, court);
-            perBonus[court] = courtBonus(arrangement, court);
-          }
-          penaltySum = perCourt.reduce((sum, value) => sum + value, 0);
-          total = penaltySum - maxBonus(perBonus);
-          improved = true;
-        }
-      }
+  // 평가한 배치 중 (지금까지의 최저 + 여유폭) 안 대진만 대진 키로 모은다.
+  // 대진이 같으면 감점도 같으므로 키마다 처음 본 배치 하나만 둔다. 최저가 나중에 내려가 밖으로 밀린 대진은 마지막에 거른다.
+  const candidates = new Map<
+    string,
+    { arrangement: Arrangement; penalty: number }
+  >();
+  let bestPenalty = Number.POSITIVE_INFINITY;
+  const isWithinMargin = (penalty: number): boolean =>
+    penalty <=
+    bestPenalty + MATCHMAKING_CANDIDATE_PENALTY_MARGIN + PENALTY_EPSILON;
+  const record = (arrangement: Arrangement, penalty: number): void => {
+    bestPenalty = Math.min(bestPenalty, penalty);
+    if (!isWithinMargin(penalty)) {
+      return;
     }
-
-    // 여유폭 안 후보를 감점 오름차순, 감점이 같으면 대진 키 순으로 줄 세운다
-    const ranked = [...candidates.entries()]
-      .filter(([, candidate]) => isWithinMargin(candidate.penalty))
-      .sort(([keyA, a], [keyB, b]) => {
-        if (Math.abs(a.penalty - b.penalty) > PENALTY_EPSILON) {
-          return a.penalty - b.penalty;
-        }
-        return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
-      });
-
-    let chosenIndex = 0;
-    if (previous) {
-      // 직전 대진을 빼고 직전 대진과 같은 코트가 가장 적은 후보 중 무작위. 직전 대진뿐이면 그대로 둔다
-      const overlaps = ranked.map(([key, candidate]) =>
-        key === previous.key
-          ? Number.POSITIVE_INFINITY
-          : [...courtKeysOf(candidate.arrangement)].filter((court) =>
-              previous.courtKeys.has(court),
-            ).length,
-      );
-      const fewest = Math.min(...overlaps);
-      if (Number.isFinite(fewest)) {
-        const pool = overlaps.flatMap((overlap, index) =>
-          overlap === fewest ? [index] : [],
-        );
-        chosenIndex = pool[Math.floor(random() * pool.length)];
-      }
+    const key = canonicalKey(arrangement, courtCount);
+    if (!candidates.has(key)) {
+      candidates.set(key, { arrangement: [...arrangement], penalty });
     }
-    const [key, chosen] = ranked[chosenIndex];
-    return {
-      arrangement: chosen.arrangement,
-      penalty: chosen.penalty,
-      restingPlayerIds,
-      candidateCount: ranked.length,
-      key,
-      courtKeys: courtKeysOf(chosen.arrangement),
-    };
   };
 
-  // reroll r의 직전 대진은 같은 입력의 r - 1 결과라 0단계부터 차례로 계산한다(최대 CYCLE + 1회)
-  let result = runStep(0, null);
-  for (let step = 1; step <= reroll; step += 1) {
-    result = runStep(step, result);
+  for (let start = 0; start < MATCHMAKING_RANDOM_STARTS; start += 1) {
+    const arrangement = shuffle(selected, random);
+    const perCourt = Array.from({ length: courtCount }, (_, court) =>
+      courtPenalty(arrangement, court),
+    );
+    const perBonus = Array.from({ length: courtCount }, (_, court) =>
+      courtBonus(arrangement, court),
+    );
+    let penaltySum = perCourt.reduce((sum, value) => sum + value, 0);
+    let total = penaltySum - maxBonus(perBonus);
+    record(arrangement, total);
+
+    // 두 자리 교환 국소 탐색(최선 개선). 같은 팀 안 교환은 같은 대진이라 건너뛴다
+    let improved = true;
+    while (improved) {
+      improved = false;
+      let bestSwap: { i: number; j: number; total: number } | null = null;
+      for (let i = 0; i < selectedCount; i += 1) {
+        for (let j = i + 1; j < selectedCount; j += 1) {
+          if (teamOf(i) === teamOf(j)) {
+            continue;
+          }
+          const courtI = courtOf(i);
+          const courtJ = courtOf(j);
+          [arrangement[i], arrangement[j]] = [arrangement[j], arrangement[i]];
+          let swappedPenaltySum = penaltySum - perCourt[courtI];
+          swappedPenaltySum += courtPenalty(arrangement, courtI);
+          if (courtJ !== courtI) {
+            swappedPenaltySum +=
+              courtPenalty(arrangement, courtJ) - perCourt[courtJ];
+          }
+          const swappedBonuses = [...perBonus];
+          swappedBonuses[courtI] = courtBonus(arrangement, courtI);
+          swappedBonuses[courtJ] = courtBonus(arrangement, courtJ);
+          const swappedTotal = swappedPenaltySum - maxBonus(swappedBonuses);
+          record(arrangement, swappedTotal);
+          [arrangement[i], arrangement[j]] = [arrangement[j], arrangement[i]];
+          if (
+            swappedTotal < total - PENALTY_EPSILON &&
+            (bestSwap === null || swappedTotal < bestSwap.total)
+          ) {
+            bestSwap = { i, j, total: swappedTotal };
+          }
+        }
+      }
+      if (bestSwap) {
+        const { i, j } = bestSwap;
+        [arrangement[i], arrangement[j]] = [arrangement[j], arrangement[i]];
+        for (const court of [courtOf(i), courtOf(j)]) {
+          perCourt[court] = courtPenalty(arrangement, court);
+          perBonus[court] = courtBonus(arrangement, court);
+        }
+        penaltySum = perCourt.reduce((sum, value) => sum + value, 0);
+        total = penaltySum - maxBonus(perBonus);
+        improved = true;
+      }
+    }
   }
+
+  // 여유폭 안 후보를 감점 오름차순, 감점이 같으면 대진 키 순으로 줄 세운다
+  const ranked = [...candidates.entries()]
+    .filter(([, candidate]) => isWithinMargin(candidate.penalty))
+    .sort(([keyA, a], [keyB, b]) => {
+      if (Math.abs(a.penalty - b.penalty) > PENALTY_EPSILON) {
+        return a.penalty - b.penalty;
+      }
+      return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
+    });
+
+  // 감점이 가장 낮은 대진(같으면 대진 키 순 첫 번째)을 고른다
+  const result = {
+    arrangement: ranked[0][1].arrangement,
+    penalty: ranked[0][1].penalty,
+    candidateCount: ranked.length,
+  };
 
   // 코트마다 시작 때 저장할 판정과 같은 규칙(리벤지 포함)으로 특수 유형을 붙인다
   const specialHistory: SpecialMatchHistoryMatch[] = input.completedMatches.map(
@@ -671,9 +580,8 @@ export const recommendDoublesMatches = (
 
   return {
     courts,
-    restingPlayerIds: result.restingPlayerIds,
+    restingPlayerIds,
     penalty: result.penalty,
-    reroll,
     candidateCount: result.candidateCount,
   };
 };

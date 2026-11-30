@@ -16,6 +16,7 @@ import {
   SessionPraiseRepository,
   PlayerStatusChangeLogRepository,
   RatingWriteLock,
+  RecommendedMatchStartLock,
   TestDataRepository,
 } from "@pkpkdupr/db";
 import { isEdgeRuntime } from "./runtime";
@@ -56,6 +57,7 @@ export const db: {
   matchDeletionLogs: MatchDeletionLogRepository;
   matchEditLogs: MatchEditLogRepository;
   ratingWriteLock: RatingWriteLock;
+  recommendedMatchStartLock: RecommendedMatchStartLock;
   testData: TestDataRepository;
 } = {
   players,
@@ -75,6 +77,7 @@ export const db: {
   matchDeletionLogs: new MatchDeletionLogRepository(drizzleDb),
   matchEditLogs: new MatchEditLogRepository(drizzleDb),
   ratingWriteLock: new RatingWriteLock(client),
+  recommendedMatchStartLock: new RecommendedMatchStartLock(client),
   testData: new TestDataRepository(
     drizzleDb,
     client,
