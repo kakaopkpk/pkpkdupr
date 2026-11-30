@@ -1,26 +1,10 @@
 import {
-  MATCHMAKING_DEFAULT_COURTS,
   MATCHMAKING_PLAYERS_PER_COURT,
   type RecommendedMatchPlayerStats,
 } from "@pkpkdupr/shared/matchmaking";
 import type { SpecialMatch } from "@pkpkdupr/shared/specialMatch";
 import type { AvatarPlayer } from "@/components/ui/PlayerAvatar";
 import type { MatchInfo } from "@/types/match";
-
-/**
- * 추천으로 채울 수 있는 빈 코트 수. 기본 코트 수에서 이 세션의 진행 중 경기 수를 뺀 값이고 0보다 작지 않다.
- * 다른 세션·세션 없는 진행 중 경기는 세지 않는다(서버의 추천 매칭 시작과 같은 계산)
- */
-export const getFreeCourtCount = (
-  sessionId: string | null,
-  inProgressMatches: readonly Pick<MatchInfo, "session">[],
-): number => {
-  if (!sessionId) return 0;
-  const sessionMatchCount = inProgressMatches.filter(
-    (match) => match.session?.id === sessionId,
-  ).length;
-  return Math.max(0, MATCHMAKING_DEFAULT_COURTS - sessionMatchCount);
-};
 
 /** 홈 추천 매칭 자리의 상태. 누를 수 없을 때는 꺼진 버튼 대신 이유 한 줄을 보인다 */
 export type RecommendationAvailability =
@@ -92,33 +76,14 @@ export const orderMyCourtFirst = (
   return [...courts.filter(isMine), ...courts.filter((court) => !isMine(court))];
 };
 
-type SessionMatch = Pick<MatchInfo, "id" | "session" | "creatorPlayerId">;
-
-/**
- * 시트를 연 뒤 이 세션에 새로 생긴 남의 진행 중 경기. knownMatchIds는 시트를 열 때 있던 경기 id다.
- * 내가 만든 경기는 내 요청의 결과로 보이므로 뺀다
- */
-export const findOthersNewSessionMatches = <T extends SessionMatch>(
+/** 시트를 연 뒤 이 세션에 새로 생긴 진행 중 경기. knownMatchIds는 시트를 열 때 있던 경기 id다 */
+export const findNewSessionMatches = <T extends Pick<MatchInfo, "id" | "session">>(
   inProgressMatches: readonly T[],
   sessionId: string,
   knownMatchIds: ReadonlySet<string>,
-  playerId: string | undefined,
 ): T[] =>
   inProgressMatches.filter(
-    (match) =>
-      match.session?.id === sessionId &&
-      !knownMatchIds.has(match.id) &&
-      match.creatorPlayerId !== playerId,
-  );
-
-/** 진행 중 경기에 든 선수 id */
-export const getBusyPlayerIds = (
-  inProgressMatches: readonly Pick<MatchInfo, "teams">[],
-): Set<string> =>
-  new Set(
-    inProgressMatches.flatMap((match) =>
-      match.teams.flatMap((team) => team.players.map((player) => player.id)),
-    ),
+    (match) => match.session?.id === sessionId && !knownMatchIds.has(match.id),
   );
 
 /** 연출 시점(ms). index.css의 pk-match-* 애니메이션 지연과 같아야 한다 */

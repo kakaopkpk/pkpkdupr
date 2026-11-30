@@ -166,39 +166,19 @@ export type StartRecommendedMatchesInfo = Omit<
   matches: MatchInfo[];
 };
 
-/** 추천 매칭 시작을 서버가 거절했다(4xx·5xx). status 409는 그사이 상황이 바뀌어 만들 수 없게 된 경우다 */
-export class RecommendedMatchStartError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "RecommendedMatchStartError";
-  }
-}
-
 /** 대기자 중 excludedPlayerIds를 뺀 사람으로 추천을 계산해 빈 코트만큼 진행 중 경기를 바로 시작한다 */
-export const startRecommendedMatches = async (
+export const startRecommendedMatches = (
   sessionId: string,
   excludedPlayerIds: readonly string[],
-): Promise<StartRecommendedMatchesInfo> => {
+) => {
   const body: StartRecommendedMatchesRequest = {
     excludedPlayerIds: [...excludedPlayerIds],
   };
-  const res = await apiFetch(
+  return requestJson<StartRecommendedMatchesInfo>(
     `${sessionPath(sessionId)}/recommended-matches`,
+    "경기를 시작하지 못했어요.",
     jsonInit("POST", body),
   );
-  if (!res.ok) {
-    const errorData = (await res.json().catch(() => ({}))) as {
-      error?: string;
-    };
-    throw new RecommendedMatchStartError(
-      errorData.error || "경기를 시작하지 못했어요.",
-      res.status,
-    );
-  }
-  return (await res.json()) as StartRecommendedMatchesInfo;
 };
 
 /** 세션의 경기 전부(진행 중 경기 포함) */

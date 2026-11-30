@@ -275,10 +275,7 @@ const RecommendedCourtBoard: React.FC<{
     revealFrom === null
       ? null
       : revealFrom + leftCount + cells[1].players.length - 1;
-  const afterLastProps =
-    lastOrder === null
-      ? {}
-      : { "data-reveal": "", style: orderStyle(lastOrder, 0) };
+  const afterLastProps = revealTextProps(lastOrder);
 
   return (
     // 판 최소 높이 134px는 가장 높은 칸(라이벌전 주인공 칸: 아바타 + 이름 두 줄 + 순위 칩 줄)이다.

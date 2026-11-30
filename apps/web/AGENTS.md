@@ -55,7 +55,7 @@
       - 진행 중 일반 세션이면 진행 중 경기 아래 추천 매칭 자리(`home/RecommendationSection`, 제목 없는 섹션)를 둔다. 모양·문구·연출 시점은 `docs/design.md` "홈"의 추천 매칭을 따른다.
         - 세션 참여자인 정회원에게만 그린다. 게스트·미참여자·대회 세션에는 자리 자체가 없다.
         - 상태는 `home/recommendedMatch.utils.ts`의 `getRecommendationAvailability`(대기 인원·빈 코트 수)가 정한다. 추천 가능이면 버튼 "추천 매칭 · 대기 N명", 대기 4명 미만·빈 코트 0이면 버튼 없이 한 줄 문구다.
-          - 빈 코트 수는 `getFreeCourtCount`(`MATCHMAKING_DEFAULT_COURTS` − `inProgressMatches` 중 `session?.id`가 이 세션인 경기 수)이고, 0이면 대기 인원과 상관없이 코트가 찼다는 문구다.
+          - 빈 코트 수는 `MATCHMAKING_DEFAULT_COURTS` − 이 세션 진행 중 경기 수이고, 0이면 대기 인원과 상관없이 코트가 찼다는 문구다.
         - 버튼이 보이고 진행 중 경기가 하나도 없으면 빈 "진행 중" 섹션을 그리지 않고 버튼만 둔다.
         - 버튼은 `home/RecommendedMatchSheet`(고정 높이 바텀시트, 참여자 확인 → 연출 → 결과)를 연다. 열 때마다 내용을 새로 마운트해 뺀 사람·지난 결과를 기억하지 않는다.
           - 참여자 확인 목록은 세션 참여자를 `useLiveSession().inProgressMatches`로 대기자·경기 중으로 나눠 실시간으로 그린다. 대기자만 체크를 끌 수 있다.
@@ -70,7 +70,7 @@
           - 순위·연승은 시작 응답 `playerStats`에서 읽는다(`toBoardCourt`). 남의 매칭은 순위를 몰라 순위 칩 없이 평점만 두고 연승은 `inProgressWinStreaks`로 채운다.
           - 연출은 `revealFrom`(판의 첫 선수 순번)을 주면 재생한다. 끝나는 시각은 `getRevealDurationMs`이고 CSS 시점과 같아야 한다("스타일링 규칙").
           - 움직임 줄이기(`prefersReducedMotion()`)면 연출 없이 바로 결과를 보인다.
-        - 남의 매칭: 시트가 열려 있고 내 결과가 아직 없을 때, 시트를 연 뒤 이 세션에 생긴 남의(`creatorPlayerId`가 내가 아닌) 새 진행 중 경기가 `inProgressMatches`에 보이면(`findOthersNewSessionMatches`) 고르던 선택을 버리고 그 경기의 연출·결과로 바꾼다.
+        - 남의 매칭: 시트가 열려 있고 내 결과가 아직 없을 때, 시트를 연 뒤 이 세션에 생긴 남의(`creatorPlayerId`가 내가 아닌) 새 진행 중 경기가 `inProgressMatches`에 보이면(`findNewSessionMatches`) 고르던 선택을 버리고 그 경기의 연출·결과로 바꾼다.
           - 새 채널·payload 없이 기존 `matches` 변경 신호로 다시 읽은 데이터만 본다. 시트를 열지 않은 사람에게는 아무것도 띄우지 않는다.
       - 진행 중 일반 세션이면 추천 매칭 아래 "경기 기록" 섹션(세션의 끝난 경기, 제목 줄 오른쪽 전체/내 경기 전환 `ui/MatchFilterControl`)을 둔다.
       - 진행 중 세션이 대회 세션이면 진행 화면이 대회 카드(`LiveSessionCard`) → "내 경기" 섹션 → 라운드별 대진(`TournamentBracketSection`, `showFilter` false)이다.

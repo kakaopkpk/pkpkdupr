@@ -2,7 +2,7 @@ import React from "react";
 
 /** 시트 제목 22/800 + 부제 + 오른쪽 슬롯(제목·부제 묶음의 세로 가운데) */
 export const SheetTitle: React.FC<{
-  title: string;
+  title: React.ReactNode;
   sub?: React.ReactNode;
   right?: React.ReactNode;
 }> = ({ title, sub, right }) => (

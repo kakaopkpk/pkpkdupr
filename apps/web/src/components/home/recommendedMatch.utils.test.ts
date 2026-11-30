@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MatchInfo } from "@/types/match";
 import {
-  findOthersNewSessionMatches,
-  getFreeCourtCount,
+  findNewSessionMatches,
   getRecommendationAvailability,
   getRevealDurationMs,
   orderMyCourtFirst,
@@ -29,23 +28,6 @@ const court = (matchId: string, ids: string[]): BoardCourt => ({
   matchId,
   teams: [ids.slice(0, 2).map(boardPlayer), ids.slice(2).map(boardPlayer)],
   specialMatch: null,
-});
-
-describe("getFreeCourtCount", () => {
-  it("기본 코트 3개에서 이 세션 진행 중 경기만 뺀다", () => {
-    const matches = [
-      sessionMatch("m1", "s1"),
-      sessionMatch("m2", "s2"),
-      sessionMatch("m3", null),
-    ];
-    expect(getFreeCourtCount("s1", matches)).toBe(2);
-  });
-
-  it("0보다 작아지지 않고 세션이 없으면 0이다", () => {
-    const matches = ["a", "b", "c", "d"].map((id) => sessionMatch(id, "s1"));
-    expect(getFreeCourtCount("s1", matches)).toBe(0);
-    expect(getFreeCourtCount(null, [])).toBe(0);
-  });
 });
 
 describe("getRecommendationAvailability", () => {
@@ -118,8 +100,8 @@ describe("orderMyCourtFirst", () => {
   });
 });
 
-describe("findOthersNewSessionMatches", () => {
-  it("시트를 연 뒤 이 세션에 생긴 남의 경기만 고른다", () => {
+describe("findNewSessionMatches", () => {
+  it("시트를 연 뒤 이 세션에 생긴 경기만 고른다", () => {
     const matches = [
       sessionMatch("old", "s1", "other"),
       sessionMatch("mine", "s1", "me"),
@@ -128,10 +110,10 @@ describe("findOthersNewSessionMatches", () => {
       sessionMatch("new", "s1", "other"),
     ];
     expect(
-      findOthersNewSessionMatches(matches, "s1", new Set(["old"]), "me").map(
+      findNewSessionMatches(matches, "s1", new Set(["old"])).map(
         (match) => match.id,
       ),
-    ).toEqual(["new"]);
+    ).toEqual(["mine", "new"]);
   });
 });
 

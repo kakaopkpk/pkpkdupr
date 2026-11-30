@@ -758,19 +758,7 @@ const resolveSessionForStartedMatch = async (
 
 type PreparedMatchLineup = Awaited<ReturnType<typeof prepareMatchLineup>>;
 
-/**
- * 점수 없는 진행 중 경기를 만든다. 세션이 있으면 선수를 참여자로 넣는다.
- * 선수 중 누구든 이미 진행 중 경기에 있으면 아무것도 만들지 않고 409로 막는다.
- */
-const startInProgressMatch = async ({
-  requesterPlayerId,
-  lineup,
-  session,
-  location,
-  courtName,
-  specialMatch = null,
-  now,
-}: {
+interface InProgressMatchStart {
   requesterPlayerId: string;
   lineup: PreparedMatchLineup;
   session: ManagedMatchSession | undefined;
@@ -779,37 +767,56 @@ const startInProgressMatch = async ({
   /** 시작 때 판정한 특수 매치. 생략하면 null */
   specialMatch?: SpecialMatch | null;
   now: Date;
-}): Promise<Match> => {
+}
+
+/** 점수 없는 진행 중 경기의 저장 입력 */
+const toInProgressMatchInput = ({
+  requesterPlayerId,
+  lineup,
+  session,
+  location,
+  courtName,
+  specialMatch = null,
+  now,
+}: InProgressMatchStart) => ({
+  type: lineup.type,
+  teams: lineup.teams,
+  scores: [],
+  session: session
+    ? {
+        id: session.id,
+        name: session.name,
+        date: session.date,
+        location: session.location,
+      }
+    : undefined,
+  source: "player_created" as const,
+  creatorPlayerId: requesterPlayerId,
+  status: "created" as const,
+  resultSubmittedByPlayerId: null,
+  resultSubmittedAt: null,
+  location,
+  courtName,
+  matchStartsAt: now,
+  completedAt: null,
+  // 평점 미반영 여부는 첫 점수로 completed가 될 때(PUT) 정한다.
+  ratingExcluded: false,
+  specialMatch,
+});
+
+/**
+ * 점수 없는 진행 중 경기를 만든다. 세션이 있으면 선수를 참여자로 넣는다.
+ * 선수 중 누구든 이미 진행 중 경기에 있으면 아무것도 만들지 않고 409로 막는다.
+ */
+const startInProgressMatch = async (
+  start: InProgressMatchStart,
+): Promise<Match> => {
   const result = await matchRepository.createInProgress(
-    {
-      type: lineup.type,
-      teams: lineup.teams,
-      scores: [],
-      session: session
-        ? {
-            id: session.id,
-            name: session.name,
-            date: session.date,
-            location: session.location,
-          }
-        : undefined,
-      source: "player_created",
-      creatorPlayerId: requesterPlayerId,
-      status: "created",
-      resultSubmittedByPlayerId: null,
-      resultSubmittedAt: null,
-      location,
-      courtName,
-      matchStartsAt: now,
-      completedAt: null,
-      // 평점 미반영 여부는 첫 점수로 completed가 될 때(PUT) 정한다.
-      ratingExcluded: false,
-      specialMatch,
-    },
-    now,
+    toInProgressMatchInput(start),
+    start.now,
   );
   if ("conflictPlayerId" in result) {
-    throw toPlayerBusyError(lineup, result.conflictPlayerId);
+    throw toPlayerBusyError(start.lineup, result.conflictPlayerId);
   }
   return result.match;
 };
@@ -2011,10 +2018,9 @@ app.post(
             );
           }
 
-          const lineups = [];
-          for (const court of plan.courts) {
-            lineups.push(
-              await prepareMatchLineup(
+          const lineups = await Promise.all(
+            plan.courts.map((court) =>
+              prepareMatchLineup(
                 undefined,
                 [
                   { name: "Team A", playerIds: court.teams[0] },
@@ -2022,31 +2028,19 @@ app.post(
                 ],
                 decoded.playerId,
               ),
-            );
-          }
+            ),
+          );
           const result = await matchRepository.createInProgressBatch(
-            lineups.map((lineup, index) => ({
-              type: lineup.type,
-              teams: lineup.teams,
-              scores: [],
-              session: {
-                id: session.id,
-                name: session.name,
-                date: session.date,
+            lineups.map((lineup, index) =>
+              toInProgressMatchInput({
+                requesterPlayerId: decoded.playerId,
+                lineup,
+                session,
                 location: session.location,
-              },
-              source: "player_created" as const,
-              creatorPlayerId: decoded.playerId,
-              status: "created" as const,
-              resultSubmittedByPlayerId: null,
-              resultSubmittedAt: null,
-              location: session.location,
-              matchStartsAt: now,
-              completedAt: null,
-              // 평점 미반영 여부는 첫 점수로 completed가 될 때(PUT) 정한다.
-              ratingExcluded: false,
-              specialMatch: plan.courts[index].specialMatch,
-            })),
+                specialMatch: plan.courts[index].specialMatch,
+                now,
+              }),
+            ),
             now,
           );
           if ("conflictPlayerId" in result) {

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { compareMatchesByRecordedAtDesc } from "@pkpkdupr/shared/match";
+import { MATCHMAKING_DEFAULT_COURTS } from "@pkpkdupr/shared/matchmaking";
 import { toKstDateKey } from "@pkpkdupr/shared/session";
 import { getMatchPlayerIds, type MatchInfo } from "@/types/match";
 import HomeSkeleton from "@/components/home/HomeSkeleton";
@@ -12,10 +13,7 @@ import NewsFeed from "@/components/home/NewsFeed";
 import NextSessionCarousel from "@/components/home/NextSessionCarousel";
 import RecommendationSection from "@/components/home/RecommendationSection";
 import RecommendedMatchSheet from "@/components/home/RecommendedMatchSheet";
-import {
-  getFreeCourtCount,
-  getRecommendationAvailability,
-} from "@/components/home/recommendedMatch.utils";
+import { getRecommendationAvailability } from "@/components/home/recommendedMatch.utils";
 import { useNewsFeed } from "@/components/home/useNewsFeed";
 import { usePreSessionData } from "@/components/home/usePreSessionData";
 import { useLiveSessionHighlight } from "@/components/home/useLiveSessionHighlight";
@@ -213,7 +211,8 @@ const Home: React.FC = () => {
     isLiveParticipant && !isGuest && !isTournamentLive;
   const recommendationAvailability = getRecommendationAvailability(
     waitingCount,
-    getFreeCourtCount(liveSession?.id ?? null, inProgressMatches),
+    // 빈 코트는 이 세션 진행 중 경기만 뺀다(서버의 추천 매칭 시작과 같은 계산)
+    MATCHMAKING_DEFAULT_COURTS - sessionInProgressMatches.length,
   );
 
   // ── 대회 내 다음 대진 경기 ─────────────────────────

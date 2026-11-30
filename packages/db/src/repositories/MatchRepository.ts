@@ -463,7 +463,7 @@ const toRecordedMatchWriteError = (
   return new MatchRecordUpdateConflictError();
 };
 
-/** 진행 중 경기를 만들거나(createInProgressMatch) 예정 경기를 시작할 때(startScheduledMatch) 함께 쓰는 잠금 */
+/** 진행 중 경기를 만들거나(createInProgressMatches) 예정 경기를 시작할 때(startScheduledMatch) 함께 쓰는 잠금 */
 const START_IN_PROGRESS_MATCH_LOCK_SQL =
   "SELECT pg_advisory_xact_lock(hashtext('pkpkdupr:start-in-progress-match'))";
 
@@ -1860,36 +1860,10 @@ export class MatchRepository {
   }
 
   /**
-   * 점수 없는 진행 중 경기를 만든다. 선수 중 누구든 이미 진행 중 경기(findInProgressPlayerIds와 같은 조건)에 있으면
-   * 아무것도 쓰지 않고 겹치는 첫 선수 id를 돌려준다.
-   * 확인과 생성(세션 참여자 추가 포함)을 advisory 트랜잭션 잠금 하나로 직렬화해, 같은 선수로 동시에 와도 하나만 생긴다.
-   * data.session은 이미 있는 세션이어야 한다.
-   */
-  async createInProgressMatch(
-    data: CreateMatchInput,
-    now: Date,
-  ): Promise<
-    | {
-        match: Match;
-        /** 이 경기로 세션 참여자가 새로 들어갔으면 true */
-        sessionParticipantsAdded: boolean;
-        conflictPlayerId?: undefined;
-      }
-    | { conflictPlayerId: string }
-  > {
-    const result = await this.createInProgressMatches([data], now);
-    if (result.conflictPlayerId !== undefined) {
-      return { conflictPlayerId: result.conflictPlayerId };
-    }
-    return {
-      match: result.matches[0],
-      sessionParticipantsAdded: result.sessionParticipantsAdded,
-    };
-  }
-
-  /**
    * 점수 없는 진행 중 경기 여러 개를 한 트랜잭션으로 만든다(전부 만들거나 하나도 만들지 않는다).
-   * 확인·잠금 규칙은 createInProgressMatch와 같고, 한 선수가 두 경기에 들어 있으면 오류다.
+   * 선수 중 누구든 이미 진행 중 경기(findInProgressPlayerIds와 같은 조건)에 있으면 아무것도 쓰지 않고 겹치는 첫 선수 id를 돌려준다.
+   * 확인과 생성(세션 참여자 추가 포함)을 advisory 트랜잭션 잠금 하나로 직렬화해, 같은 선수로 동시에 와도 하나만 생긴다.
+   * data.session은 이미 있는 세션이어야 하고, 한 선수가 두 경기에 들어 있으면 오류다.
    */
   async createInProgressMatches(
     dataList: CreateMatchInput[],
@@ -2049,7 +2023,7 @@ export class MatchRepository {
   /**
    * 대진 예정 경기(scheduled)를 진행 중(created, match_starts_at=now)으로 바꾼다.
    * 경기가 없거나 scheduled가 아니면, 또는 선수 중 누구든 이미 진행 중 경기에 있으면 아무것도 바꾸지 않고 그 사유를 돌려준다.
-   * createInProgressMatch와 같은 advisory 잠금 안에서 확인·전환해, 같은 선수로 동시에 시작해도 하나만 진행 중이 된다.
+   * createInProgressMatches와 같은 advisory 잠금 안에서 확인·전환해, 같은 선수로 동시에 시작해도 하나만 진행 중이 된다.
    */
   async startScheduledMatch(
     matchId: string,

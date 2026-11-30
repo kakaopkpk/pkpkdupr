@@ -800,36 +800,8 @@ export class MatchRepository {
     match: NewMatchInput,
     now: Date,
   ): Promise<{ match: Match } | { conflictPlayerId: string }> {
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      try {
-        const result = await this.run(
-          () =>
-            db.matches.createInProgressMatch(toCreateMatchInput(match), now),
-          500,
-          (error) => (isUniqueViolation(error) ? 409 : undefined),
-        );
-        if (result.conflictPlayerId !== undefined) {
-          return { conflictPlayerId: result.conflictPlayerId };
-        }
-        const created = hydrateMatch(result.match);
-        if (result.sessionParticipantsAdded) {
-          this.notifySessionsChanged([created.session?.id]);
-        }
-        return { match: created };
-      } catch (error) {
-        // 생성한 경기 id가 겹친 경우만 새 id로 다시 시도한다.
-        if (
-          match.id ||
-          attempt === 7 ||
-          !(error instanceof MatchRepositoryError) ||
-          error.status !== 409
-        ) {
-          throw error;
-        }
-      }
-    }
-
-    throw new MatchRepositoryError("매치 ID 생성에 실패했습니다.", 500);
+    const result = await this.createInProgressBatch([match], now);
+    return "matches" in result ? { match: result.matches[0] } : result;
   }
 
   /**
@@ -864,6 +836,7 @@ export class MatchRepository {
       } catch (error) {
         // 생성한 경기 id가 겹친 경우만 새 id로 다시 시도한다.
         if (
+          matches.some((match) => match.id) ||
           attempt === 7 ||
           !(error instanceof MatchRepositoryError) ||
           error.status !== 409

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MATCHMAKING_PLAYERS_PER_COURT } from "@pkpkdupr/shared/matchmaking";
 import BottomSheet from "@/components/BottomSheet";
 import HoldToConfirmButton from "@/components/HoldToConfirmButton";
 import { PkButton } from "@/components/ui/Button";
-import { CheckIcon } from "@/components/ui/Icons";
+import { CheckMark } from "@/components/ui/CheckMark";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { SheetTitle } from "@/components/ui/SheetTitle";
 import { cx } from "@/components/ui/cx";
 import { useAuth } from "@/context/AuthContext";
 import { useInvalidateData } from "@/context/DataSyncContext";
@@ -16,10 +17,10 @@ import {
   startRecommendedMatches,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
+import { getMatchPlayerIds } from "@/types/match";
 import RecommendedCourtBoard from "./RecommendedCourtBoard";
 import {
-  findOthersNewSessionMatches,
-  getBusyPlayerIds,
+  findNewSessionMatches,
   getRevealDurationMs,
   orderMyCourtFirst,
   toBoardCourt,
@@ -39,22 +40,6 @@ interface MatchResult {
   starterUsername: string | null;
 }
 
-/** 22px 원형 체크. 고르면 블루, 아니면 빈 원 */
-const CheckMark: React.FC<{ isChecked: boolean }> = ({ isChecked }) =>
-  isChecked ? (
-    <span
-      aria-hidden="true"
-      className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-pk-primary text-white"
-    >
-      <CheckIcon size={12} />
-    </span>
-  ) : (
-    <span
-      aria-hidden="true"
-      className="size-[22px] shrink-0 rounded-full shadow-[inset_0_0_0_2px_var(--color-pk-quiet)]"
-    />
-  );
-
 /** 연출 중 제목. 점 세 개가 차례로 깜빡인다 */
 const MatchingTitle: React.FC = () => (
   <>
@@ -72,12 +57,7 @@ const SheetHeading: React.FC<{
   sub?: string;
 }> = ({ children, sub }) => (
   <BottomSheet.Header>
-    <div className="flex min-w-0 flex-col gap-0.5 px-1 pt-0.5">
-      <h2 className="truncate text-pk-22 font-extrabold tracking-[-0.02em] text-pk-ink">
-        {children}
-      </h2>
-      {sub ? <p className="text-pk-13 text-pk-sub">{sub}</p> : null}
-    </div>
+    <SheetTitle title={children} sub={sub} />
   </BottomSheet.Header>
 );
 
@@ -110,7 +90,7 @@ const RecommendedMatchSheetContent: React.FC<{
   );
 
   const busyIds = useMemo(
-    () => getBusyPlayerIds(inProgressMatches),
+    () => new Set(inProgressMatches.flatMap(getMatchPlayerIds)),
     [inProgressMatches],
   );
   const waiting = session.participants.filter(
@@ -141,23 +121,17 @@ const RecommendedMatchSheetContent: React.FC<{
   // 남의 매칭 감지. 내 결과가 이미 보이면 바꾸지 않는다
   useEffect(() => {
     if (result) return;
-    const others = findOthersNewSessionMatches(
+    const created = findNewSessionMatches(
       inProgressMatches,
       session.id,
       knownMatchIds,
-      playerId,
+    );
+    const others = created.filter(
+      (match) => match.creatorPlayerId !== playerId,
     );
     // 응답을 받지 못했지만 서버가 내 경기를 만든 경우. 실패로 두면 다시 눌러도 "다른 경기 중"으로 거절된다
-    const mine =
-      hasStartFailed && playerId
-        ? inProgressMatches.filter(
-            (match) =>
-              match.session?.id === session.id &&
-              !knownMatchIds.has(match.id) &&
-              match.creatorPlayerId === playerId,
-          )
-        : [];
-    const started = others.length > 0 ? others : mine;
+    const started =
+      others.length > 0 ? others : hasStartFailed ? created : [];
     if (started.length === 0) return;
     const starterId = started[0].creatorPlayerId;
     const starter = session.participants.find(
@@ -189,14 +163,6 @@ const RecommendedMatchSheetContent: React.FC<{
     showResult,
   ]);
 
-  const isMountedRef = useRef(false);
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
   const start = async () => {
     if (isStarting) return;
     setIsStarting(true);
@@ -207,7 +173,6 @@ const RecommendedMatchSheetContent: React.FC<{
         ...excludedIds,
       ]);
       invalidateData(["matches"]);
-      if (!isMountedRef.current) return;
       const restingIds = new Set(response.restingPlayerIds);
       showResult({
         courts: orderMyCourtFirst(
@@ -225,10 +190,10 @@ const RecommendedMatchSheetContent: React.FC<{
       // 다른 사람이 먼저 시작해 거절됐으면 진행 중 경기를 다시 읽어 그 사람의 매칭 화면으로 넘어간다.
       // 넘어가지 않으면(남의 새 경기가 없으면) 고른 것을 둔 채 실패만 알린다
       await live.reload().catch(() => undefined);
-      if (isMountedRef.current) setHasStartFailed(true);
+      setHasStartFailed(true);
     } finally {
       onBusyChange(false);
-      if (isMountedRef.current) setIsStarting(false);
+      setIsStarting(false);
     }
   };
 

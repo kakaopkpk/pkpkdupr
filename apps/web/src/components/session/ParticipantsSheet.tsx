@@ -3,6 +3,7 @@ import { ADMIN_ISSUED_PASSWORD } from "@pkpkdupr/shared/auth";
 import type { MatchSessionParticipant } from "@pkpkdupr/shared/match";
 import BottomSheet from "@/components/BottomSheet";
 import { PkButton, buttonPressClassName, rowPressClassName } from "@/components/ui/Button";
+import { CheckMark } from "@/components/ui/CheckMark";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { GuestLabel } from "@/components/ui/GuestLabel";
 import { PersonAddIcon } from "@/components/ui/Icons";
@@ -49,39 +50,6 @@ const GUEST_CONFIRM_DEPTH_ID = "participants-guest-confirm";
 const SHEET_LAYER = 70;
 const GUEST_CONFIRM_LAYER = SHEET_LAYER + 5;
 const EMPTY_IDS: readonly string[] = [];
-
-/** 22px 원형 체크. 참여자는 블루, 잠긴 참여자는 회색, 비참여는 빈 원 */
-const CheckMark: React.FC<{ isChecked: boolean; isLocked: boolean }> = ({
-  isChecked,
-  isLocked,
-}) =>
-  isChecked ? (
-    <span
-      aria-hidden="true"
-      className={cx(
-        "inline-flex size-[22px] shrink-0 items-center justify-center rounded-full text-white",
-        isLocked ? "bg-pk-quiet" : "bg-pk-primary",
-      )}
-    >
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M5 12.5l4.5 4.5L19 7.5" />
-      </svg>
-    </span>
-  ) : (
-    <span
-      aria-hidden="true"
-      className="size-[22px] shrink-0 rounded-full shadow-[inset_0_0_0_2px_var(--color-pk-quiet)]"
-    />
-  );
 
 const compareUsername = (a: { username: string }, b: { username: string }) =>
   a.username.localeCompare(b.username, "ko");
