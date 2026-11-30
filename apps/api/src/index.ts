@@ -84,7 +84,6 @@ import {
   selectRevengeHistory,
   type RevengeHistoryScope,
   type SpecialMatch,
-  type SpecialMatchCandidatePlayer,
   type SpecialMatchCelebration,
   type SpecialMatchPreviewResponse,
 } from "@pkpkdupr/shared/specialMatch";
@@ -115,7 +114,6 @@ import {
   type StartRecommendedMatchesResponse,
 } from "@pkpkdupr/shared/matchmaking";
 import {
-  DUPR_DEFAULT_RATING,
   PLAYER_AFFILIATION_MAX_COUNT,
   PLAYER_AFFILIATION_NAME_MAX_LENGTH,
   PLAYER_STATUS_MESSAGE_MAX_LENGTH,

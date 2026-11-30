@@ -8,7 +8,7 @@
 - 하단 바는 떠 있는 유리 알약 4탭과 66px 원형 + 버튼입니다. + 메뉴(`새로 만들기`)는 `경기 기록`과 `세션 만들기`만 엽니다. 설정(로그아웃 포함)은 나 탭에서 `openSettings()`로 엽니다.
 - 게스트 로그인(`useIsGuest()`, `AuthContext`)
   - + 버튼은 회색 비활성(`PlusMenu`의 `isLocked`)이고, 미니바·홈 내 경기 카드에 점수 입력 버튼이 없으며 세션 완료 바가 뜨지 않습니다.
-  - 홈 추천 매칭·대회 내 다음 대진 카드, 경기 상세 하단 버튼·삭제, 일정 탭 빈 날의 세션 만들기 버튼이 없고, 참여자 시트는 보기 모드만 있습니다(본인 참여는 세션 카드 참여 버튼).
+  - 홈 추천 매칭 자리(버튼·한 줄 문구)·대회 내 다음 대진 카드, 경기 상세 하단 버튼·삭제, 일정 탭 빈 날의 세션 만들기 버튼이 없고, 참여자 시트는 보기 모드만 있습니다(본인 참여는 세션 카드 참여 버튼).
   - 나 탭은 "게스트" 알약·안내 카드·복식 경기 승률·최근 7일 경기 수이고 평점 카드·업적 섹션이 없습니다(`docs/design.md` "프로필").
 - 하단 바 위 알림
   - 내가 든 진행 중 경기가 있으면(세션 밖 경기 포함) 홈 외 탭에서 하단 바 위에 미니바(본문을 누르면 경기 상세, 버튼은 `점수 입력`)가 뜹니다.
@@ -48,15 +48,29 @@
       - 진행 중 일반 세션이면 블루 카드 아래 `records/SessionReportParts`의 `LiveSessionHighlightCard`(세션 지배자 줄 + 세션 연승 줄)를 둔다. 모양은 `docs/design.md` "홈".
         - 데이터는 `home/useLiveSessionHighlight`다. 지배자와 누적 연승은 `home/useLiveSessionReport`(세션 리포트 `topRiser`·`winStreaks`)가 받는다.
         - 연승 줄 대상·세션 전적은 셸의 세션 경기와 누적 연승으로 `lib/sessionWinStreak`의 `getSessionWinStreaks`가 고른다.
-        - 같은 연승을 진행 중 경기 카드·추천 매칭에 `sessionWinStreaks` prop으로 넘겨 아바타 링을 두른다(진행 중 경기 카드는 `TeamAvatars`).
+        - 같은 연승을 진행 중 경기 카드·추천 매칭 시트(`home/RecommendedMatchSheet`)에 `sessionWinStreaks` prop으로 넘겨 아바타 링을 두른다(진행 중 경기 카드는 `TeamAvatars`).
       - 진행 중 경기는 경기마다 가로 vs 카드로 둔다. `home/LiveMatchCard`의 내 경기 `MyLiveMatchCard`는 테두리·"내 경기" 칩·점수 입력 버튼과 경기 상세 같은 랠리 팀 줄(`RallyTeamRow`)이 있고, 남의 경기 `LiveMatchCard`는 없다.
         - 특수 매치(`Match.specialMatch`)면 머리 줄에 `ui/SpecialMatchLabel`을 붙인다. 남의 경기는 경과 시간 뒤, 내 경기는 "내 경기" 칩(대회면 머리 글자) 뒤다.
         - 남의 경기는 특수 매치 여부와 상관없이 지금 3연승(`WIN_STREAK_MIN`) 이상 회원(`useLiveSession().inProgressWinStreaks`, 진행 중 경기 응답 `winStreaks`)도 세션 연승 회원처럼 아바타에 연승 링(태그 없음)을 두른다. 둘 다면 링은 하나다. 내 경기 카드는 세션 연승만이다.
-      - 진행 중 일반 세션이면 "추천 매칭 · 대기 N명" 섹션(`home/RecommendationSection`)을 둔다. 추천 코트마다 `home/RecommendationCard` 한 장이고 모양은 `docs/design.md` "특수 매치"의 추천 매칭 카드다.
-        - 주인공·지키는 쪽 팀은 `RecommendedCourt.specialMatch`의 `protagonistIds`·`defendingTeamIndex`로만 정하고 웹이 다시 판정하지 않는다. 지키는 쪽 팀을 왼쪽 칸에 둔다.
-        - 도전 매치 높은 팀 칸의 "평점 N 높음"은 서버가 준 `specialMatch.ratingGap`만 쓴다.
-        - "경기 시작"은 `lib/matchSessions`의 `buildRecommendedMatchRequest`로 추천 응답 팀 순서 그대로 `startSessionMatch`를 부른다. 특수 유형은 서버가 같은 규칙으로 다시 판정해 저장하므로 넘기지 않는다.
-        - 특수 유형은 코트마다 붙어 여러 카드에 알약이 있을 수 있다. 리벤지 카드는 지키는 팀(직전 승자) 칸이 연한 파랑이다.
+      - 진행 중 일반 세션이면 진행 중 경기 아래 추천 매칭 자리(`home/RecommendationSection`, 제목 없는 섹션)를 둔다. 모양·문구·연출 시점은 `docs/design.md` "홈"의 추천 매칭을 따른다.
+        - 세션 참여자인 정회원에게만 그린다. 게스트·미참여자·대회 세션에는 자리 자체가 없다.
+        - 상태는 `home/recommendedMatch.utils.ts`의 `getRecommendationAvailability`(대기 인원·빈 코트 수)가 정한다. 추천 가능이면 버튼 "추천 매칭 · 대기 N명", 대기 4명 미만·빈 코트 0이면 버튼 없이 한 줄 문구다.
+          - 빈 코트 수는 `getFreeCourtCount`(`MATCHMAKING_DEFAULT_COURTS` − `inProgressMatches` 중 `session?.id`가 이 세션인 경기 수)이고, 0이면 대기 인원과 상관없이 코트가 찼다는 문구다.
+        - 버튼이 보이고 진행 중 경기가 하나도 없으면 빈 "진행 중" 섹션을 그리지 않고 버튼만 둔다.
+        - 버튼은 `home/RecommendedMatchSheet`(고정 높이 바텀시트, 참여자 확인 → 연출 → 결과)를 연다. 열 때마다 내용을 새로 마운트해 뺀 사람·지난 결과를 기억하지 않는다.
+          - 참여자 확인 목록은 세션 참여자를 `useLiveSession().inProgressMatches`로 대기자·경기 중으로 나눠 실시간으로 그린다. 대기자만 체크를 끌 수 있다.
+          - 확정은 `HoldToConfirmButton`(primary)이고 체크 4명 미만·요청 중이면 꺼진다. 요청 중에는 시트를 닫을 수 없다.
+          - 확정하면 `lib/matchSessions`의 `startRecommendedMatches`(`POST /api/match-sessions/:sessionId/recommended-matches`, body `{ excludedPlayerIds }`)를 부르고, 성공하면 `matches`를 무효화한 뒤 연출 → 결과로 넘어간다.
+          - 실패(네트워크·서버 거절 모두)하면 선택을 둔 채 버튼 위 한 줄 문구로만 알리고 `showSaveFailure`는 쓰지 않는다. 진행 중 세션을 다시 읽어(`live.reload`) 남의 새 경기가 있으면 남의 매칭 화면으로 넘어간다.
+          - 결과의 판 순서는 `orderMyCourtFirst`(내가 든 코트 먼저), 쉬는 사람 줄은 시작 응답 `restingPlayerIds`다.
+        - 연출·결과의 판은 `home/RecommendedCourtBoard`이고 모양은 `docs/design.md` "특수 매치"의 추천 매칭 결과 판이다.
+          - 주인공·지키는 쪽 팀은 경기 `specialMatch`의 `protagonistIds`·`defendingTeamIndex`로만 정하고 웹이 다시 판정하지 않는다. 지키는 쪽 팀을 왼쪽 칸에 둔다.
+          - 도전 매치 높은 팀 칸의 "평점 N 높음"은 서버가 준 `specialMatch.ratingGap`만 쓴다.
+          - 순위·연승은 시작 응답 `playerStats`에서 읽는다(`toBoardCourt`). 남의 매칭은 순위를 몰라 순위 칩 없이 평점만 두고 연승은 `inProgressWinStreaks`로 채운다.
+          - 연출은 `revealFrom`(판의 첫 선수 순번)을 주면 재생한다. 끝나는 시각은 `getRevealDurationMs`이고 CSS 시점과 같아야 한다("스타일링 규칙").
+          - 움직임 줄이기(`prefersReducedMotion()`)면 연출 없이 바로 결과를 보인다.
+        - 남의 매칭: 시트가 열려 있고 내 결과가 아직 없을 때, 시트를 연 뒤 이 세션에 생긴 남의(`creatorPlayerId`가 내가 아닌) 새 진행 중 경기가 `inProgressMatches`에 보이면(`findOthersNewSessionMatches`) 고르던 선택을 버리고 그 경기의 연출·결과로 바꾼다.
+          - 새 채널·payload 없이 기존 `matches` 변경 신호로 다시 읽은 데이터만 본다. 시트를 열지 않은 사람에게는 아무것도 띄우지 않는다.
       - 진행 중 일반 세션이면 추천 매칭 아래 "경기 기록" 섹션(세션의 끝난 경기, 제목 줄 오른쪽 전체/내 경기 전환 `ui/MatchFilterControl`)을 둔다.
       - 진행 중 세션이 대회 세션이면 진행 화면이 대회 카드(`LiveSessionCard`) → "내 경기" 섹션 → 라운드별 대진(`TournamentBracketSection`, `showFilter` false)이다.
         - 세션 지배자·"진행 중" 섹션·추천 매칭·"경기 기록"은 없고, 남의 진행 중 경기는 대진 안 제자리에만 있다.
@@ -149,7 +163,7 @@
     - `onOpenParticipants`를 생략하면 참여자 줄은 누를 수 없다.
   - `tournament/`: 대회 대진·순위 조각. 세션 상세·홈·일정 탭이 같이 쓴다.
     - `TournamentBracketSection`: "대진" 섹션. 라운드마다 흰 카드(첫 줄 라운드 이름), 제목 줄 오른쪽 전체/내 경기 전환(`showFilter`).
-    - `BracketMatchRow`: 끝난 경기는 `MatchRow` 그대로, 예정·진행 중은 `home/TeamBlock`의 `TeamsVersusWithAverages` 줄 모양(위 팀 평균, 아래 vs, 추천 매칭 카드와 별개). 진행 중은 오른쪽 앰버 점 + "진행 중".
+    - `BracketMatchRow`: 끝난 경기는 `MatchRow` 그대로, 예정·진행 중은 `home/TeamBlock`의 `TeamsVersusWithAverages` 줄 모양(위 팀 평균, 아래 vs, 추천 매칭 결과 판과 별개). 진행 중은 오른쪽 앰버 점 + "진행 중".
     - `TournamentRankCard`: 끝난 대회 순위 카드. 대회 카드 틀(D-day 자리 "종료", 참여 줄은 `onOpenParticipants`가 있을 때만(세션 상세) 누를 수 있음)에 구분선(흰색 14%) → 1~3위 줄 → 구분선 → 내 기록 줄.
       - 순위 줄은 금·은·동 원 + 참가 단위 아바타(최대 4개)·이름(1명 아이디, 2명 "a · b", 3명 이상 "대표 외 N명") + 오른쪽 승패(`record`가 있을 때만)이고, 줄 높이는 같다.
       - 내 기록 줄은 "내 기록" + 승패 + 평점 변화(`pk-up-on-deep`·`pk-down-on-deep`, 0은 흐린 흰색, 세션 후 평점이 없으면 승패만).
@@ -213,7 +227,7 @@
 - 데이터 종류는 `@pkpkdupr/shared/dataSync`의 `DataKind`(`sessions`·`matches`·`ratings`·`achievements`·`players`) 다섯 개이고, 화면이 아니라 데이터 기준으로 무효화합니다. 캐시 라이브러리는 쓰지 않습니다.
 - 데이터를 바꾼 호출부는 `useInvalidateData()(kinds)`로 실제로 바뀐 종류만 무효화합니다.
   - 세션 만들기·참여 변경: `sessions`
-  - 진행 중 경기 시작·한 판 더·시작 취소(지우기): `matches`
+  - 진행 중 경기 시작·추천 매칭 시작·한 판 더·시작 취소(지우기): `matches`
   - 점수 저장(기록·수정·첫 점수)·경기 삭제: `matches`·`ratings`·`achievements`
   - 내 사진·상태메시지 저장: `players`
   - 남의 변경으로 무효화할 때는 `{ remote: true }`를 줍니다.
@@ -221,15 +235,8 @@
   - 보이는 화면(화면 보임 && 문서 visible)은 무효화되면 바로, 숨은 화면은 보이게 될 때 한 번 커집니다.
   - 화면이 보이게 될 때(탭 전환·덮인 화면 드러남·앱 복귀) 마지막으로 커진 뒤(처음은 마운트 뒤) `DATA_TTL_MS`(5분, 모든 데이터 공통)가 지났으면 커집니다.
   - 화면 보임은 `useIsScreenVisible()`입니다. 자기 `PushScreen` 본문 밖(래퍼 최상단)에서 받는 화면은 `PushScreen`의 `onVisibleChange` 값을 `isScreenVisible`로 넘깁니다. 셸(진행 중 세션·업적 축하)은 늘 보이는 것으로 봅니다.
-  - `localOnly`면 내 변경 무효화에만 커지고 TTL·남의 변경에는 커지지 않습니다. 추천 매칭(`useSessionRecommendations`)이 씁니다.
-  - 추천 매칭 요청 코트 수는 `max(0, MATCHMAKING_DEFAULT_COURTS − 이 세션 진행 중 경기 수)`입니다(`getRequestedCourtCount`, `inProgressMatches` 중 `session?.id`가 추천 세션인 경기만 셉니다). 0이면 요청하지 않고, 0에서 1 이상이 되면 받습니다.
-  - 추천 코트로 시작에 성공하면(다시 시도 포함) Home이 `invalidateData(["matches"])`보다 먼저 `removeStartedCourt`를 불러 그 코트만 빼고(`removeRecommendedCourt`), 그 무효화로는 다시 받지 않습니다.
-    - 시작 뒤 진행 중 경기 목록이 처음 갱신되기 전까지 시작한 코트를 이 세션 진행 중 경기로 쳐서(요청 코트 수에서도 뺌) stale·코트 늘리기 판정이 다시 받지 않습니다.
-    - 시작 때 받는 중이던 추천 응답은 시작한 코트를 빼고 반영합니다.
-  - 추천 매칭은 예외로 추천 코트의 선수가 진행 중 경기(`useLiveSession().inProgressMatches`)에 들어가거나 세션 참여자에서 빠지면 지금 다시 추천 횟수(`reroll`) 그대로 다시 받습니다. 같은 선수 조합이 이어서 걸려 있는 동안은 한 번만 다시 받고, 풀린 뒤 다시 걸리면 또 받습니다.
-  - 추천 매칭은 또 대기 인원(진행 중 세션 참여자 중 진행 중 경기에 들지 않은 사람)으로 채울 수 있는 코트 수 `min(요청 코트 수, floor(대기 인원 / 4))`가 보이는 추천 코트 수보다 많아지면 지금 다시 추천 횟수(`reroll`) 그대로 다시 받습니다(`getExpandableCourtCount`).
-    - `useLiveSession()` 실시간 데이터만으로 판정해 추가 요청이 없고, 같은 코트 수로는 한 번만 받으며, 받는 중이면 건너뜁니다.
-    - 늘어날 코트가 없으면 남의 경기 완료로 추천이 바뀌지 않습니다.
+  - `localOnly`면 내 변경 무효화에만 커지고 TTL·남의 변경에는 커지지 않습니다.
+  - 추천 매칭은 미리 받는 데이터가 없습니다. 홈 자리 상태와 시트 목록·남의 매칭 감지는 `useLiveSession()`의 진행 중 세션·`inProgressMatches`만으로 정합니다.
 - 남의 변경은 Supabase Realtime 변경 신호로 받습니다(`context/useDataSyncRealtime.ts`, 셸이 한 번 부름).
   - 로그인 상태이고 문서가 보일 때만 private 채널 `data-sync`를 구독하고, 숨으면 해제합니다. 구독 전에 `supabase.realtime.setAuth()`를 부릅니다.
   - `changed` 신호를 받으면 0~1.5초 무작위 지연 뒤 `invalidate(kinds, { remote: true })`합니다. 지연 중 온 신호는 종류를 합쳐 한 번에 무효화합니다(`lib/dataSyncSignal.ts`).
@@ -237,7 +244,7 @@
   - 앱 복귀는 숨을 때 구독을 해제하면서 같은 종류를 바로 원격 무효화합니다. 숨은 동안의 무효화는 보이게 될 때 TTL과 합쳐 한 번만 적용되므로, 앱 복귀 첫 `SUBSCRIBED`에는 다시 무효화하지 않습니다.
   - `CHANNEL_ERROR`·`TIMED_OUT`은 콘솔에 남깁니다. 끊김 대비 주기 폴링은 하지 않습니다.
 - 화면별 종류
-  - 진행 중 세션(`LiveSessionContext`)·추천 매칭·일정: `sessions`·`matches`
+  - 진행 중 세션(`LiveSessionContext`, 홈 추천 매칭 자리·시트도 이 데이터를 씀)·일정: `sessions`·`matches`
   - 세션 지배자·진행 중 세션 누적 연승(`useLiveSessionReport`): `ratings`(경기 완료·수정·삭제만 바꾸므로 경기 시작 `matches` 신호로는 받지 않습니다)
   - 홈 다가오는 세션(`usePreSessionData`): `sessions`·`matches`·`ratings`
   - 소식(`useNewsFeed`)·세션 상세: `sessions`·`matches`·`ratings`·`achievements`
@@ -308,6 +315,7 @@
   - transform·opacity만 움직이고 height·top·width·left는 애니메이션하지 않습니다.
   - 새 keyframes는 `@theme`에 `pk-` 접두로 추가하고 `cx.ts` 등록도 함께 고칩니다.
 - 여러 요소가 맞물려 끝없이 도는 장식(`pk-flame-aura`, 진행 중 경기 랠리 `pk-rally-*`, 칭찬 엄지 배지 `pk-praise-badge`)은 예외로 `index.css` utilities의 컴포넌트 클래스와 파일 끝 keyframes로 두고, 움직임 줄이기도 그 클래스의 `@media (prefers-reduced-motion: reduce)`에서 처리합니다.
+  - 추천 매칭 연출(`.pk-match-*` 클래스, `pk-match-hop`·`pk-match-flip`·`pk-match-vs`·`pk-match-dot`)도 여러 요소가 순번대로 맞물려 같은 자리에 둡니다. 지연 시점은 `home/recommendedMatch.utils.ts`의 `getRevealDurationMs`와 같아야 하고, 움직임 줄이기는 시트가 연출을 건너뛰는 것으로 처리합니다.
   - 규칙 안내 그림은 카드마다 keyframes가 많아 `components/rules/rulesGuide.css`에 따로 두고, 움직임 줄이기는 그 파일에서 대표 장면에 멈춥니다.
 - 움직임 줄이기는 소비처에서 `motion-reduce:`(`motion-reduce:animate-none`, `motion-reduce:transition-none`, 장식 요소는 `motion-reduce:hidden`)로 끄고 최종 상태를 바로 보입니다.
 - 화면 등장 연출(CSS 애니메이션·숫자 카운트업)은 화면이 보이게 될 때마다(처음 마운트 포함) 처음부터 한 번 재생합니다.

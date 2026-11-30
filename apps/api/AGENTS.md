@@ -116,32 +116,35 @@
 - 세션 경기 `GET /api/match-sessions/:sessionId/matches`: 대진 예정 경기(`scheduled`, `round` 포함)도 포함
 - 점수 없이 진행 중 경기 시작 `POST /api/match-sessions/:sessionId/matches`: `POST /api/matches/start`와 같은 처리, 오늘 세션만, 이미 진행 중인 선수 포함 시 409, 선수 자동 참여
   - 정해진 세션으로 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 요청은 실패하지 않는다). 옛 요청의 `recommendedSpecialKind`는 읽지 않는다.
-- 복식 추천 매칭 `GET /api/match-sessions/:sessionId/recommendations?courts=N&reroll=R`
-  - 오늘 세션만, courts 기본 3·1~4로 자름.
-  - `reroll`은 다시 추천 횟수(기본 0)이고 0 이상 정수가 아니면 400 "reroll은 0 이상 정수여야 합니다.". 옛 `rank` 쿼리는 읽지 않는다(보내도 400이 아니고 결과에 영향 없음).
-  - reroll이 10(`MATCHMAKING_REROLL_CYCLE`)을 넘으면 `((reroll - 1) mod 10) + 1`로 순환한다.
-  - 탐색 난수 seed는 세션 id와 완료 경기 수(`getMatchmakingSeed`)이고 다시 추천 단계별 난수는 seed와 단계 번호로 만든다. 같은 상황·같은 reroll이면 누구에게나 같은 결과.
-  - 선발은 오늘 경기 수 오름차순이고, 같은 경기 수끼리만 단계별 난수로 순서를 정한다(1판 차이도 뒤집히지 않는다).
-  - 대진 감점은 코트마다 팀 평균 차·같은 팀 반복·맞대결 반복·코트 평점 폭의 합이다(`MATCHMAKING_PENALTY_WEIGHTS`).
-  - 같은 팀·맞대결 반복은 오늘 그 쌍이 함께한 완료 경기마다 0.5^k(`MATCHMAKING_REPEAT_DECAY`)를 더한다. k는 그 경기 뒤 두 사람이 각각 뛴 완료 경기 수 중 작은 값이고, 맞대결은 맞은편 사람 대 사람 쌍마다 센다.
-  - 감쇠가 경기 순서를 쓰므로 세션 완료 경기를 완료 시각 오름차순으로 넘긴다.
-  - 응답 코트 `repeatedPartnerPairs`·`repeatedOpponentPairs`는 감쇠와 상관없이 오늘 한 번이라도 같은 팀·맞대결이었던 쌍이다.
-  - 후보는 최저 감점 + 5(`MATCHMAKING_CANDIDATE_PENALTY_MARGIN`) 이내 대진뿐이다.
-  - reroll 0은 후보 중 감점이 가장 낮은 대진(같으면 대진 키 순 첫 번째)이다.
-  - reroll 1 이상은 직전 대진을 빼고, 직전 대진과 같은 코트(두 팀 구성이 같은 코트) 수가 가장 적은 후보 중 무작위로 고른다.
-    - 직전 대진은 서버가 같은 입력으로 다시 계산한 reroll − 1 결과다. 그래서 한 요청은 0단계부터 차례로 최대 11회 계산한다.
-    - 후보가 직전 대진 하나뿐이면 그 대진을 돌려준다(여유폭 밖으로 가지 않는다).
-  - 응답 `reroll`(순환을 반영해 적용한 값)·`candidateCount`(고른 대진이 속한 단계의 후보 수, 대진이 없으면 0).
-  - 진행 중 경기 선수 제외.
-  - 게스트는 팀 나누기·응답 팀 `averageRating` 모두 2.5(`MATCHMAKING_GUEST_RATING`)로 치고, 응답 선수 `doublesRating`은 null이다.
-  - 팀 나누기는 NR 정회원을 게스트를 뺀 참여자 평점 중앙값(전원 NR이면 3.5)으로 대체하고, 응답 팀 `averageRating`은 NR 정회원을 3.0으로 친 표시용 평균.
-  - 대진마다 코트를 복식 랭킹·연승·성별로 `judgeRecommendedSpecialMatch` 판정해, 가산점(`SPECIAL_MATCH_RECOMMENDATION_BONUS`, 최강자전 2, 라이벌전 1.5, 연승 매치·리벤지·도전 매치·남복·여복 매치 0)이 가장 큰 코트 하나의 가산점만 대진 감점에서 뺀다. 가산점 판정에 리벤지는 넣지 않는다.
-  - 네 명 성별이 모두 같은 코트(남복·여복, 성별 없는 게스트 제외)는 코트마다 2(`MATCHMAKING_SAME_GENDER_COURT_BONUS`)를 감점에서 뺀다. 랭킹 원천을 못 읽어도 적용한다.
-  - 후보 줄 세우기·여유폭은 가산점을 뺀 감점으로 한다.
-  - 응답 코트 `specialMatch`는 코트마다 시작 때와 같은 `judgeSpecialMatch` 판정 결과(`outcome` null, 해당 없으면 null)이고, 여러 코트가 특수 유형일 수 있다.
-    - 리벤지는 세션 완료 경기의 승패(`MatchmakingPlayedMatch.winningTeamIndex`)로 판정한다.
-  - 응답 선수(`RecommendationPlayer`)에 복식 랭킹 순위 `doublesRank`(랭킹에 없으면 null)와 지금 연승 수 `winStreak`(랭킹과 같은 규칙).
-  - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복 가산점은 그대로) 추천하고, 코트 `specialMatch`는 모두 null, 선수 `doublesRank`는 null·`winStreak`는 0이다.
+- 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches` `{ excludedPlayerIds? }`: 201 `StartRecommendedMatchesResponse`
+  - 대기자(세션 참여자 − 진행 중 경기 선수 − `excludedPlayerIds`)로 복식 추천을 계산해 진행 중 경기를 한 번에 만든다. 미리 보기·다시 추천은 없다.
+  - 만드는 경기 수는 빈 코트(`MATCHMAKING_DEFAULT_COURTS` 3 − 이 세션 진행 중 경기 수)와 `floor(대기자 / 4)` 중 작은 값이다.
+  - `excludedPlayerIds`는 이번 요청에서만 뺄 선수이고 저장하지 않는다. 생략·null이면 빈 목록, 문자열 배열이 아니면 400.
+  - 응답 `matches`는 만든 경기(코트 순서, `creatorPlayerId`는 요청자, 특수 매치는 `specialMatch`), `restingPlayerIds`는 진행 중이 아닌 참여자 중 이번에 뛰지 않는 선수(뺀 사람 포함)다.
+  - 응답 `playerStats`는 만든 경기 선수의 복식 랭킹 순위 `doublesRank`(랭킹에 없으면 null)·지금 연승 수 `winStreak`(랭킹과 같은 규칙)이다. 랭킹 원천을 못 읽으면 빈 객체.
+  - 거절
+    - 게스트 403(`GUEST_FORBIDDEN_MESSAGE`), 세션 id 형식 오류 400, 없는 세션 404, 오늘 세션이 아니면 403.
+    - 새 경기가 그 세션에 붙지 않는 때(정기 시간대가 아닌 정기 세션 등, `resolveSessionForNewMatch` 결과가 요청 세션이 아님)는 409.
+    - 빈 코트가 없으면 409, 대기자가 4명 미만이면 409.
+    - 만드는 순간 선수가 이미 진행 중 경기에 있으면 하나도 만들지 않고 409 "<아이디>님이 다른 경기 중이에요".
+  - 잠금
+    - 상태 다시 읽기 → 추천 계산 → 생성을 세션 단위 advisory 잠금(`RecommendedMatchStartLock`, `matchRepository.withRecommendedMatchStartLock`)으로 직렬화한다. 뒤 요청은 앞 요청이 만든 경기를 읽고 계산한다.
+    - 경기 생성은 `POST /api/matches/start`와 같은 진행 중 경기 잠금 안의 한 트랜잭션이라 전부 만들거나 하나도 만들지 않는다(`createInProgressBatch`).
+    - "추천 중" 상태는 저장하지 않는다.
+  - 추천 계산(`recommendDoublesMatches`)
+    - 탐색 난수 seed는 세션 id와 완료 경기 수(`getMatchmakingSeed`)다. 같은 상황이면 같은 결과.
+    - 선발은 오늘 경기 수 오름차순이고, 같은 경기 수끼리만 난수로 순서를 정한다(1판 차이도 뒤집히지 않는다).
+    - 대진 감점은 코트마다 팀 평균 차·같은 팀 반복·맞대결 반복·코트 평점 폭의 합이다(`MATCHMAKING_PENALTY_WEIGHTS`).
+    - 같은 팀·맞대결 반복은 오늘 그 쌍이 함께한 완료 경기마다 0.5^k(`MATCHMAKING_REPEAT_DECAY`)를 더한다. k는 그 경기 뒤 두 사람이 각각 뛴 완료 경기 수 중 작은 값이고, 맞대결은 맞은편 사람 대 사람 쌍마다 센다.
+    - 감쇠가 경기 순서를 쓰므로 세션 완료 경기를 완료 시각 오름차순으로 넘긴다.
+    - 최저 감점 + 5(`MATCHMAKING_CANDIDATE_PENALTY_MARGIN`) 이내 후보 중 감점이 가장 낮은 대진(같으면 대진 키 순 첫 번째)을 고른다.
+    - 게스트는 2.5(`MATCHMAKING_GUEST_RATING`)로 치고, NR 정회원은 게스트를 뺀 참여자(뺀 사람·진행 중인 사람 포함) 평점 중앙값(전원 NR이면 3.5)으로 대체한다.
+    - 대진마다 코트를 복식 랭킹·연승·성별로 `judgeRecommendedSpecialMatch` 판정해, 가산점(`SPECIAL_MATCH_RECOMMENDATION_BONUS`, 최강자전 2, 라이벌전 1.5, 연승 매치·리벤지·도전 매치·남복·여복 매치 0)이 가장 큰 코트 하나의 가산점만 대진 감점에서 뺀다. 가산점 판정에 리벤지는 넣지 않는다.
+    - 네 명 성별이 모두 같은 코트(남복·여복, 성별 없는 게스트 제외)는 코트마다 2(`MATCHMAKING_SAME_GENDER_COURT_BONUS`)를 감점에서 뺀다. 랭킹 원천을 못 읽어도 적용한다.
+    - 후보 줄 세우기·여유폭은 가산점을 뺀 감점으로 한다.
+  - 특수 매치
+    - 코트마다 세션 시작과 같은 `judgeSpecialMatch`(복식 랭킹·연승, 리벤지는 세션 완료 경기의 승패 `MatchmakingPlayedMatch.winningTeamIndex`) 판정 결과를 `specialMatch`에 저장하고, 여러 경기가 특수 유형일 수 있다.
+    - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
 - 참여자 한 명씩 추가 `POST /api/match-sessions/:sessionId/participants`·삭제 `DELETE /api/match-sessions/:sessionId/participants/:playerId`
   - 활성 회원 누구나·대리 가능(게스트는 본인만), 오늘·미래 세션만(지난 세션 403), 멱등.
 - 게스트 추가 `POST /api/match-sessions/:sessionId/guests` `{ username }`
@@ -152,7 +155,7 @@
   - 추가한 회원·세션을 저장한다.
 - 게스트 세션의 쓰기 제한: 아래 요청은 로그인한 게스트면 403(`FORBIDDEN`, `GUEST_FORBIDDEN_MESSAGE`)이다.
   - `POST /api/matches`, `POST /api/matches/start`, `POST /api/matches/:matchId/start`, `PUT·DELETE /api/matches/:matchId`
-  - `POST /api/match-sessions`, `POST /api/match-sessions/regular/today`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/complete`, `POST /api/match-sessions/:sessionId/guests`
+  - `POST /api/match-sessions`, `POST /api/match-sessions/regular/today`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/recommended-matches`, `POST /api/match-sessions/:sessionId/complete`, `POST /api/match-sessions/:sessionId/guests`
   - 참여자 추가·삭제는 본인(`playerId`가 자기 id)만 되고 다른 회원이면 403이다.
 
 ## 랭킹·세션 리포트
@@ -301,7 +304,7 @@
   - `achievements`(모범생): `POST /api/me/rules-guide/complete`
   - `players`: `PATCH /api/me/profile`, `/api/me/avatar`, `POST /api/admin/register`, 그 밖의 `/api/admin/players*`(성별·아이디·비밀번호 초기화·삭제)
   - `players`·`ratings`·`achievements`: `PATCH /api/admin/players/:playerId/status`, `POST /api/admin/players/:playerId/promote`
-  - `sessions`·`matches`(경기 시작): `POST /api/matches/start`, `POST /api/matches/:matchId/start`, `POST /api/match-sessions/:sessionId/matches`
+  - `sessions`·`matches`(경기 시작): `POST /api/matches/start`, `POST /api/matches/:matchId/start`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/recommended-matches`
   - `sessions`·`players`: `POST /api/match-sessions/:sessionId/guests`
   - `sessions`·`achievements`(세션 지배자·무패 세션 확정): `POST /api/match-sessions/:sessionId/complete`
   - `sessions`·`achievements`(칭찬 수·칭찬 업적): `POST /api/match-sessions/:sessionId/praise`
