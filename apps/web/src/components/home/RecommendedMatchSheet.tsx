@@ -147,14 +147,25 @@ const RecommendedMatchSheetContent: React.FC<{
       knownMatchIds,
       playerId,
     );
-    if (others.length === 0) return;
-    const starterId = others[0].creatorPlayerId;
+    // 응답을 받지 못했지만 서버가 내 경기를 만든 경우. 실패로 두면 다시 눌러도 "다른 경기 중"으로 거절된다
+    const mine =
+      hasStartFailed && playerId
+        ? inProgressMatches.filter(
+            (match) =>
+              match.session?.id === session.id &&
+              !knownMatchIds.has(match.id) &&
+              match.creatorPlayerId === playerId,
+          )
+        : [];
+    const started = others.length > 0 ? others : mine;
+    if (started.length === 0) return;
+    const starterId = started[0].creatorPlayerId;
     const starter = session.participants.find(
       (participant) => participant.id === starterId,
     );
     showResult({
       courts: orderMyCourtFirst(
-        others
+        started
           .filter((match) => match.creatorPlayerId === starterId)
           .map((match) => toBoardCourt(match, null, inProgressWinStreaks)),
         playerId,
@@ -162,10 +173,12 @@ const RecommendedMatchSheetContent: React.FC<{
       restingPlayers: session.participants.filter(
         (participant) => !busyIds.has(participant.id),
       ),
-      starterUsername: starter?.username ?? "다른 회원",
+      starterUsername:
+        starterId === playerId ? null : (starter?.username ?? "다른 회원"),
     });
   }, [
     busyIds,
+    hasStartFailed,
     inProgressMatches,
     inProgressWinStreaks,
     knownMatchIds,

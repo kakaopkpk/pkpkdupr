@@ -62,6 +62,7 @@
           - 확정은 `HoldToConfirmButton`(primary)이고 체크 4명 미만·요청 중이면 꺼진다. 요청 중에는 시트를 닫을 수 없다.
           - 확정하면 `lib/matchSessions`의 `startRecommendedMatches`(`POST /api/match-sessions/:sessionId/recommended-matches`, body `{ excludedPlayerIds }`)를 부르고, 성공하면 `matches`를 무효화한 뒤 연출 → 결과로 넘어간다.
           - 실패(네트워크·서버 거절 모두)하면 선택을 둔 채 버튼 위 한 줄 문구로만 알리고 `showSaveFailure`는 쓰지 않는다. 진행 중 세션을 다시 읽어(`live.reload`) 남의 새 경기가 있으면 남의 매칭 화면으로 넘어간다.
+            - 다시 읽은 진행 중 경기에 내가 방금 만든 이 세션 경기가 있으면(응답만 받지 못한 경우) 내 결과 화면으로 넘어간다. 이때 순위는 모른다.
           - 결과의 판 순서는 `orderMyCourtFirst`(내가 든 코트 먼저), 쉬는 사람 줄은 시작 응답 `restingPlayerIds`다.
         - 연출·결과의 판은 `home/RecommendedCourtBoard`이고 모양은 `docs/design.md` "특수 매치"의 추천 매칭 결과 판이다.
           - 주인공·지키는 쪽 팀은 경기 `specialMatch`의 `protagonistIds`·`defendingTeamIndex`로만 정하고 웹이 다시 판정하지 않는다. 지키는 쪽 팀을 왼쪽 칸에 둔다.

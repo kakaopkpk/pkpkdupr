@@ -129,6 +129,7 @@
     - 만드는 순간 선수가 이미 진행 중 경기에 있으면 하나도 만들지 않고 409 "<아이디>님이 다른 경기 중이에요".
   - 잠금
     - 상태 다시 읽기 → 추천 계산 → 생성을 세션 단위 advisory 잠금(`RecommendedMatchStartLock`, `matchRepository.withRecommendedMatchStartLock`)으로 직렬화한다. 뒤 요청은 앞 요청이 만든 경기를 읽고 계산한다.
+    - 같은 프로세스 안에서는 세션과 상관없이 한 줄로 세운다(DB 잠금 대기가 풀 커넥션을 점유해 교착되지 않게, `RatingWriteLock`과 같은 이유).
     - 경기 생성은 `POST /api/matches/start`와 같은 진행 중 경기 잠금 안의 한 트랜잭션이라 전부 만들거나 하나도 만들지 않는다(`createInProgressBatch`).
     - "추천 중" 상태는 저장하지 않는다.
   - 추천 계산(`recommendDoublesMatches`)
