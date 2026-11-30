@@ -93,8 +93,13 @@ const REVEAL_VS_AFTER_LAST_FLIP_MS = 150;
 const REVEAL_RESULT_AFTER_VS_MS = 150;
 
 /**
+ * 결과가 보인 뒤에도 판의 연출 클래스를 남겨 두는 시간. 결과와 함께 시작하는 마지막 판의 VS 원(450ms)이 끝까지 튀어나오게 한다
+ */
+export const REVEAL_SETTLE_MS = 500;
+
+/**
  * 연출이 끝나 결과(제목·쉬는 사람·닫기)를 보일 때까지의 시간. 선수는 코트 순서대로 한 명씩 같은 간격으로 뒤집히고,
- * 마지막 코트의 VS가 나온 직후 끝난다(코트 1개면 2.2초)
+ * 마지막 코트의 VS 원이 튀어나오기 시작할 때 결과를 보인다(코트 1개면 2.2초)
  */
 export const getRevealDurationMs = (courts: readonly BoardCourt[]): number => {
   const playerCount = courts.reduce(
