@@ -480,7 +480,6 @@ export default function SessionReportDrawer({
               <MatchRow
                 key={match.id}
                 match={match}
-                currentPlayerId={playerId}
                 resultPlayerId={getMatchFilterResultPlayerId(
                   matchFilter,
                   playerId,
