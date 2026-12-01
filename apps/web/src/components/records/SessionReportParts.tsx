@@ -129,8 +129,8 @@ export const LineStrong: React.FC<{ children: React.ReactNode }> = ({
 
 export const lineTextClassName = "text-pk-15 text-pk-ink break-keep";
 
-/** 연승 소식 문장 "<아이디>님이 N연승 중이에요". 홈 소식 연승 줄과 진행 중 세션 지배자 카드 연승 줄이 같이 쓴다 */
-export const WinStreakLineText: React.FC<{
+/** 연승 문장 "<아이디>님이 N연승 중이에요". 진행 중 세션 지배자 카드 연승 줄이 쓴다 */
+const WinStreakLineText: React.FC<{
   username: string;
   winStreak: number;
 }> = ({ username, winStreak }) => (

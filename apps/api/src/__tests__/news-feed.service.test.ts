@@ -374,21 +374,16 @@ describe("buildNewsFeedPage 세션 항목", () => {
     ]);
   });
 
-  it("연승 줄은 세션 마지막 경기까지 센 연승이 3(WIN_STREAK_MIN) 이상인 활성 정회원만이다", () => {
-    const streakLines = sessionItem(alice.id).lines.filter(
-      (line) => line.kind === "winStreak",
-    );
-    // alice는 기준점과 같은 3연승, nina·xavier는 2연승, xavier는 비활성
-    expect(streakLines).toEqual([
-      {
-        kind: "winStreak",
-        player: { id: alice.id, username: "alice", avatarUrl: undefined },
-        winStreak: 3,
-      },
-    ]);
+  it("연승 줄은 만들지 않는다", () => {
+    // alice는 세션 마지막 경기까지 3연승(WIN_STREAK_MIN)이지만 소식에는 연승 줄이 없다
+    expect(
+      sessionItem(alice.id).lines.every((line) =>
+        ["praise", "rank", "achievement"].includes(line.kind),
+      ),
+    ).toBe(true);
   });
 
-  it("업적 줄은 세션 리포트 achievements 중 활성 정회원 것을 점수 → 업적 이름 → 아이디 순으로 3개까지 고르고, 줄 순서는 랭킹 → 연승 → 업적이다", () => {
+  it("업적 줄은 세션 리포트 achievements 중 활성 정회원 것을 점수 → 업적 이름 → 아이디 순으로 3개까지 고르고, 줄 순서는 랭킹 → 업적이다", () => {
     const item = sessionItem(alice.id);
     const definitionById = new Map(
       ACHIEVEMENTS.map((definition) => [definition.id, definition]),
@@ -443,7 +438,7 @@ describe("buildNewsFeedPage 세션 항목", () => {
     expect(achievementLines).toEqual(expected);
 
     const kinds = item.lines.map((line) => line.kind);
-    const order = { praise: 0, rank: 1, winStreak: 2, achievement: 3 };
+    const order = { praise: 0, rank: 1, achievement: 2 };
     expect(kinds).toEqual(
       [...kinds].sort((left, right) => order[left] - order[right]),
     );
@@ -466,51 +461,12 @@ describe("buildNewsFeedPage 세션 항목", () => {
   });
 });
 
-describe("buildNewsFeedPage 게스트가 낀 경기", () => {
-  it("게스트가 낀 경기만 뛴 세션도 연승 줄에 나오고, 게스트 본인 줄은 없다", () => {
-    const alice = makePlayer("Palice01", "alice", 3.5);
-    const bob = makePlayer("Pbob0001", "bob", 3.5);
-    const guest = makePlayer("Pguest01", "guest_kim", null, { isGuest: true });
-    const session = makeSession("Ssession1", at("2026-11-16T09:00:00.000Z"));
-    const matches = Array.from({ length: 5 }, (_, index) =>
-      makeMatch(
-        `Mguest0${index + 1}`,
-        at(`2026-11-16T10:0${index}:00.000Z`),
-        [
-          [alice.id, guest.id],
-          [bob.id, "Pother01"],
-        ],
-        { sessionId: session.id, ratingExcluded: true },
-      ),
-    );
-
-    const page = buildPage({
-      players: [alice, bob, guest],
-      matches,
-      sessions: [session],
-      requesterId: alice.id,
-    });
-    const item = page.items.find(
-      (candidate): candidate is NewsFeedSessionItem =>
-        candidate.kind === "session",
-    );
-
-    expect(
-      item?.lines.filter((line) => line.kind === "winStreak"),
-    ).toEqual([
-      {
-        kind: "winStreak",
-        player: { id: alice.id, username: "alice", avatarUrl: undefined },
-        winStreak: 5,
-      },
-    ]);
-  });
-});
-
 describe("buildNewsFeedPage 칭찬 줄", () => {
   // 12월 3일(목) 정기 세션: 22:00 KST(13:00Z)에 끝나고 1시간 뒤 23:00 KST(14:00Z)에 칭찬이 마감된다
   const sessionDate = at("2026-12-03T09:00:00.000Z");
   const closedAt = at("2026-12-03T14:00:00.000Z");
+  const openAt = at("2026-12-03T13:59:00.000Z");
+  const beforeEndAt = at("2026-12-03T12:59:00.000Z");
   const ann = makePlayer("Pann0001", "ann", 3.2);
   const ben = makePlayer("Pben0001", "ben", 3.2);
   const cal = makePlayer("Pcal0001", "cal", 3.2);
@@ -558,10 +514,13 @@ describe("buildNewsFeedPage 칭찬 줄", () => {
     return item.lines;
   };
 
-  it("마감 뒤 칭찬 3개 이상 받은 후보를 맨 앞에 두고, 이 세션으로 칭찬 업적을 받은 회원은 업적 줄만 둔다", () => {
+  it.each([
+    ["마감 전", openAt],
+    ["마감 뒤", closedAt],
+  ])("%s: 이 세션으로 칭찬 업적을 받은 회원은 칭찬 줄 대신 업적 줄만 둔다", (_label, pageNow) => {
     const result = lines(
       [...praises(ann.id, 3), ...praises(ben.id, 4, 10)],
-      closedAt,
+      pageNow,
     );
     // ann·ben 모두 이 세션으로 '이쁨받기'를 받아 칭찬 줄 대신 업적 줄만 나온다
     expect(result.filter((line) => line.kind === "praise")).toEqual([]);
@@ -574,7 +533,7 @@ describe("buildNewsFeedPage 칭찬 줄", () => {
     ).toEqual(expect.arrayContaining([ann.id, ben.id]));
   });
 
-  it("업적을 이미 다른 세션에서 받은 회원은 칭찬 줄이 나오고, 마감 전에는 나오지 않는다", () => {
+  it("업적을 이미 다른 세션에서 받은 회원은 마감 전·뒤 모두 칭찬 줄이 맨 앞에 나오고, 세션이 끝나기 전에는 나오지 않는다", () => {
     const earlier = makeSession("Spraise0", at("2026-11-30T09:00:00.000Z"), {
       participantIds: [ann.id],
     });
@@ -614,17 +573,23 @@ describe("buildNewsFeedPage 칭찬 줄", () => {
       ) as NewsFeedSessionItem;
       return item.lines;
     };
-    expect(build(closedAt)[0]).toEqual({
-      kind: "praise",
-      player: { id: ann.id, username: "ann", avatarUrl: undefined },
-      praiseCount: 4,
-      category: "mostWins",
-      value: 3,
-    });
+    for (const pageNow of [openAt, closedAt]) {
+      expect(build(pageNow)[0]).toEqual({
+        kind: "praise",
+        player: { id: ann.id, username: "ann", avatarUrl: undefined },
+        praiseCount: 4,
+        category: "mostWins",
+        value: 3,
+      });
+    }
+    expect(build(beforeEndAt).some((line) => line.kind === "praise")).toBe(
+      false,
+    );
+  });
+
+  it("마감 전이라도 칭찬이 3개에 못 미치면 칭찬 줄이 없다", () => {
     expect(
-      build(at("2026-12-03T13:59:00.000Z")).some(
-        (line) => line.kind === "praise",
-      ),
+      lines(praises(ann.id, 2), openAt).some((line) => line.kind === "praise"),
     ).toBe(false);
   });
 });
