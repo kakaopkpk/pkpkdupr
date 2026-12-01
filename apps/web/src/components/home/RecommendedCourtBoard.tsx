@@ -4,6 +4,12 @@ import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { SpecialMatchIcon } from "@/components/ui/SpecialMatchLabel";
 import { WinStreakAvatarFrame } from "@/components/ui/WinStreakAvatarFrame";
 import { cx } from "@/components/ui/cx";
+import {
+  BoardRallyBall,
+  BoardRallyHits,
+  getBoardRallyTrack,
+} from "@/components/match/LiveMatchRally";
+import { useIsScreenVisible } from "@/context/ScreenVisibilityContext";
 import { formatRating } from "@/utils/dupr";
 import type { BoardCourt, BoardPlayer } from "./recommendedMatch.utils";
 
@@ -41,9 +47,13 @@ interface CourtCell {
 
 /**
  * 서버가 준 protagonistIds·defendingTeamIndex만으로 두 칸을 만든다(웹이 다시 판정하지 않는다).
- * 지키는 쪽 팀을 왼쪽에 둔다
+ * 지키는 쪽 팀을 왼쪽에 둔다.
+ * isLive(홈 진행 중 경기 카드)면 주인공 연승 태그와 "평점 N 높음" 줄을 두지 않는다
  */
-const buildCells = (court: BoardCourt): [CourtCell, CourtCell] => {
+const buildCells = (
+  court: BoardCourt,
+  isLive: boolean,
+): [CourtCell, CourtCell] => {
   const special = court.specialMatch;
   const toCell = (teamIndex: 0 | 1): CourtCell => {
     const players = court.teams[teamIndex];
@@ -67,9 +77,10 @@ const buildCells = (court: BoardCourt): [CourtCell, CourtCell] => {
             : "attacking"
           : null,
       showsStreak:
-        special?.kind === "streak_stopper" || special?.kind === "champions",
+        !isLive &&
+        (special?.kind === "streak_stopper" || special?.kind === "champions"),
       higherRatingGap:
-        special?.kind === "challenge" && isDefending
+        !isLive && special?.kind === "challenge" && isDefending
           ? (special.ratingGap ?? null)
           : null,
     };
@@ -77,6 +88,16 @@ const buildCells = (court: BoardCourt): [CourtCell, CourtCell] => {
   return special?.defendingTeamIndex === 1
     ? [toCell(1), toCell(0)]
     : [toCell(0), toCell(1)];
+};
+
+/** 칸의 아바타 묶음 폭(px). 랠리 공이 오가는 구간 계산에 쓴다 */
+const getCellAvatarGroupWidth = (cell: CourtCell): number => {
+  const count = cell.players.length;
+  if (count === 0) return 0;
+  const sizes = cell.protagonist
+    ? PROTAGONIST_AVATAR_SIZE + PROTAGONIST_TEAMMATE_AVATAR_SIZE * (count - 1)
+    : PLAIN_AVATAR_SIZE * count;
+  return sizes - CELL_AVATAR_OVERLAP * (count - 1);
 };
 
 /** 연출 순번을 CSS 변수로 넘긴다(index.css `.pk-match-*`가 지연 계산에 쓴다) */
@@ -137,7 +158,9 @@ const CourtCellContent: React.FC<{
   /** 이 코트 안에서 이 칸 첫 선수의 순번(물결 순서) */
   firstHopOrder: number;
   sessionWinStreaks?: ReadonlyMap<string, number>;
-}> = ({ cell, firstOrder, firstHopOrder, sessionWinStreaks }) => {
+  /** 랠리 중 친 팀 아바타 묶음이 공 쪽으로 밀린다. 왼쪽 칸은 "left", 오른쪽 칸은 "right" */
+  rallySide?: "left" | "right";
+}> = ({ cell, firstOrder, firstHopOrder, sessionWinStreaks, rallySide }) => {
   const gapShadow = { boxShadow: `0 0 0 2px ${CELL_BACKGROUND[cell.tone]}` };
   const orderOf = (index: number) =>
     firstOrder === null ? null : firstOrder + index;
@@ -185,7 +208,11 @@ const CourtCellContent: React.FC<{
     <div className="flex min-w-0 flex-col items-center justify-center gap-1 px-2 py-2.5 text-center">
       <span
         aria-hidden="true"
-        className="mt-0.5 inline-flex shrink-0 items-end"
+        className={cx(
+          "mt-0.5 inline-flex shrink-0 items-end",
+          rallySide && "pk-rally-lunge",
+          rallySide === "right" && "pk-rally-lunge-reverse",
+        )}
       >
         {cell.players.map(renderAvatar)}
       </span>
@@ -260,15 +287,34 @@ const CourtCellContent: React.FC<{
  * 추천 매칭 결과 판(docs/design.md "특수 매치"의 추천 매칭 판). 두 팀 칸이 사선으로 나뉜 둥근 판 가운데에 블루 VS 원,
  * 특수 유형이면 그 위에 흰 유형 알약이다.
  * revealFrom이 있으면(연출 중) 선수가 그 순번부터 왼쪽 칸 → 오른쪽 칸 순서로 한 명씩 뒤집혀 드러나고,
- * 이 판의 마지막 선수 뒤에 VS 원과 유형 알약이 나온다
+ * 이 판의 마지막 선수 뒤에 VS 원과 유형 알약이 나온다.
+ * 홈 진행 중 경기 카드도 이 판을 쓴다(isLive). hasRally면 판 위에서 공이 두 팀 아바타 사이를 오가고, children은 판 위에 얹는 모서리 칩이다
  */
 const RecommendedCourtBoard: React.FC<{
   court: BoardCourt;
   /** 연출 중 이 판 첫 선수의 순번(앞 판들의 선수 수 합). 연출이 없으면 null */
   revealFrom: number | null;
   sessionWinStreaks?: ReadonlyMap<string, number>;
-}> = ({ court, revealFrom, sessionWinStreaks }) => {
-  const cells = buildCells(court);
+  /** 진행 중 경기 카드의 판. 주인공 연승 태그·"평점 N 높음" 줄 없이 연승은 sessionWinStreaks 링으로만 보인다 */
+  isLive?: boolean;
+  hasRally?: boolean;
+  children?: React.ReactNode;
+}> = ({
+  court,
+  revealFrom,
+  sessionWinStreaks,
+  isLive = false,
+  hasRally = false,
+  children,
+}) => {
+  const isVisible = useIsScreenVisible();
+  const cells = buildCells(court, isLive);
+  const rallyTrack = hasRally
+    ? getBoardRallyTrack(
+        getCellAvatarGroupWidth(cells[0]),
+        getCellAvatarGroupWidth(cells[1]),
+      )
+    : null;
   const kind = court.specialMatch?.kind;
   const leftCount = cells[0].players.length;
   const lastOrder =
@@ -281,7 +327,10 @@ const RecommendedCourtBoard: React.FC<{
     // 판 최소 높이 134px는 가장 높은 칸(라이벌전 주인공 칸: 아바타 + 이름 두 줄 + 순위 칩 줄)이다.
     // 유형이 달라도 판 높이가 그대로이게 한다
     <div
-      className="relative grid min-h-[134px] shrink-0 grid-cols-2 overflow-hidden rounded-pk-sm"
+      className={cx(
+        "relative grid min-h-[134px] shrink-0 grid-cols-2 overflow-hidden rounded-pk-sm",
+        rallyTrack && !isVisible && "pk-rally-paused",
+      )}
       style={{ background: getBoardBackground(cells) }}
     >
       {cells.map((cell, index) => (
@@ -293,8 +342,10 @@ const RecommendedCourtBoard: React.FC<{
           }
           firstHopOrder={index === 0 ? 0 : leftCount}
           sessionWinStreaks={sessionWinStreaks}
+          rallySide={rallyTrack ? (index === 0 ? "left" : "right") : undefined}
         />
       ))}
+      {rallyTrack ? <BoardRallyHits track={rallyTrack} /> : null}
       <span
         aria-hidden="true"
         className="pk-match-vs pointer-events-none absolute top-1/2 left-1/2 inline-flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-pk-primary text-pk-12 font-extrabold text-white shadow-[0_0_0_3px_var(--color-white)]"
@@ -312,6 +363,8 @@ const RecommendedCourtBoard: React.FC<{
           {specialMatchKindLabels[kind]}
         </span>
       ) : null}
+      {rallyTrack ? <BoardRallyBall track={rallyTrack} /> : null}
+      {children}
     </div>
   );
 };

@@ -353,7 +353,7 @@ const Home: React.FC = () => {
           )}
       {showsRecommendation ? (
         <RecommendationSection
-          availability={recommendationAvailability}
+          isAvailable={recommendationAvailability === "available"}
           waitingCount={waitingCount}
           onOpen={() => setIsRecommendedMatchOpen(true)}
         />
@@ -408,7 +408,6 @@ const Home: React.FC = () => {
           <MyLiveMatchCard
             match={myInProgressMatch}
             now={now}
-            isTournament
             onOpenDetail={() => openMatchDetail(myInProgressMatch.id)}
             onEnterScore={enterMyMatchScore}
           />
@@ -422,7 +421,6 @@ const Home: React.FC = () => {
       <Section title="내 경기">
         <MyNextBracketMatchCard
           match={myNextBracketMatch}
-          now={now}
           isStarting={
             startingMatchId === myNextBracketMatch.id ||
             startedMatchId === myNextBracketMatch.id

@@ -785,6 +785,11 @@
     animation: pk-rally-y 2.2s infinite;
   }
 
+  /* 추천 판 위 랠리(홈 내 경기 카드). VS 원·유형 알약을 넘도록 더 높이 뜬다 */
+  .pk-rally-y-high {
+    animation-name: pk-rally-y-high;
+  }
+
   .pk-rally-paddle {
     opacity: 0;
     transform-origin: 0 0;
@@ -832,6 +837,10 @@
 
     .pk-rally-y {
       transform: translateY(-20px);
+    }
+
+    .pk-rally-y-high {
+      transform: translateY(-26px);
     }
   }
 
@@ -947,6 +956,20 @@
   25%,
   75% {
     transform: translateY(-20px);
+    animation-timing-function: ease-in;
+  }
+}
+
+@keyframes pk-rally-y-high {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0);
+    animation-timing-function: ease-out;
+  }
+  25%,
+  75% {
+    transform: translateY(-26px);
     animation-timing-function: ease-in;
   }
 }

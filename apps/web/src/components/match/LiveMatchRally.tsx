@@ -9,7 +9,7 @@ import { useIsScreenVisible } from "@/context/ScreenVisibilityContext";
 import type { MatchInfo } from "@/types/match";
 
 /*
- * 진행 중 경기 팀 줄(경기 상세, 홈 내 경기 카드)의 랠리 연출. 랠리 그림은 장식이라 스크린 리더에서는 숨긴다.
+ * 진행 중 경기 팀 줄(경기 상세)의 랠리 연출. 홈 내 경기 카드는 같은 조각을 추천 판 위에 얹는다(BoardRallyHits·BoardRallyBall). 랠리 그림은 장식이라 스크린 리더에서는 숨긴다.
  * 팀 줄(RallyTeamRow)은 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]에 칸 간격 TEAM_ROW_GAP, 가운데 칸 폭 RALLY_NET_COLUMN_WIDTH이고
  * 아바타 쌍(TEAM_ROW_AVATAR_SIZE)을 두 팀 칸 맨 위 가운데에 두며, 이 배치를 전제로 공 경로를 계산한다.
  * 공은 왼쪽 팀 아바타 바깥 가장자리에서 오른쪽 팀 아바타 바깥 가장자리까지 오간다.
@@ -93,13 +93,13 @@ const BALL_HOLES = [
   [-0.2, 2],
 ] as const;
 
-const Ball: React.FC<{ ringColor: string }> = ({ ringColor }) => (
+const Ball: React.FC<{ ringColor?: string }> = ({ ringColor }) => (
   <svg
     viewBox="-7 -7 14 14"
     className="absolute top-0 left-0 size-3.5 -translate-x-1/2 -translate-y-1/2 overflow-visible"
   >
     {/* 아바타와 겹쳐도 공이 따로 보이도록 바탕색 테두리를 두른다 */}
-    <circle r={7} style={{ fill: ringColor }} />
+    {ringColor ? <circle r={7} style={{ fill: ringColor }} /> : null}
     <circle r={5} className="fill-pk-hl" style={{ stroke: BALL_EDGE }} strokeWidth={1} />
     {BALL_HOLES.map(([cx, cy]) => (
       <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={0.9} style={{ fill: BALL_EDGE }} />
@@ -138,6 +138,62 @@ const LiveMatchRally: React.FC<{
     </span>
   );
 };
+
+/** 추천 판 위 랠리에서 공이 출발하는 높이(판 위 끝 기준 px). 판 칸의 아바타 줄 높이다 */
+const BOARD_BALL_Y = 36;
+
+/**
+ * 추천 판(두 칸이 반씩) 위에서 공이 오가는 구간. 칸 가운데(25%·75%)에 놓인 아바타 묶음의 안쪽 가장자리 사이다.
+ * 묶음 폭(px)은 칸마다 다를 수 있다(주인공 칸은 아바타가 크다)
+ */
+export const getBoardRallyTrack = (
+  leftGroupWidth: number,
+  rightGroupWidth: number,
+) => {
+  const start = leftGroupWidth / 2 + BALL_GAP;
+  const end = rightGroupWidth / 2 + BALL_GAP;
+  return {
+    left: `calc(25% + ${start}px)`,
+    width: `calc(50% - ${start + end}px)`,
+  };
+};
+
+type BoardRallyTrack = ReturnType<typeof getBoardRallyTrack>;
+
+const boardRallyTrackStyle = (track: BoardRallyTrack): React.CSSProperties => ({
+  top: BOARD_BALL_Y,
+  left: track.left,
+  width: track.width,
+});
+
+/**
+ * 추천 판 위 랠리의 패들·충격선. 판의 VS 원·유형 알약보다 먼저 그려 그 아래에 깔리게 한다(알약 모서리와 겹치는 곳을 알약이 덮는다)
+ */
+export const BoardRallyHits: React.FC<{ track: BoardRallyTrack }> = ({
+  track,
+}) => (
+  <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+    <span className="absolute" style={boardRallyTrackStyle(track)}>
+      <HitEffect side="left" />
+      <HitEffect side="right" />
+    </span>
+  </span>
+);
+
+/** 추천 판 위 랠리의 공. 네트 없이 VS 원·유형 알약 위로 넘어 다니고, 판 바탕이 칸마다 달라 바탕색 테두리를 두르지 않는다 */
+export const BoardRallyBall: React.FC<{ track: BoardRallyTrack }> = ({
+  track,
+}) => (
+  <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
+    <span className="absolute" style={boardRallyTrackStyle(track)}>
+      <span className="pk-rally-x absolute inset-x-0 top-0">
+        <span className="pk-rally-y pk-rally-y-high absolute top-0 left-0">
+          <Ball />
+        </span>
+      </span>
+    </span>
+  </span>
+);
 
 /**
  * 두 팀 칸 사이 네트 칸에 랠리를 겹쳐 그린 팀 줄. 예정 경기(isScheduled)면 랠리 없이 vs 글자만 보인다.

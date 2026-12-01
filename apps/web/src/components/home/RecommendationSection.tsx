@@ -1,12 +1,7 @@
 import React from "react";
-import {
-  MATCHMAKING_DEFAULT_COURTS,
-  MATCHMAKING_PLAYERS_PER_COURT,
-} from "@pkpkdupr/shared/matchmaking";
 import { buttonPressClassName } from "@/components/ui/Button";
 import { Section } from "@/components/ui/Section";
 import { cx } from "@/components/ui/cx";
-import type { RecommendationAvailability } from "./recommendedMatch.utils";
 
 const ShuffleIcon: React.FC = () => (
   <svg
@@ -29,36 +24,32 @@ const ShuffleIcon: React.FC = () => (
 );
 
 /**
- * 홈 추천 매칭 자리. 추천할 수 있으면 흰 카드 안 버튼 하나("추천 매칭 · 대기 N명")이고 누르면 추천 매칭 시트를 연다.
- * 추천할 수 없으면 꺼진 버튼 대신 이유 한 줄만 보인다(docs/design.md "홈")
+ * 홈 추천 매칭 자리. 흰 카드 안 버튼 하나("추천 매칭 · 대기 N명")이고 누르면 추천 매칭 시트를 연다.
+ * 추천할 수 없으면(대기 인원 부족·코트 모두 경기 중) 같은 글자의 회색 꺼진 버튼이다(docs/design.md "홈")
  */
 const RecommendationSection: React.FC<{
-  availability: RecommendationAvailability;
+  isAvailable: boolean;
   waitingCount: number;
   onOpen: () => void;
-}> = ({ availability, waitingCount, onOpen }) => (
+}> = ({ isAvailable, waitingCount, onOpen }) => (
   <Section>
-    {availability === "available" ? (
-      <article className="rounded-pk-lg bg-white p-3">
-        <button
-          type="button"
-          onClick={onOpen}
-          className={cx(
-            "flex h-12 w-full items-center justify-center gap-1.5 rounded-pk-sm bg-pk-primary-soft text-pk-15 font-extrabold text-pk-primary touch-manipulation",
-            buttonPressClassName,
-          )}
-        >
-          <ShuffleIcon />
-          {`추천 매칭 · 대기 ${waitingCount}명`}
-        </button>
-      </article>
-    ) : (
-      <p className="px-1 text-pk-13 text-pk-sub">
-        {availability === "courts_full"
-          ? `코트 ${MATCHMAKING_DEFAULT_COURTS}개가 모두 경기 중이에요`
-          : `대기 ${waitingCount}명 · ${MATCHMAKING_PLAYERS_PER_COURT}명이 모이면 추천할 수 있어요`}
-      </p>
-    )}
+    <article className="rounded-pk-lg bg-white p-3">
+      <button
+        type="button"
+        disabled={!isAvailable}
+        onClick={onOpen}
+        className={cx(
+          "flex h-12 w-full items-center justify-center gap-1.5 rounded-pk-sm text-pk-15 font-extrabold touch-manipulation",
+          isAvailable
+            ? "bg-pk-primary-soft text-pk-primary"
+            : "cursor-not-allowed bg-pk-neutral text-pk-muted",
+          buttonPressClassName,
+        )}
+      >
+        <ShuffleIcon />
+        {`추천 매칭 · 대기 ${waitingCount}명`}
+      </button>
+    </article>
   </Section>
 );
 
