@@ -330,6 +330,19 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
     ).toBeGreaterThan(createInProgressBatch.mock.invocationCallOrder[0]!);
   });
 
+  it("세션 기록이 실패해도 만든 경기로 201을 돌려준다", async () => {
+    recordRecommendedStart.mockRejectedValue(new Error("db down"));
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    const response = await startRecommended("Stoday00");
+
+    expect(response.status).toBe(201);
+    expect(response.body.matches).toHaveLength(2);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
   it("경기를 만들지 못하면 세션에 기록하지 않는다", async () => {
     createInProgressBatch.mockResolvedValue({ conflictPlayerId: playerIds[1] });
 

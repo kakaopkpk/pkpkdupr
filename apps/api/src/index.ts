@@ -2109,11 +2109,16 @@ app.post(
               ) ?? lineups[0];
             throw toPlayerBusyError(lineup, result.conflictPlayerId);
           }
-          await matchRepository.recordRecommendedStart(
-            sessionId,
-            decoded.playerId,
-            now,
-          );
+          // 경기는 이미 만들어졌으므로 안내용 기록이 실패해도 시작은 성공으로 응답한다
+          await matchRepository
+            .recordRecommendedStart(sessionId, decoded.playerId, now)
+            .catch((err) => {
+              console.error(
+                "[RECOMMENDATION] 추천 매칭 시작 기록 실패",
+                sessionId,
+                err,
+              );
+            });
           return {
             matches: result.matches,
             restingPlayerIds: plan.restingPlayerIds,
