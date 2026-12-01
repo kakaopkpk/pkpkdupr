@@ -46,8 +46,9 @@
           - 보일지는 `lib/rulesGuide`의 `useIsRulesGuideCardHidden`, 읽은 장 수는 `useRulesGuideSeenCount`가 정한다(기기별 localStorage `pkpkdupr:rules-guide-seen-v2`·`pkpkdupr:rules-guide-closed-v2`, 그 전 키는 읽지 않고 지움).
           - X로 닫거나 15장을 다 보면 다시 나오지 않는다. 안내 화면을 열기만 해서는 사라지지 않는다.
       - 진행 중 일반 세션이면 블루 카드 아래 `records/SessionReportParts`의 `LiveSessionHighlightCard`(세션 지배자 줄 + 세션 연승 줄)를 둔다. 모양은 `docs/design.md` "홈".
-        - 데이터는 `home/useLiveSessionHighlight`다. 지배자와 누적 연승은 `home/useLiveSessionReport`(세션 리포트 `topRiser`·`winStreaks`)가 받는다.
-        - 연승 줄 대상·세션 전적은 셸의 세션 경기와 누적 연승으로 `lib/sessionWinStreak`의 `getSessionWinStreaks`가 고른다.
+        - 데이터는 `home/useLiveSessionHighlight`다. 지배자는 `home/useLiveSessionTopRiser`(세션 리포트 `topRiser`)가 받고, 누적 연승은 셸의 `useLiveSession().sessionWinStreaks`(오늘 세션 응답 `winStreaks`)다.
+        - 연승 줄 대상·세션 전적은 세션 참여자·셸의 세션 경기·누적 연승으로 `lib/sessionWinStreak`의 `getSessionWinStreaks`가 고른다. 완료 경기가 없어도(리포트 404) 연승 중인 참여자는 보인다.
+        - 지배자가 연승 중이면 지배자 아바타 아래에 링 없는 "N연승" 태그(`ui/WinStreakAvatarFrame`의 `WinStreakAvatarTag`)만 붙인다.
         - 같은 연승을 진행 중 경기 카드·추천 매칭 시트(`home/RecommendedMatchSheet`)에 `sessionWinStreaks` prop으로 넘겨 아바타 링을 두른다(진행 중 경기 카드는 `TeamAvatars`).
       - 진행 중 경기는 경기마다 가로 vs 카드로 둔다. `home/LiveMatchCard`의 내 경기 `MyLiveMatchCard`는 테두리·"내 경기" 칩·점수 입력 버튼과 경기 상세 같은 랠리 팀 줄(`RallyTeamRow`)이 있고, 남의 경기 `LiveMatchCard`는 없다.
         - 특수 매치(`Match.specialMatch`)면 머리 줄에 `ui/SpecialMatchLabel`을 붙인다. 남의 경기는 경과 시간 뒤, 내 경기는 "내 경기" 칩(대회면 머리 글자) 뒤다.
@@ -194,7 +195,7 @@
   - `TabNavigationContext.tsx`: 탭(`TabKey`: `home`·`schedule`·`ranking`·`me`)·깊이 스택(`pushDepth`/`closeDepth`, 브라우저 뒤로가기 연동)·스크롤 복원·당겨서 새로고침 등록
   - `AppNavigationContext.tsx`: `useAppNavigation()`으로 전역 화면 열기(`openMatchDetail`, `openMemberProfile`(내 id면 나 탭. `initialCategory`로 평점 카드·통계가 처음 보일 종목을 정하고 없으면 복식, 랭킹 탭 단식 줄은 단식으로 연다), `openRecordMatch`, `openCreateSession`(`dateKey`로 날짜를 골라 둔 채 열고, 만든 뒤 `onCreated`를 부름. + 메뉴는 홈 탭으로, 일정 탭은 만든 날로 옮김), `openSettings`, `openSessionReport`(지금 탭 위에 세션 상세 화면), `openAchievementDetail`(업적 상세 시트, 경기 기록 시트보다 위 레이어. 여는 곳이 받은 여부 `earned`를 넘겨 배지를 불러오기 전에 바로 그림), `openAchievements`(지금 탭 위에 업적 전체 보기 화면, 내 id여도 나 탭으로 바꾸지 않음. `focusAchievementId`를 주면 진행도 준비 뒤 그 업적 줄 위쪽 끝을 스크롤 영역 높이 40%에 두고 카드 폭 가득 `pk-primary-soft` 바탕을 한 번 반짝임, 움직임 줄이기면 스크롤만), `openRulesGuide`(지금 탭 위에 피클볼 기본 규칙 안내 화면)), 전역 화면 레이어 번호 `GLOBAL_LAYER`
   - `DataSyncContext.tsx`: 데이터 종류별 무효화와 재조회 신호. 셸(`BottomNav`)이 `DataSyncProvider`로 감싼다(아래 "데이터 재조회")
-  - `LiveSessionContext.tsx`: `useLiveSession()`으로 오늘 진행 중 세션·그 경기, 세션과 상관없는 진행 중 경기(`GET /api/matches/in-progress`)와 그중 내 경기, 그 참가자 중 3연승 이상 회원의 연승 `inProgressWinStreaks`
+  - `LiveSessionContext.tsx`: `useLiveSession()`으로 오늘 진행 중 세션·그 경기, 세션과 상관없는 진행 중 경기(`GET /api/matches/in-progress`)와 그중 내 경기, 그 참가자 중 3연승 이상 회원의 연승 `inProgressWinStreaks`, 오늘 세션 참여자 중 3연승 이상 정회원의 연승 `sessionWinStreaks`
     - 진행 중 세션 `liveSession`은 `getLiveSessionStartsAt` ≤ 지금 < 세션 끝 시각(`getSessionEndsAt`)인 세션(정기 우선)이다. 대회 세션만 시작 시각(`startTime`이 있으면 그날 그 시각)부터다.
     - 경기 기록 시트는 `recordingSession`(진행 중 세션이 있으면 그 세션, 없으면 빈 세션 만료 시각 전 세션)으로 새 경기를 세션에 붙여, 끝난 회원·대회 세션도 만료 시각(다음 날 0시와 자동 완료 중 늦은 시각)까지 기록이 그 세션에 들어간다.
     - 완료할 수 있는 세션 `completableSession`(`isSessionCompletable`)이 있으면 셸이 세션 완료 바를 띄운다.
@@ -246,7 +247,8 @@
   - `CHANNEL_ERROR`·`TIMED_OUT`은 콘솔에 남깁니다. 끊김 대비 주기 폴링은 하지 않습니다.
 - 화면별 종류
   - 진행 중 세션(`LiveSessionContext`, 홈 추천 매칭 자리·시트도 이 데이터를 씀)·일정: `sessions`·`matches`
-  - 세션 지배자·진행 중 세션 누적 연승(`useLiveSessionReport`): `ratings`(경기 완료·수정·삭제만 바꾸므로 경기 시작 `matches` 신호로는 받지 않습니다)
+  - 세션 지배자(`useLiveSessionTopRiser`): `ratings`(경기 완료·수정·삭제만 바꾸므로 경기 시작 `matches` 신호로는 받지 않습니다)
+  - 진행 중 세션 누적 연승은 진행 중 세션(`LiveSessionContext`)과 함께 받습니다.
   - 홈 다가오는 세션(`usePreSessionData`): `sessions`·`matches`·`ratings`
   - 소식(`useNewsFeed`)·세션 상세: `sessions`·`matches`·`ratings`·`achievements`
   - 경기 상세: `matches`·`ratings`·`achievements`
@@ -333,7 +335,7 @@
 - 기본색은 블루 `pk-primary`(#2346a8)입니다. 버튼은 모두 블루 계열(채움, 연한 `pk-primary-soft` 바탕, `pk-primary-line` 테두리)이며 하이라이트 색을 버튼에 쓰지 않습니다. 시트 하단 왼쪽의 글자 너비만 한 작은 보조 버튼(취소·이전·다시 고르기·경기 시작)은 `soft`(`pk-primary-soft` 바탕·`pk-primary` 글자)입니다. 색 있는 버튼은 누를 수 있고 회색(`pk-neutral`)은 비활성이라는 구분을 지키기 위해, 보조 버튼에 회색 바탕을 쓰지 않습니다.
 - 테두리가 필요한 곳(진행 중인 내 경기 카드, 테두리 버튼)은 옅은 파랑 `pk-primary-line`입니다.
 - 예외로 규칙 안내 그림(`rules/figures/`·`rules/rulesGuide.css`) 안은 디자인 확정본의 그림 전용 색(코트 남색·논 발리 존 연파랑·공 노랑·아웃 빨강 등)을 16진수로 씁니다. 그림 밖(머리·본문·버튼)은 토큰을 씁니다.
-- 하이라이트 `pk-hl`(앰버 #ffb627)은 테두리 없이 LIVE 표시, 오늘의 급상승, 업적 축하 연출(`AchievementCelebration`)과 받은 업적 시트 머리의 배지 빛줄기·후광에만 씁니다. 예외로 경기 삭제 버튼의 길게 누르기 채움 앞 끝 선, 축하 연출·받은 업적 시트에서 한 번 퍼지는 고리, 연승 아바타(`WinStreakAvatarFrame`, `.pk-streak-ring`, 태그 있으면 단계 굵기·`showTag={false}`면 1단계 링만)의 링·태그와 진행 중 세션 "N연승" 칩(`SessionWinStreakBadge`)에 씁니다. 평점 추세선 끝점은 블루 점입니다.
+- 하이라이트 `pk-hl`(앰버 #ffb627)은 테두리 없이 LIVE 표시, 오늘의 급상승, 업적 축하 연출(`AchievementCelebration`)과 받은 업적 시트 머리의 배지 빛줄기·후광에만 씁니다. 예외로 경기 삭제 버튼의 길게 누르기 채움 앞 끝 선, 축하 연출·받은 업적 시트에서 한 번 퍼지는 고리, 연승 아바타(`WinStreakAvatarFrame`, `.pk-streak-ring`, 태그 있으면 단계 굵기·`showTag={false}`면 1단계 링만)의 링·태그와 세션 지배자 아바타의 링 없는 "N연승" 태그(`WinStreakAvatarTag`)에 씁니다. 평점 추세선 끝점은 블루 점입니다.
   - 대회 세션 예외로 달력의 대회 날 점과 대진 진행 중 경기의 앰버 점("진행 중" 앞)에도 씁니다.
   - 특수 매치 큰 연출(`SpecialMatchCelebrationScreen`)과 그 공유 이미지 예외로 주인공 얼굴 뒤 빛줄기·후광, 연승 테두리·태그·이긴 쪽 테두리가 타오르는 빛·고리, 라이벌전 이긴 얼굴에서 퍼지는 고리와 설명 줄의 N연승 글자에도 씁니다.
   - 세션 칭찬 예외로 칭찬 팝업의 "세션 종료" 글자, 칭찬 분류 칩, 칭찬 직후 고른 카드의 링·빛줄기, 칭찬 3개 이상 아바타의 링·빛·엄지 배지에도 씁니다(`docs/design.md` "세션 칭찬").

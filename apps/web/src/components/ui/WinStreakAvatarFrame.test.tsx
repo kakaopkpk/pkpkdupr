@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WIN_STREAK_MIN } from "@pkpkdupr/shared/streak";
-import { WinStreakAvatarFrame } from "@/components/ui/WinStreakAvatarFrame";
+import {
+  WinStreakAvatarFrame,
+  WinStreakAvatarTag,
+} from "@/components/ui/WinStreakAvatarFrame";
 
 const render = (winStreak: number | null) =>
   renderToStaticMarkup(
@@ -40,5 +43,17 @@ describe("WinStreakAvatarFrame", () => {
     expect(markup).not.toContain("data-glow");
     expect(markup).not.toContain("연승 중");
     expect(renderTagless(2)).not.toContain("pk-streak-ring");
+  });
+
+  it("WinStreakAvatarTag는 링 없이 연승 태그만 붙이고, 기준점보다 짧으면 아바타만 그린다", () => {
+    const renderTag = (winStreak: number) =>
+      renderToStaticMarkup(
+        <WinStreakAvatarTag winStreak={winStreak}>
+          <span>avatar</span>
+        </WinStreakAvatarTag>,
+      );
+    expect(renderTag(4)).toContain("4연승 중");
+    expect(renderTag(4)).not.toContain("pk-streak-ring");
+    expect(renderTag(2)).toBe("<span>avatar</span>");
   });
 });

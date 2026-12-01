@@ -94,6 +94,8 @@
 ## 세션
 
 - 오늘 세션 `GET /api/match-sessions/today`: 전날 시작해 자정을 넘긴 회원 세션도 끝나기 전까지 오늘 세션이다(`isSessionOnToday`).
+  - `winStreaks`는 응답 세션 참여자 중 지금 연승(랭킹 `winStreak`과 같은 규칙)이 `WIN_STREAK_MIN` 이상인 정회원의 선수 id → 연승 수이고, 없으면 빈 객체다. 그 세션 완료 경기가 없어도 지난 세션부터 이어진 연승이 들어간다. 웹 진행 중 세션 연승이 쓴다.
+  - 연승은 완료 경기 결과만 읽어 센다. 못 읽으면 `winStreaks`만 빈 객체로 응답하고, 참여자가 없으면 읽지 않는다.
 - 다가오는 세션 `GET /api/match-sessions/upcoming`
   - 끝나기 전(`getSessionEndsAt`, 종료 시각이 있으면 종료 1시간 뒤 자동 완료) 오늘·미래 세션, 날짜 키 오름차순·같은 날은 정기 세션 먼저.
   - 조회 때 공휴일·정기 쉬는 날을 건너뛴 다음 정기 회차를 find-or-create.
@@ -202,7 +204,7 @@
     - 업적 점수 내림차순 → 업적 이름 가나다순 → 아이디 순으로 앞에서부터 고른다.
     - 예외로 `topRiser`가 이 세션으로 받은 '세션 지배자'(`dominator-1`) 업적은 지배자 줄과 겹쳐 뺀다. '세션 왕'(`dominator-10`) 이상 단계는 그대로 둔다.
 - 세션 리포트 `GET /api/session-reports/:sessionId`: 선수별 경기·승패와 복식 평점·순위 전후, 최대 상승자 `topRiser`
-  - `winStreaks`: 참가자 중 정회원의 선수 id → 세션 마지막 완료 경기까지 센 연승(랭킹 `winStreak` 규칙, 지난 세션부터 누적). 0이면 넣지 않는다. 웹 진행 중 세션 연승이 쓴다.
+  - `winStreaks`: 참가자 중 정회원의 선수 id → 세션 마지막 완료 경기까지 센 연승(랭킹 `winStreak` 규칙, 지난 세션부터 누적). 0이면 넣지 않는다. 지금 웹은 쓰지 않음.
 - 세션 줄(`MatchSessionHistoryItem`)의 `startTime`은 정기 세션 "18:00", 시각 없는 회원 세션 null
 
 ## 세션 칭찬

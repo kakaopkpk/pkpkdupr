@@ -127,7 +127,7 @@ const Home: React.FC = () => {
   });
   const newsFeed = useNewsFeed({ enabled: isPreSession });
   // 세션 지배자 카드와 경기·추천 매칭 아바타의 세션 연승 링
-  const highlight = useLiveSessionHighlight(liveSession, live.matches);
+  const highlight = useLiveSessionHighlight(liveSession);
 
   // ── 참여자 시트 ─────────────────────────────────────
   const [participantsTarget, setParticipantsTarget] =

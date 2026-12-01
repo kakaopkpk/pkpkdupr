@@ -308,10 +308,9 @@ export default function SessionReportDrawer({
   });
 
   const isLive = live.liveSession?.id === sessionId;
-  // 진행 중 세션이면 홈과 같은 지배자·연승 데이터(셸의 세션 경기)를 쓴다
+  // 진행 중 세션이면 홈과 같은 지배자·연승 데이터를 쓴다
   const liveHighlight = useLiveSessionHighlight(
     isLive ? live.liveSession : null,
-    live.matches,
     { isScreenVisible },
   );
   // 진행 중 경기에 든 선수는 참여자 시트에서 뺄 수 없다

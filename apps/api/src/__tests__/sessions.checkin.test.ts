@@ -1,3 +1,4 @@
+import type { CompletedMatchOutcome } from "@pkpkdupr/db";
 import type { Player } from "@pkpkdupr/shared/player";
 import type { ManagedMatchSession, Session } from "@pkpkdupr/shared/match";
 import request from "supertest";
@@ -117,6 +118,7 @@ describe("public match sessions", () => {
       dateKey: "2026-11-12",
       regularSessionOpen: true,
       sessions: [],
+      winStreaks: {},
     });
     expect(findByDateKey).toHaveBeenCalledWith("2026-11-12");
     expect(findOrCreate).not.toHaveBeenCalled();
@@ -168,6 +170,72 @@ describe("public match sessions", () => {
         isGuest: false,
       },
     ]);
+  });
+
+  it("오늘 세션 참여자 중 지금 3연승 이상인 정회원을 세션 완료 경기가 없어도 winStreaks에 싣는다", async () => {
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findSessionsByDateKey",
+    ).mockImplementation(async (dateKey) =>
+      dateKey === "2026-11-12"
+        ? [{ ...regularSession, participantIds: [requester.id, other.id] }]
+        : [],
+    );
+    /** winnerId가 지난 세션에서 이긴 완료 경기 count개 */
+    const winsFor = (winnerId: string, count: number) =>
+      Array.from({ length: count }, (_, index): CompletedMatchOutcome => {
+        const at = new Date(thursdayMorning.getTime() - (count - index) * 3_600_000);
+        return {
+          id: `Mwin-${winnerId}-${index}`,
+          type: "men-doubles",
+          sessionId: null,
+          matchStartsAt: at,
+          completedAt: at,
+          teamPlayerIds: [[winnerId], [`Ploser-${winnerId}-${index}`]],
+          scores: [{ scoreA: 11, scoreB: 5 }],
+          ratingExcluded: false,
+        };
+      });
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findCompletedMatchOutcomes",
+    ).mockResolvedValue([
+      ...winsFor(requester.id, 4),
+      ...winsFor(other.id, 2),
+      // 참여자가 아닌 회원은 연승이 길어도 싣지 않는다
+      ...winsFor("Poutside", 9),
+    ]);
+
+    const response = await request(app)
+      .get("/api/match-sessions/today")
+      .set("Authorization", "Bearer token");
+
+    expect(response.status).toBe(200);
+    expect(response.body.winStreaks).toEqual({ [requester.id]: 4 });
+  });
+
+  it("완료 경기를 못 읽어도 오늘 세션은 돌려주고 winStreaks는 빈 객체다", async () => {
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findSessionsByDateKey",
+    ).mockImplementation(async (dateKey) =>
+      dateKey === "2026-11-12"
+        ? [{ ...regularSession, participantIds: [requester.id] }]
+        : [],
+    );
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findCompletedMatchOutcomes",
+    ).mockRejectedValue(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await request(app)
+      .get("/api/match-sessions/today")
+      .set("Authorization", "Bearer token");
+
+    expect(response.status).toBe(200);
+    expect(response.body.sessions).toHaveLength(1);
+    expect(response.body.winStreaks).toEqual({});
   });
 
   it("오늘 정기 세션을 find-or-create 한다", async () => {

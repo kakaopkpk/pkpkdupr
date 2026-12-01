@@ -1653,6 +1653,22 @@ app.get("/api/match-sessions/:sessionId/matches", async (req, res) => {
   }
 });
 
+/** players 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 선수 id → 연승 수(랭킹 winStreak과 같은 규칙) */
+const buildPlayerWinStreaks = (
+  players: readonly { id: string; isGuest?: boolean }[],
+  completedMatches: readonly WinStreakMatch[],
+): Record<string, number> => {
+  const streaks = computeCurrentWinStreaks(completedMatches);
+  const winStreaks: Record<string, number> = {};
+  for (const player of players) {
+    const streak = streaks.get(player.id) ?? 0;
+    if (!player.isGuest && streak >= WIN_STREAK_MIN) {
+      winStreaks[player.id] = streak;
+    }
+  }
+  return winStreaks;
+};
+
 app.get("/api/match-sessions/today", async (req, res) => {
   try {
     if (!(await getAuthPayload(req, res))) {
@@ -1677,14 +1693,25 @@ app.get("/api/match-sessions/today", async (req, res) => {
     const ordered = [...sessions].sort(
       (a, b) => Number(b.kind === "regular") - Number(a.kind === "regular"),
     );
+    const details = ordered.map((session) =>
+      toMatchSessionDetail(session, activePlayersById, now),
+    );
+    const participants = details.flatMap((session) => session.participants);
+    // 연승은 완료 경기만으로 센다. 부가 정보라 못 읽어도 세션은 돌려준다
+    const completedMatches =
+      participants.length > 0
+        ? await matchRepository.findCompletedMatchOutcomes().catch((err) => {
+            console.error("[TODAY_SESSIONS] 완료 경기 조회 실패", err);
+            return null;
+          })
+        : null;
     const response: TodayMatchSessionsResponse = {
       dateKey,
       regularSessionOpen: canOpenRegularSession(now),
-      sessions: await attachTournamentPlacements(
-        ordered.map((session) =>
-          toMatchSessionDetail(session, activePlayersById, now),
-        ),
-      ),
+      sessions: await attachTournamentPlacements(details),
+      winStreaks: completedMatches
+        ? buildPlayerWinStreaks(participants, completedMatches)
+        : {},
     };
     res.json(response);
   } catch (err) {
@@ -2434,21 +2461,11 @@ app.post("/api/matches/:matchId/start", async (req, res) => {
 const buildInProgressWinStreaks = (
   matches: readonly Match[],
   completedMatches: readonly WinStreakMatch[],
-): Record<string, number> => {
-  const streaks = computeCurrentWinStreaks(completedMatches);
-  const winStreaks: Record<string, number> = {};
-  for (const match of matches) {
-    for (const team of match.teams) {
-      for (const player of team.players) {
-        const streak = streaks.get(player.id) ?? 0;
-        if (!player.isGuest && streak >= WIN_STREAK_MIN) {
-          winStreaks[player.id] = streak;
-        }
-      }
-    }
-  }
-  return winStreaks;
-};
+): Record<string, number> =>
+  buildPlayerWinStreaks(
+    matches.flatMap((match) => match.teams.flatMap((team) => team.players)),
+    completedMatches,
+  );
 
 // "/api/matches/:matchId"보다 먼저 등록해야 "in-progress"를 경기 id로 읽지 않는다.
 app.get("/api/matches/in-progress", async (req, res) => {
