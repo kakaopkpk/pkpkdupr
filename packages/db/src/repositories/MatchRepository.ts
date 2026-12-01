@@ -365,6 +365,19 @@ const toSessionKindAndTimes = (
   };
 };
 
+/** 두 컬럼이 모두 있을 때만 기록으로 본다(회원이 지워져 id가 빈 행은 기록 없음) */
+const toLastRecommendedStart = (
+  stored: Pick<
+    StoredMatchSession,
+    "lastRecommendedAt" | "lastRecommendedByPlayerId"
+  >,
+): ManagedMatchSession["lastRecommendedStart"] => {
+  const startedAt = toDateOrNull(stored.lastRecommendedAt);
+  return startedAt && stored.lastRecommendedByPlayerId
+    ? { playerId: stored.lastRecommendedByPlayerId, startedAt }
+    : null;
+};
+
 // schema의 unixTimestamp 컬럼은 Unix 초로 저장한다. raw SQL은 그 변환을
 // 거치지 않으므로 경기 변경 타임스탬프를 여기서 직접 초로 바꾼다.
 const toUnixTimestampSeconds = (value: Date) =>
@@ -683,6 +696,7 @@ export class MatchRepository {
       startTime,
       endTime,
       completedAt,
+      lastRecommendedStart: toLastRecommendedStart(stored),
       createdAt: toDate(stored.createdAt),
       updatedAt: toDate(stored.updatedAt),
     };
@@ -2671,6 +2685,22 @@ export class MatchRepository {
       .set({ ...payload, updatedAt: new Date() })
       .where(eq(matchSessions.id, sessionId));
     return await this.findSessionById(sessionId);
+  }
+
+  /** 세션의 마지막 추천 매칭 시작 기록을 덮어쓴다. startedAt은 그때 만든 경기의 matchStartsAt이다 */
+  async recordRecommendedStart(
+    sessionId: string,
+    playerId: string,
+    startedAt: Date,
+  ): Promise<void> {
+    await this.db
+      .update(matchSessions)
+      .set({
+        lastRecommendedAt: startedAt,
+        lastRecommendedByPlayerId: playerId,
+        updatedAt: new Date(),
+      })
+      .where(eq(matchSessions.id, sessionId));
   }
 
   /**
