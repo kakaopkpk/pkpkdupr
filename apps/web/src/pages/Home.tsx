@@ -293,7 +293,8 @@ const Home: React.FC = () => {
   /**
    * 진행 중 머리·내 경기 카드·남의 진행 중 경기 카드. 내 경기는 세션 밖 경기여도 맨 위에 온다.
    * 진행 중 세션이면 세션 연승 중인 회원 아바타에 링을 두른다(진행 중 세션이 없으면 연승도 없다).
-   * 남의 경기는 지금 연승 중인(WIN_STREAK_MIN 이상) 회원에게도 링을 두른다
+   * 남의 경기는 지금 연승 중인(WIN_STREAK_MIN 이상) 회원에게도 링을 두른다.
+   * 연승 매치·최강자전의 연승 주인공은 내 경기·남의 경기 모두 링 + 숫자 태그다
    */
   // 게스트는 점수를 넣지 않아 내 경기 카드에 점수 입력 버튼이 없다
   const enterMyMatchScore =
@@ -308,6 +309,7 @@ const Home: React.FC = () => {
           match={myInProgressMatch}
           now={now}
           sessionWinStreaks={highlight.streakByPlayer}
+          winStreaks={live.inProgressWinStreaks}
           onOpenDetail={() => openMatchDetail(myInProgressMatch.id)}
           onEnterScore={enterMyMatchScore}
         />
@@ -409,6 +411,7 @@ const Home: React.FC = () => {
           <MyLiveMatchCard
             match={myInProgressMatch}
             now={now}
+            winStreaks={live.inProgressWinStreaks}
             onOpenDetail={() => openMatchDetail(myInProgressMatch.id)}
             onEnterScore={enterMyMatchScore}
           />

@@ -52,10 +52,11 @@
         - 같은 연승을 진행 중 경기 카드·추천 매칭 시트(`home/RecommendedMatchSheet`)에 `sessionWinStreaks` prop으로 넘겨 아바타 링을 두른다.
       - 진행 중 경기는 경기마다 `home/LiveMatchCard`의 카드로 둔다. 본문은 추천 매칭 결과 판 `home/RecommendedCourtBoard`(`isLive`)와 판 아래 줄(`formatLiveMatchMeta`: 라운드 · 경과 시간 · 평점 차)이고, 모양은 `docs/design.md` "홈"을 따른다.
         - 내 경기 `MyLiveMatchCard`는 테두리·판 모서리 "내 경기" 칩·점수 입력 버튼·판 위 랠리(`hasRally`)가 있고, 남의 경기 `LiveMatchCard`는 없다.
-        - 판은 `toBoardCourt(match, null, …)`로 만들어 순위 칩이 없고, `isLive`면 주인공 연승 태그·"평점 N 높음" 줄을 두지 않는다.
+        - 판은 `toBoardCourt(match, null, …)`로 만들어 순위 칩이 없고, `isLive`면 "평점 N 높음" 줄을 두지 않는다.
+        - 연승 매치·최강자전의 연승 주인공(`specialMatch.protagonistIds`)은 내 경기·남의 경기 모두 추천 판과 같은 연승 링 + 숫자 태그를 두른다. 연승 수는 `inProgressWinStreaks`이고, 거기 없으면(3연승 미만) 태그 없이 아래 링 규칙으로 돌아간다.
         - 평점 차는 `getMatchRatingGap`(`lib/tournament`의 `getBracketTeamAverageRating` 두 팀 평균 차, 평점 없으면 3.0)이다.
         - 판 위 랠리는 `match/LiveMatchRally`의 `BoardRallyHits`(패들·충격선, VS 원·유형 알약 아래)·`BoardRallyBall`(공, 그 위)이고 공 구간은 칸 아바타 묶음 폭으로 `getBoardRallyTrack`이 정한다. 시작 전 관리자 예정 경기면 랠리가 없다.
-        - 남의 경기는 특수 매치 여부와 상관없이 지금 3연승(`WIN_STREAK_MIN`) 이상 회원(`useLiveSession().inProgressWinStreaks`, 진행 중 경기 응답 `winStreaks`)도 세션 연승 회원처럼 아바타에 연승 링(태그 없음)을 두른다. 둘 다면 링은 하나다. 내 경기 카드는 세션 연승만이다.
+        - 남의 경기는 특수 매치 여부와 상관없이 지금 3연승(`WIN_STREAK_MIN`) 이상 회원(`useLiveSession().inProgressWinStreaks`, 진행 중 경기 응답 `winStreaks`)도 세션 연승 회원처럼 아바타에 연승 링(태그 없음)을 두른다. 둘 다면 링은 하나다. 내 경기 카드의 주인공이 아닌 회원은 세션 연승만이다.
       - 진행 중 일반 세션이면 진행 중 경기 아래 추천 매칭 자리(`home/RecommendationSection`, 제목 없는 섹션)를 둔다. 모양·문구·연출 시점은 `docs/design.md` "홈"의 추천 매칭을 따른다.
         - 세션 참여자인 정회원에게만 그린다. 게스트·미참여자·대회 세션에는 자리 자체가 없다.
         - 상태는 `home/recommendedMatch.utils.ts`의 `getRecommendationAvailability`(대기 인원·빈 코트 수)가 정한다. 버튼은 늘 "추천 매칭 · 대기 N명"이고, 대기 4명 미만·빈 코트 0이면 꺼진 버튼(`isAvailable` false)이다.
