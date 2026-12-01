@@ -27,9 +27,27 @@ const RING_SIZE = {
   lg: { gap: 2, ring: [2.5, 3.5, 4.5] },
 } as const;
 
+/** 아바타 아래 가운데에 걸치는 앰버 바탕·잉크 글자의 불꽃 + 연승 태그. 부모가 relative여야 한다 */
+const StreakTag: React.FC<{ size: FrameSize; winStreak: number }> = ({
+  size,
+  winStreak,
+}) => (
+  <span
+    className={cx(
+      "absolute left-1/2 inline-flex -translate-x-1/2 items-center gap-px rounded-full bg-pk-hl text-pk-12 leading-none font-extrabold whitespace-nowrap text-pk-ink tabular-nums shadow-[0_0_0_2px_var(--color-white)]",
+      TAG_CLASS_NAME[size],
+    )}
+  >
+    <span aria-hidden="true" className="inline-flex items-center gap-px">
+      <FlameIcon size={size === "sm" ? 10 : 12} />
+      {size === "sm" ? winStreak : `${winStreak}연승`}
+    </span>
+    <span className="sr-only">{winStreak}연승 중</span>
+  </span>
+);
+
 /**
- * 아바타를 하이라이트(앰버) 링(움직임 없음)으로 감싼다. winStreak을 주면 아바타 아래 가운데에
- * 앰버 바탕·잉크 글자의 불꽃 + 연승 태그를 붙이고, 없으면 링만 그린다
+ * 아바타를 하이라이트(앰버) 링(움직임 없음)으로 감싼다. winStreak을 주면 연승 태그를 붙이고, 없으면 링만 그린다
  */
 const StreakRing: React.FC<{
   size: FrameSize;
@@ -51,19 +69,25 @@ const StreakRing: React.FC<{
     >
       {children}
       {winStreak !== undefined ? (
-        <span
-          className={cx(
-            "absolute left-1/2 inline-flex -translate-x-1/2 items-center gap-px rounded-full bg-pk-hl text-pk-12 leading-none font-extrabold whitespace-nowrap text-pk-ink tabular-nums shadow-[0_0_0_2px_var(--color-white)]",
-            TAG_CLASS_NAME[size],
-          )}
-        >
-          <span aria-hidden="true" className="inline-flex items-center gap-px">
-            <FlameIcon size={size === "sm" ? 10 : 12} />
-            {size === "sm" ? winStreak : `${winStreak}연승`}
-          </span>
-          <span className="sr-only">{winStreak}연승 중</span>
-        </span>
+        <StreakTag size={size} winStreak={winStreak} />
       ) : null}
+    </span>
+  );
+};
+
+/**
+ * 연승 중(WIN_STREAK_MIN 이상)인 회원 아바타 아래에 링 없이 "N연승" 태그만 붙인다. 연승이 모자라면 아바타만 그린다.
+ * 아바타에 이미 다른 둘레 장식이 있는 곳(세션 지배자 불꽃 후광)에 쓴다
+ */
+export const WinStreakAvatarTag: React.FC<{
+  winStreak: number | null | undefined;
+  children: React.ReactNode;
+}> = ({ winStreak, children }) => {
+  if (!isWinStreakShown(winStreak)) return <>{children}</>;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {children}
+      <StreakTag size="lg" winStreak={winStreak} />
     </span>
   );
 };

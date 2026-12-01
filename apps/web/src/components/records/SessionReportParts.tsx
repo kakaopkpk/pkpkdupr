@@ -1,10 +1,7 @@
 import React from "react";
 import type { SessionPlayerReport } from "@pkpkdupr/shared/ranking";
 import SkeletonBlock from "@/components/SkeletonBlock";
-import {
-  SessionDominatorBadge,
-  SessionWinStreakBadge,
-} from "@/components/ui/Badges";
+import { SessionDominatorBadge } from "@/components/ui/Badges";
 import { rowPressClassName } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { WinLossCount } from "@/components/profile/ProfileStatTile";
@@ -17,7 +14,10 @@ import { CountUpText } from "@/components/ui/CountUpText";
 import { RankChange, RatingDelta } from "@/components/ui/Delta";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { PraisedAvatarFrame } from "@/components/ui/PraisedAvatarFrame";
-import { WinStreakAvatarFrame } from "@/components/ui/WinStreakAvatarFrame";
+import {
+  WinStreakAvatarFrame,
+  WinStreakAvatarTag,
+} from "@/components/ui/WinStreakAvatarFrame";
 import { cx } from "@/components/ui/cx";
 import { useAppNavigation } from "@/context/AppNavigationContext";
 import { useCountUp } from "@/hooks/useCountUp";
@@ -187,7 +187,7 @@ export const PlayerLineButton: React.FC<{
 /**
  * 세션 지배자 줄: 불꽃 후광 아바타, 칩·아이디·평점, 오른쪽 끝 평점 상승폭.
  * 보일 때마다 왕관 까딱임·칩 흰 빛·평점 상승 카운트업을 한 번 재생한다.
- * sessionWinStreak을 주면(진행 중 세션 연승) "세션 지배자" 칩 옆에 "N연승" 칩을 붙인다
+ * sessionWinStreak을 주면(진행 중 세션 연승) 아바타 아래에 링 없이 "N연승" 태그만 붙인다
  */
 const TopRiserRow: React.FC<{
   report: SessionPlayerReport;
@@ -198,21 +198,20 @@ const TopRiserRow: React.FC<{
 
   return (
     <div className={cx("flex items-center gap-3", className)}>
-      <span className="pk-flame-aura shrink-0">
-        <PlayerAvatar player={report.player} size={44} />
-      </span>
+      <WinStreakAvatarTag winStreak={sessionWinStreak}>
+        <span className="pk-flame-aura shrink-0">
+          <PlayerAvatar player={report.player} size={44} />
+        </span>
+      </WinStreakAvatarTag>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         <span
-          className="flex gap-1"
+          className="flex"
           onAnimationEnd={(event) => {
             // 칩 흰 빛이 가장 늦게 끝나는 CSS 연출이다
             if (event.animationName === "pk-sheen") finish();
           }}
         >
           <SessionDominatorBadge isPlaying={isPlaying} />
-          {sessionWinStreak !== undefined ? (
-            <SessionWinStreakBadge winStreak={sessionWinStreak} />
-          ) : null}
         </span>
         <span className="max-w-full truncate text-pk-17 font-extrabold text-pk-ink">
           {report.player.username}
@@ -244,8 +243,9 @@ export const TopRiserCard: React.FC<{ report: SessionPlayerReport }> = ({
 );
 
 /**
- * 진행 중 세션의 세션 지배자 카드. 지배자 줄 아래 구분선을 두고 세션 연승(3 이상) 중인 다른 회원을
- * "<아이디>님이 N연승 중이에요" 줄로 잇는다. 지배자가 연승 중이면 지배자 칩 옆 "N연승" 칩으로 보이고,
+ * 진행 중 세션의 세션 지배자 카드. 지배자 줄 아래 구분선을 두고 세션 연승(3 이상) 중인 다른 참여자를
+ * "<아이디>님이 N연승 중이에요" 줄로 잇는다(세션 경기를 뛰었으면 둘째 줄에 세션 전적).
+ * 지배자가 연승 중이면 지배자 아바타 아래 "N연승" 태그로 보이고,
  * 지배자가 없으면 연승 줄만 있다. 둘 다 없으면 그리지 않는다. 연승 줄을 누르면 그 회원 프로필
  */
 export const LiveSessionHighlightCard: React.FC<{
@@ -281,9 +281,11 @@ export const LiveSessionHighlightCard: React.FC<{
                 username={player.username}
                 winStreak={winStreak}
               />
-              <span className="text-pk-13 text-pk-sub tabular-nums">
-                {matchCount}경기 {wins}승
-              </span>
+              {matchCount > 0 ? (
+                <span className="text-pk-13 text-pk-sub tabular-nums">
+                  {matchCount}경기 {wins}승
+                </span>
+              ) : null}
             </PlayerLineButton>
           ))}
         </div>

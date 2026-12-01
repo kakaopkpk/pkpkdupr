@@ -473,6 +473,11 @@ export interface TodayMatchSessionsResponse {
   regularSessionOpen: boolean;
   /** 오늘 날짜의 생성된 세션과, 전날 시작해 아직 끝나지 않은 자정 넘김 회원 세션. 정기 세션이 있으면 맨 앞 */
   sessions: MatchSessionDetail[];
+  /**
+   * sessions 참여자 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 선수 id → 연승(랭킹 winStreak과 같은 누적 연승).
+   * 완료 경기가 없는 세션의 참여자도 지난 세션부터 이어진 연승으로 들어간다
+   */
+  winStreaks: Record<string, number>;
 }
 
 /** POST /api/match-sessions 요청 */

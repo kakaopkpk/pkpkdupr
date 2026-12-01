@@ -54,6 +54,11 @@ export interface LiveSessionState {
   myInProgressMatch: MatchInfo | null;
   /** inProgressMatches 참가자 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 연승 수(선수 id → 연승) */
   inProgressWinStreaks: ReadonlyMap<string, number>;
+  /**
+   * 오늘 세션 참여자 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 연승 수(선수 id → 연승, 오늘 세션 응답 winStreaks).
+   * 완료 경기가 없는 세션의 참여자도 지난 세션부터 이어진 연승으로 들어 있다
+   */
+  sessionWinStreaks: ReadonlyMap<string, number>;
   reload: () => Promise<void>;
 }
 
@@ -191,6 +196,9 @@ export const useLiveSessionState = (
   const [inProgressWinStreaks, setInProgressWinStreaks] = useState<
     ReadonlyMap<string, number>
   >(EMPTY_WIN_STREAKS);
+  const [sessionWinStreaks, setSessionWinStreaks] = useState<
+    ReadonlyMap<string, number>
+  >(EMPTY_WIN_STREAKS);
   /** 마지막으로 받은 오늘 세션. 다음 경계 시각 계산용 */
   const [todaySessions, setTodaySessions] = useState<MatchSessionDetailInfo[]>(
     [],
@@ -212,6 +220,7 @@ export const useLiveSessionState = (
       setMatches([]);
       setInProgressMatches([]);
       setInProgressWinStreaks(EMPTY_WIN_STREAKS);
+      setSessionWinStreaks(EMPTY_WIN_STREAKS);
       setTodaySessions([]);
       setStatus("ready");
       return;
@@ -235,6 +244,8 @@ export const useLiveSessionState = (
         setInProgressMatches(nextInProgress.matches);
         setInProgressWinStreaks(new Map(Object.entries(nextInProgress.winStreaks)));
       }
+      // 배포 시차로 winStreaks가 없는 응답을 받아도 세션은 그대로 반영한다
+      setSessionWinStreaks(new Map(Object.entries(today.winStreaks ?? {})));
       setTodaySessions(today.sessions);
       setStatus("ready");
     } catch {
@@ -322,11 +333,13 @@ export const useLiveSessionState = (
       inProgressMatches,
       myInProgressMatch,
       inProgressWinStreaks,
+      sessionWinStreaks,
       reload,
     };
   }, [
     inProgressMatches,
     inProgressWinStreaks,
+    sessionWinStreaks,
     liveSession,
     matches,
     playerId,
