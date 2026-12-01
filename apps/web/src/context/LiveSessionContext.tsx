@@ -244,7 +244,8 @@ export const useLiveSessionState = (
         setInProgressMatches(nextInProgress.matches);
         setInProgressWinStreaks(new Map(Object.entries(nextInProgress.winStreaks)));
       }
-      setSessionWinStreaks(new Map(Object.entries(today.winStreaks)));
+      // 배포 시차로 winStreaks가 없는 응답을 받아도 세션은 그대로 반영한다
+      setSessionWinStreaks(new Map(Object.entries(today.winStreaks ?? {})));
       setTodaySessions(today.sessions);
       setStatus("ready");
     } catch {
