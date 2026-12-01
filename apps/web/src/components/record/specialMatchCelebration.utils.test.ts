@@ -30,6 +30,7 @@ const match = {
   completedAt: "2026-11-23T11:00:00.000Z",
   matchStartsAt: "2026-11-23T10:30:00.000Z",
   session: { id: "s1", name: "월요 정기운동", date: "2026-11-23", kind: "regular", startTime: null, endTime: null },
+  teams: [{ players: [player("me"), player("mate")] }, { players: [player("s"), player("t")] }],
 } as unknown as MatchInfo;
 
 describe("getRivalCountSteps", () => {
@@ -161,5 +162,33 @@ describe("toSpecialMatchShareTarget", () => {
         "me",
       ),
     ).toMatchObject({ kind: "streak-break", loser: player("s"), brokenStreak: 9 });
+  });
+
+  const stopper: SpecialMatchCelebration = {
+    kind: "streak_stopper",
+    stopped: { player: player("s"), streakBefore: 9 },
+  };
+  const challengeCelebration: SpecialMatchCelebration = {
+    kind: "challenge",
+    defeated: [player("s"), player("t")],
+    ratingGap: 0.2,
+  };
+
+  it("연승 저지·도전 성공은 공유한 회원과 같은 팀의 다른 선수를 파트너로 싣는다", () => {
+    expect(toSpecialMatchShareTarget(stopper, match, "me")).toMatchObject({ partner: player("mate") });
+    expect(toSpecialMatchShareTarget(stopper, match, "mate")).toMatchObject({ partner: player("me") });
+    expect(toSpecialMatchShareTarget(challengeCelebration, match, "me")).toMatchObject({
+      partner: player("mate"),
+    });
+  });
+
+  it("단식이거나 경기하지 않은 회원이면 파트너는 null이다", () => {
+    const singles = {
+      ...match,
+      teams: [{ players: [player("me")] }, { players: [player("s")] }],
+    } as unknown as MatchInfo;
+    expect(toSpecialMatchShareTarget(stopper, singles, "me")).toMatchObject({ partner: null });
+    expect(toSpecialMatchShareTarget(challengeCelebration, singles, "me")).toMatchObject({ partner: null });
+    expect(toSpecialMatchShareTarget(stopper, match, "watcher")).toMatchObject({ partner: null });
   });
 });
