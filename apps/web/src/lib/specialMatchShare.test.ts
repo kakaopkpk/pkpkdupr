@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getChallengeDefeatedNames,
   getSpecialMatchCaptionParts,
+  getSpecialMatchShareCaptionLines,
   getSpecialMatchShareDateLabel,
   getSpecialMatchShareFileName,
   getSpecialMatchShareText,
@@ -30,6 +31,7 @@ const streakBreak: SpecialMatchShareTarget = {
   kind: "streak-break",
   loser: { id: "p3", username: "martin.bok" },
   brokenStreak: 5,
+  partner: null,
 };
 
 const kingWin: SpecialMatchShareTarget = {
@@ -51,6 +53,7 @@ const challengeWin: SpecialMatchShareTarget = {
     { id: "p7", username: "sean.oh" },
   ],
   ratingGap: 0.253,
+  partner: null,
 };
 
 describe("도전 성공 공유", () => {
@@ -134,6 +137,51 @@ describe("getSpecialMatchShareText", () => {
   it("최강자전 승리는 이긴 회원이 주어", () => {
     expect(getSpecialMatchShareText(kingWin)).toBe(
       "brad.ley님이 colin.34의 7연승을 끊고 6연승을 이어가요",
+    );
+  });
+});
+
+describe("복식 파트너", () => {
+  const partner = { id: "p9", username: "erin.kim" };
+  const joinLines = (target: SpecialMatchShareTarget) =>
+    getSpecialMatchShareCaptionLines(target).map((parts) => parts.map((part) => part.text).join(""));
+
+  it("연승 저지 공유 메시지와 이미지 문구에 파트너가 나온다", () => {
+    const target: SpecialMatchShareTarget = { ...streakBreak, partner };
+    expect(getSpecialMatchShareText(target)).toBe(
+      "joel.choi님이 erin.kim님과 함께 martin.bok의 5연승을 끊었어요",
+    );
+    expect(joinLines(target)).toEqual(["joel.choi님이 erin.kim님과 함께", "martin.bok의 5연승을 끊었어요"]);
+  });
+
+  it("도전 성공 공유 메시지와 이미지 문구에 파트너가 나온다", () => {
+    const target: SpecialMatchShareTarget = { ...challengeWin, partner };
+    expect(getSpecialMatchShareText(target)).toBe(
+      "scarlett.yoon님이 erin.kim님과 함께 평균 평점이 0.253 높은 팀을 이겼어요",
+    );
+    expect(joinLines(target)).toEqual([
+      "scarlett.yoon님이 erin.kim님과 함께",
+      "평균 평점이 0.253 높은 팀을 이겼어요",
+    ]);
+  });
+
+  it("파트너 줄에서 넘치면 줄일 조각은 두 아이디다", () => {
+    const [partnerLine] = getSpecialMatchShareCaptionLines({ ...streakBreak, partner });
+    expect(partnerLine.filter((part) => part.fit).map((part) => part.text)).toEqual([
+      "joel.choi",
+      "erin.kim",
+    ]);
+  });
+
+  it("단식과 라이벌전·최강자전은 이미지 문구가 큰 연출 문구 한 줄 그대로다", () => {
+    for (const target of [streakBreak, challengeWin, rival, kingWin]) {
+      expect(getSpecialMatchShareCaptionLines(target)).toEqual([getSpecialMatchCaptionParts(target)]);
+    }
+  });
+
+  it("큰 연출 끝 화면 문구에는 파트너를 넣지 않는다", () => {
+    expect(getSpecialMatchCaptionParts({ ...streakBreak, partner })).toEqual(
+      getSpecialMatchCaptionParts(streakBreak),
     );
   });
 });

@@ -57,7 +57,7 @@ const useBeatCount = (beatTimes: readonly number[], isRunning: boolean, isReduce
 export interface SpecialMatchCelebrationScreenProps {
   celebration: SpecialMatchCelebration;
   /** 공유 이미지·공유 문구에 쓰는 기록한 경기 */
-  match: Pick<MatchInfo, "id" | "type" | "completedAt" | "matchStartsAt" | "session">;
+  match: Pick<MatchInfo, "id" | "type" | "completedAt" | "matchStartsAt" | "session" | "teams">;
   /** 연출을 본(공유하는) 회원 아이디 */
   username: string;
   /** 마운트 후 이만큼 기다렸다가 띄운다 */

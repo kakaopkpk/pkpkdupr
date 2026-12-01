@@ -88,10 +88,18 @@ export const isViewerOnWinningTeam = (
   return match.teams[winningTeamIndex].players.some((player) => player.id === viewerId);
 };
 
+/** 공유한 회원과 같은 팀의 다른 선수. 단식이거나 경기하지 않은 회원이면 null */
+const findPartner = (match: Pick<MatchInfo, "teams">, username: string) => {
+  const team = match.teams.find((candidate) =>
+    candidate.players.some((player) => player.username === username),
+  );
+  return team?.players.find((player) => player.username !== username) ?? null;
+};
+
 /** 큰 연출 데이터를 "이미지로 공유" 대상으로 옮긴다. 순위·연승 수·평점 차는 응답 값만 쓴다 */
 export const toSpecialMatchShareTarget = (
   celebration: SpecialMatchCelebration,
-  match: Pick<MatchInfo, "id" | "type" | "completedAt" | "matchStartsAt" | "session">,
+  match: Pick<MatchInfo, "id" | "type" | "completedAt" | "matchStartsAt" | "session" | "teams">,
   username: string,
 ): SpecialMatchShareTarget => {
   const base = {
@@ -125,6 +133,7 @@ export const toSpecialMatchShareTarget = (
         kind: "streak-break",
         loser: celebration.stopped.player,
         brokenStreak: celebration.stopped.streakBefore,
+        partner: findPartner(match, username),
       };
     case "champions":
       return {
@@ -141,6 +150,7 @@ export const toSpecialMatchShareTarget = (
         kind: "challenge-win",
         defeated: celebration.defeated,
         ratingGap: celebration.ratingGap,
+        partner: findPartner(match, username),
       };
   }
 };

@@ -1,7 +1,7 @@
 import { CHALLENGE_FLAG_ICON_PATHS, FLAME_ICON_PATH, STOP_HAND_ICON_PATHS } from "@/components/ui/Icons";
 import {
   getChallengeDefeatedNames,
-  getSpecialMatchCaptionParts,
+  getSpecialMatchShareCaptionLines,
   getSpecialMatchShareDateLabel,
   getSpecialMatchShareFileName,
   getSpecialMatchShareTitle,
@@ -44,7 +44,7 @@ import {
 
 /*
  * 특수 매치 공유 이미지(4:5). 틀은 업적 공유 이미지와 같고, 가운데는 큰 연출 끝 화면 그대로
- * 흰 카드 없이 그림 → 제목(26) → 문구다. 빛줄기·후광의 중심은 주인공 얼굴이다.
+ * 흰 카드 없이 그림 → 제목(26) → 문구다(파트너가 있으면 문구 위에 "<나>님이 <파트너>님과 함께" 줄). 빛줄기·후광의 중심은 주인공 얼굴이다.
  * 배치 값은 docs/design.md "특수 매치 공유"와 큰 연출 그림(SpecialMatchCelebrationScenes)을 따른다.
  */
 const CONTENT_WIDTH = SHARE_WIDTH - SHARE_EDGE * 2;
@@ -534,7 +534,7 @@ const getSceneLayout = (target: SpecialMatchShareTarget, colors: Colors) => {
 
 /**
  * 문구: 15 보통 굵기 흰 78% 글자, 강조 조각만 굵게(800) 색을 입힌다.
- * 한 줄에 안 들어가면 12까지 글자를 줄이고, 그래도 넘치면 아이디를 말줄임한다
+ * 한 줄에 안 들어가면 12까지 글자를 줄이고, 그래도 넘치면 아이디를 말줄임한다(줄마다 따로)
  */
 const drawCaption = (
   ctx: CanvasRenderingContext2D,
@@ -562,11 +562,15 @@ const drawCaption = (
     widths = measure(size);
   }
   const overflow = sum(widths) - CONTENT_WIDTH;
-  const fitIndex = parts.findIndex((part) => part.fit);
-  if (overflow > 0 && fitIndex >= 0) {
-    ctx.font = fontOf(parts[fitIndex], size);
-    texts[fitIndex] = fitLine(ctx, texts[fitIndex], widths[fitIndex] - overflow);
-    widths[fitIndex] = ctx.measureText(texts[fitIndex]).width;
+  const fitIndexes = parts.flatMap((part, index) => (part.fit ? [index] : []));
+  const fitWidth = sum(fitIndexes.map((index) => widths[index]));
+  if (overflow > 0 && fitWidth > 0) {
+    // 아이디가 여럿이면 넘친 만큼을 너비 비율대로 나눠 줄인다
+    fitIndexes.forEach((index) => {
+      ctx.font = fontOf(parts[index], size);
+      texts[index] = fitLine(ctx, texts[index], widths[index] - (overflow * widths[index]) / fitWidth);
+      widths[index] = ctx.measureText(texts[index]).width;
+    });
   }
   let x = (SHARE_WIDTH - sum(widths)) / 2;
   parts.forEach((part, index) => {
@@ -582,19 +586,19 @@ const drawCaption = (
 export const createSpecialMatchShareImage = async (target: SpecialMatchShareTarget): Promise<File> => {
   const colors = readTokenColors(COLOR_VARS);
   const title = getSpecialMatchShareTitle(target.kind);
-  const captionParts = getSpecialMatchCaptionParts(target);
+  const captionLines = getSpecialMatchShareCaptionLines(target);
   const dateLabel = getSpecialMatchShareDateLabel(target.playedAt, target.sessionName);
   const scene = getSceneLayout(target, colors);
   const [avatars] = await Promise.all([
     loadShareAvatars(getPlayers(target)),
     loadShareFonts(
-      [title, ...captionParts.map((part) => part.text), ...scene.texts, target.username, dateLabel],
+      [title, ...captionLines.flat().map((part) => part.text), ...scene.texts, target.username, dateLabel],
       [400, 800],
     ),
   ]);
 
   const { canvas, ctx } = createShareCanvas(colors.ink);
-  const blockHeight = scene.height + SCENE_TITLE_GAP + TITLE_LINE + TITLE_CAPTION_GAP + CAPTION_LINE;
+  const blockHeight = scene.height + SCENE_TITLE_GAP + TITLE_LINE + TITLE_CAPTION_GAP + CAPTION_LINE * captionLines.length;
   // 묶음은 아래 줄 위 공간에서 세로 가운데에 둔다
   const sceneTop = Math.max(
     MIN_CONTENT_TOP,
@@ -614,12 +618,14 @@ export const createSpecialMatchShareImage = async (target: SpecialMatchShareTarg
   drawCenteredText(ctx, title, SHARE_WIDTH / 2, titleTop + TITLE_LINE / 2, CONTENT_WIDTH);
   ctx.restore();
 
-  drawCaption(
-    ctx,
-    captionParts,
-    titleTop + TITLE_LINE + TITLE_CAPTION_GAP + CAPTION_LINE / 2,
-    colors,
-  );
+  captionLines.forEach((parts, index) => {
+    drawCaption(
+      ctx,
+      parts,
+      titleTop + TITLE_LINE + TITLE_CAPTION_GAP + CAPTION_LINE * (index + 0.5),
+      colors,
+    );
+  });
 
   drawShareFooter(ctx, { username: target.username, dateLabel, color: colors.white });
 
