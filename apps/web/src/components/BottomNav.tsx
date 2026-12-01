@@ -73,6 +73,7 @@ import {
 } from "@/context/TabNavigationContext";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { usePresence } from "@/hooks/usePresence";
+import { useRecommendedStartToast } from "@/hooks/useRecommendedStartToast";
 import {
   PULL_TO_REFRESH_BASE_RESISTANCE,
   PULL_TO_REFRESH_MIN_RESISTANCE,
@@ -302,6 +303,11 @@ const BottomNavShell: React.FC = () => {
   const isOnline = useOnlineStatus();
   const liveSessionState = useLiveSessionState(player?.id);
   const playerId = player?.id;
+  useRecommendedStartToast({
+    playerId,
+    liveSession: liveSessionState.liveSession,
+    inProgressMatches: liveSessionState.inProgressMatches,
+  });
   const rulesGuideCompletedAt = player?.rulesGuideCompletedAt;
   // 이 기기에서 규칙 안내를 다 읽었는데 서버에 완독이 없으면(전에 보내다 실패) 앱 진입 때 다시 보낸다
   useEffect(() => {

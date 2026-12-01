@@ -1,6 +1,7 @@
 import type { ScheduleSession } from "@pkpkdupr/shared/schedule";
 import { toKstDateKey } from "@pkpkdupr/shared/session";
 import { apiFetch } from "@/lib/api";
+import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
 import { RequestError } from "@/lib/rankings";
 import {
   getRecordItemDate,
@@ -13,11 +14,9 @@ import { getMatchPlayerIds } from "@/types/match";
 /** JSON 응답 형태(날짜는 문자열) */
 export type ScheduleSessionInfo = Omit<
   ScheduleSession,
-  "date" | "completedAt"
-> & {
-  date: string;
-  completedAt: string | null;
-};
+  "date" | "completedAt" | "lastRecommendedStart"
+> &
+  Pick<MatchSessionDetailInfo, "date" | "completedAt" | "lastRecommendedStart">;
 
 export interface ScheduleMonthInfo {
   sessions: ScheduleSessionInfo[];

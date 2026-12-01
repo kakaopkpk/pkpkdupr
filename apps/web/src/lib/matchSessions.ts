@@ -7,6 +7,7 @@ import type {
   AddMatchSessionGuestRequest,
   AddMatchSessionParticipantRequest,
   CreateMatchSessionRequest,
+  LastRecommendedStart,
   MatchSessionDetail,
   TodayMatchSessionsResponse,
   UpcomingMatchSessionsResponse,
@@ -22,10 +23,13 @@ import type { MatchInfo } from "@/types/match";
 /** JSON 응답 형태(날짜는 문자열) */
 export type MatchSessionDetailInfo = Omit<
   MatchSessionDetail,
-  "date" | "completedAt"
+  "date" | "completedAt" | "lastRecommendedStart"
 > & {
   date: string;
   completedAt: string | null;
+  lastRecommendedStart:
+    | (Omit<LastRecommendedStart, "startedAt"> & { startedAt: string })
+    | null;
 };
 
 export type TodayMatchSessionsInfo = Omit<
