@@ -565,12 +565,19 @@ const drawCaption = (
   const fitIndexes = parts.flatMap((part, index) => (part.fit ? [index] : []));
   const fitWidth = sum(fitIndexes.map((index) => widths[index]));
   if (overflow > 0 && fitWidth > 0) {
-    // 아이디가 여럿이면 넘친 만큼을 너비 비율대로 나눠 줄인다
-    fitIndexes.forEach((index) => {
-      ctx.font = fontOf(parts[index], size);
-      texts[index] = fitLine(ctx, texts[index], widths[index] - (overflow * widths[index]) / fitWidth);
-      widths[index] = ctx.measureText(texts[index]).width;
-    });
+    // 아이디가 여럿이면 짧은 아이디부터 남은 폭을 고르게 나눠, 제 몫보다 짧은 아이디는 자르지 않는다
+    let remaining = fitWidth - overflow;
+    [...fitIndexes]
+      .sort((left, right) => widths[left] - widths[right])
+      .forEach((index, order) => {
+        const share = remaining / (fitIndexes.length - order);
+        if (widths[index] > share) {
+          ctx.font = fontOf(parts[index], size);
+          texts[index] = fitLine(ctx, texts[index], share);
+          widths[index] = ctx.measureText(texts[index]).width;
+        }
+        remaining -= widths[index];
+      });
   }
   let x = (SHARE_WIDTH - sum(widths)) / 2;
   parts.forEach((part, index) => {
