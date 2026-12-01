@@ -647,10 +647,17 @@ describe("GET /api/match-feed", () => {
 });
 
 describe("GET /api/match-sessions/:sessionId/matches", () => {
+  let getPlayerRatingChangeLogs: MockInstance<
+    MatchRepository["getPlayerRatingChangeLogs"]
+  >;
+
   beforeEach(() => {
     vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue(
       undefined,
     );
+    getPlayerRatingChangeLogs = vi
+      .spyOn(MatchRepository.prototype, "getPlayerRatingChangeLogs")
+      .mockResolvedValue([]);
     vi.spyOn(
       AuthService.prototype,
       "authenticateAccessToken",
@@ -698,6 +705,37 @@ describe("GET /api/match-sessions/:sessionId/matches", () => {
       "match-session-001",
       "match-session-002",
     ]);
+  });
+
+  it("경기마다 요청한 회원의 평점 변경 로그를 붙인다", async () => {
+    const ratingChangeLog: PlayerRatingChangeLog = {
+      id: "log-001",
+      playerId: player.id,
+      source: "match_completed",
+      sourceLogId: `match-completed-${match.id}-${now.getTime()}`,
+      previousRating: { singles: 3.0, doubles: 3.0 },
+      nextRating: { singles: 3.1, doubles: 3.0 },
+      delta: { singles: 0.1, doubles: 0 },
+      createdAt: now,
+    };
+    vi.spyOn(MatchRepository.prototype, "findBySession").mockResolvedValue([
+      match,
+      { ...match, id: "match-002" },
+    ]);
+    getPlayerRatingChangeLogs.mockResolvedValue([ratingChangeLog]);
+
+    const response = await request(app)
+      .get("/api/match-sessions/Ssessn02/matches")
+      .set("Authorization", "Bearer test-token");
+
+    expect(response.status).toBe(200);
+    expect(getPlayerRatingChangeLogs).toHaveBeenCalledWith(player.id);
+    expect(
+      response.body.map(
+        (item: { ratingChanges: { id: string }[] }) =>
+          item.ratingChanges.map((change) => change.id),
+      ),
+    ).toEqual([["log-001"], []]);
   });
 
   it("세션 식별자가 없거나 유효하지 않으면 400을 반환한다", async () => {

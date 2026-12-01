@@ -114,6 +114,7 @@
   - 1~3위 오름차순이고 입력 전이면 빈 배열이다. 순위마다 고른 순서의 선수(첫 선수가 대표, 비활성 회원 포함)와 대진 승패 `record`(`countTournamentUnitRecord`, 셀 경기가 없으면 null).
 - 상세 `GET /api/match-sessions/:sessionId`
 - 세션 경기 `GET /api/match-sessions/:sessionId/matches`: 대진 예정 경기(`scheduled`, `round` 포함)도 포함
+  - 경기마다 요청한 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 웹 "내 경기" 보기가 경기별 내 평점 변화로 쓴다.
 - 점수 없이 진행 중 경기 시작 `POST /api/match-sessions/:sessionId/matches`: `POST /api/matches/start`와 같은 처리, 오늘 세션만, 이미 진행 중인 선수 포함 시 409, 선수 자동 참여
   - 정해진 세션으로 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 요청은 실패하지 않는다). 옛 요청의 `recommendedSpecialKind`는 읽지 않는다.
 - 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches` `{ excludedPlayerIds? }`: 201 `StartRecommendedMatchesResponse`
