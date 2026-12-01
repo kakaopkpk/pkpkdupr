@@ -52,6 +52,8 @@ export type SpecialMatchShareTarget = SpecialMatchShareBase &
         /** 연승이 끊긴 회원 */
         loser: SpecialMatchSharePlayer;
         brokenStreak: number;
+        /** 공유한 회원의 복식 파트너. 단식이면 null */
+        partner: SpecialMatchSharePlayer | null;
       }
     | {
         kind: "king-win";
@@ -68,6 +70,8 @@ export type SpecialMatchShareTarget = SpecialMatchShareBase &
         defeated: SpecialMatchSharePlayer[];
         /** 시작 때 두 팀 평균 평점 차 */
         ratingGap: number;
+        /** 공유한 회원의 복식 파트너. 단식이면 null */
+        partner: SpecialMatchSharePlayer | null;
       }
   );
 
@@ -93,7 +97,7 @@ export const getChallengeDefeatedNames = (defeated: readonly SpecialMatchSharePl
 
 export const getSpecialMatchShareTitle = (kind: SpecialMatchShareKind) => TITLES[kind];
 
-/** 제목 아래 문구. 큰 연출 끝 화면의 문구와 같다 */
+/** 큰 연출 끝 화면의 제목 아래 문구. 공유 이미지는 getSpecialMatchShareCaptionLines를 쓴다 */
 export const getSpecialMatchCaptionParts = (
   target: SpecialMatchShareTarget,
 ): SpecialMatchCaptionPart[] => {
@@ -130,22 +134,51 @@ export const getSpecialMatchCaptionParts = (
   }
 };
 
+/** 파트너와 함께 한 일(연승 저지·도전 성공)의 복식 파트너. 그 밖의 종류와 단식은 null */
+const getSharePartner = (target: SpecialMatchShareTarget): SpecialMatchSharePlayer | null =>
+  target.kind === "streak-break" || target.kind === "challenge-win" ? target.partner : null;
+
+/**
+ * 공유 이미지의 제목 아래 문구(줄 단위). 큰 연출 끝 화면 문구와 같고,
+ * 파트너가 있으면 그 위에 "<공유한 회원>님이 <파트너>님과 함께" 줄을 둔다
+ */
+export const getSpecialMatchShareCaptionLines = (
+  target: SpecialMatchShareTarget,
+): SpecialMatchCaptionPart[][] => {
+  const caption = getSpecialMatchCaptionParts(target);
+  const partner = getSharePartner(target);
+  if (!partner) return [caption];
+  return [
+    [
+      { text: target.username, fit: true },
+      { text: "님이 " },
+      { text: partner.username, fit: true },
+      { text: "님과 함께" },
+    ],
+    caption,
+  ];
+};
+
 /**
  * 공유 시트에 함께 보내는 문구. 주어는 그 일을 한 회원이다
- * (라이벌전 승리·최강자전은 순위·연승의 주인, 연승 저지·도전 성공은 공유한 회원)
+ * (라이벌전 승리·최강자전은 순위·연승의 주인, 연승 저지·도전 성공은 공유한 회원이고 파트너가 있으면 함께 쓴다)
  */
 export const getSpecialMatchShareText = (target: SpecialMatchShareTarget) => {
+  const partner = getSharePartner(target);
+  const sharer = partner
+    ? `${target.username}님이 ${partner.username}님과 함께`
+    : `${target.username}님이`;
   switch (target.kind) {
     case "rival": {
       const passed = target.passed.player.username;
       return `${target.winner.player.username}님이 ${passed}${getObjectParticle(passed)} 넘어 ${MATCH_CATEGORY_LABELS[target.category]} ${target.winner.rank}위가 됐어요`;
     }
     case "streak-break":
-      return `${target.username}님이 ${target.loser.username}의 ${target.brokenStreak}연승을 끊었어요`;
+      return `${sharer} ${target.loser.username}의 ${target.brokenStreak}연승을 끊었어요`;
     case "king-win":
       return `${target.winner.username}님이 ${target.loser.username}의 ${target.brokenStreak}연승을 끊고 ${target.winnerStreak}연승을 이어가요`;
     case "challenge-win":
-      return `${target.username}님이 평균 평점이 ${formatRating(target.ratingGap)} 높은 팀을 이겼어요`;
+      return `${sharer} 평균 평점이 ${formatRating(target.ratingGap)} 높은 팀을 이겼어요`;
   }
 };
 
