@@ -1658,13 +1658,24 @@ app.get("/api/match-sessions/:sessionId/matches", async (req, res) => {
   }
 });
 
-/** players 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 선수 id → 연승 수(랭킹 winStreak과 같은 규칙) */
-const buildPlayerWinStreaks = (
+/**
+ * players 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 선수 id → 연승 수(랭킹 winStreak과 같은 규칙).
+ * 연승은 완료 경기만으로 센다. 부가 정보라 완료 경기를 못 읽으면 logTag로 남기고 빈 객체를 돌려주며, players가 없으면 읽지 않는다
+ */
+const loadPlayerWinStreaks = async (
   players: readonly { id: string; isGuest?: boolean }[],
-  completedMatches: readonly WinStreakMatch[],
-): Record<string, number> => {
-  const streaks = computeCurrentWinStreaks(completedMatches);
+  logTag: string,
+): Promise<Record<string, number>> => {
   const winStreaks: Record<string, number> = {};
+  if (players.length === 0) return winStreaks;
+  const completedMatches = await matchRepository
+    .findCompletedMatchOutcomes()
+    .catch((err) => {
+      console.error(`[${logTag}] 완료 경기 조회 실패`, err);
+      return null;
+    });
+  if (!completedMatches) return winStreaks;
+  const streaks = computeCurrentWinStreaks(completedMatches);
   for (const player of players) {
     const streak = streaks.get(player.id) ?? 0;
     if (!player.isGuest && streak >= WIN_STREAK_MIN) {
@@ -1701,22 +1712,18 @@ app.get("/api/match-sessions/today", async (req, res) => {
     const details = ordered.map((session) =>
       toMatchSessionDetail(session, activePlayersById, now),
     );
-    const participants = details.flatMap((session) => session.participants);
-    // 연승은 완료 경기만으로 센다. 부가 정보라 못 읽어도 세션은 돌려준다
-    const completedMatches =
-      participants.length > 0
-        ? await matchRepository.findCompletedMatchOutcomes().catch((err) => {
-            console.error("[TODAY_SESSIONS] 완료 경기 조회 실패", err);
-            return null;
-          })
-        : null;
+    const [sessionsWithPlacements, winStreaks] = await Promise.all([
+      attachTournamentPlacements(details),
+      loadPlayerWinStreaks(
+        details.flatMap((session) => session.participants),
+        "TODAY_SESSIONS",
+      ),
+    ]);
     const response: TodayMatchSessionsResponse = {
       dateKey,
       regularSessionOpen: canOpenRegularSession(now),
-      sessions: await attachTournamentPlacements(details),
-      winStreaks: completedMatches
-        ? buildPlayerWinStreaks(participants, completedMatches)
-        : {},
+      sessions: sessionsWithPlacements,
+      winStreaks,
     };
     res.json(response);
   } catch (err) {
@@ -2462,16 +2469,6 @@ app.post("/api/matches/:matchId/start", async (req, res) => {
   }
 });
 
-/** 진행 중 경기 참가자 중 지금 연승이 WIN_STREAK_MIN 이상인 정회원의 연승 수(랭킹 winStreak과 같은 규칙) */
-const buildInProgressWinStreaks = (
-  matches: readonly Match[],
-  completedMatches: readonly WinStreakMatch[],
-): Record<string, number> =>
-  buildPlayerWinStreaks(
-    matches.flatMap((match) => match.teams.flatMap((team) => team.players)),
-    completedMatches,
-  );
-
 // "/api/matches/:matchId"보다 먼저 등록해야 "in-progress"를 경기 id로 읽지 않는다.
 app.get("/api/matches/in-progress", async (req, res) => {
   try {
@@ -2482,19 +2479,12 @@ app.get("/api/matches/in-progress", async (req, res) => {
     const now = new Date();
     await matchRepository.cleanupExpired(now);
     const matches = await matchRepository.findInProgress(now);
-    // 연승은 완료 경기만으로 센다. 부가 정보라 못 읽어도 진행 중 경기는 돌려준다
-    const completedMatches =
-      matches.length > 0
-        ? await matchRepository.findCompletedMatchOutcomes().catch((err) => {
-            console.error("[IN_PROGRESS] 완료 경기 조회 실패", err);
-            return null;
-          })
-        : null;
     const response: InProgressMatchesResponse = {
       matches,
-      winStreaks: completedMatches
-        ? buildInProgressWinStreaks(matches, completedMatches)
-        : {},
+      winStreaks: await loadPlayerWinStreaks(
+        matches.flatMap((match) => match.teams.flatMap((team) => team.players)),
+        "IN_PROGRESS",
+      ),
     };
     res.json(response);
   } catch (err) {
