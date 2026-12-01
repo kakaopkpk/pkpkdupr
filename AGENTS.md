@@ -122,7 +122,7 @@ pnpm lint
   - 세션 칭찬 도전자 후보.
   - 특수 매치 도전 매치(게스트가 낀 경기는 판정하지 않음).
 - 세는 것
-  - 연승(`computeCurrentWinStreaks`): 랭킹·진행 중 경기·추천·프로필 `winStreak`, 소식 연승 줄, 세션 리포트 `winStreaks`(홈 세션 연승), 특수 매치 판정 입력·큰 연출 `streakBefore`.
+  - 연승(`computeCurrentWinStreaks`): 랭킹·진행 중 경기·추천·프로필 `winStreak`, 세션 리포트 `winStreaks`(홈 세션 연승), 특수 매치 판정 입력·큰 연출 `streakBefore`.
   - 업적 전부(연승 저지의 상대 직전 연승, 환영 인사의 파트너 첫 경기 포함)와 경기 상세·세션 리포트 `achievements`.
   - 세션 지배자·무패 세션(`findEndedSessions`), 랭킹 경기 수(`countCategoryMatches`).
   - 프로필 요약 통계(승패·최근 7일 경기 수·파트너 궁합·천적·상대 전적, 평점 변화는 0으로 더함), `lastPlayedAt`, 세션 칭찬 후보 계산(도전자 제외).
