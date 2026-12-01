@@ -23,13 +23,16 @@ export const BracketMatchRow: React.FC<{
   match: MatchInfo;
   /** 끝난 경기 줄(MatchRow)의 " · 내 경기" 표시에 쓴다 */
   currentPlayerId?: string;
+  /** 끝난 경기 줄(MatchRow)의 승패 기준 회원. "내 경기" 보기에서만 넘긴다 */
+  resultPlayerId?: string;
   onPress?: () => void;
-}> = ({ match, currentPlayerId, onPress }) => {
+}> = ({ match, currentPlayerId, resultPlayerId, onPress }) => {
   if (match.status === "completed") {
     return (
       <MatchRow
         match={match}
         currentPlayerId={currentPlayerId}
+        resultPlayerId={resultPlayerId}
         timeLabel="time"
         onPress={onPress}
       />

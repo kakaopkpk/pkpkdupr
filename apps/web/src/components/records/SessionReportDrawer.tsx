@@ -42,6 +42,7 @@ import { MatchRow } from "@/components/ui/MatchRow";
 import { PreviewSection, Section } from "@/components/ui/Section";
 import {
   MatchFilterControl,
+  getMatchFilterResultPlayerId,
   useMatchFilter,
 } from "@/components/ui/MatchFilterControl";
 import { StateMessage } from "@/components/ui/StateMessage";
@@ -484,6 +485,10 @@ export default function SessionReportDrawer({
                 key={match.id}
                 match={match}
                 currentPlayerId={playerId}
+                resultPlayerId={getMatchFilterResultPlayerId(
+                  matchFilter,
+                  playerId,
+                )}
                 onPress={() => openMatchDetail(match.id)}
               />
             ))}

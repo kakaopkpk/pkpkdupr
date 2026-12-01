@@ -100,6 +100,42 @@ describe("BracketMatchRow", () => {
     expect(html).toContain("내 경기");
     expect(html).toContain(">11<");
     expect(html).not.toContain("평균");
+    // 누구 기준도 아닌 줄이라 승패 표시가 없다
+    expect(html).not.toContain("data-match-result");
+  });
+
+  it("끝난 경기에 승패 기준 회원을 주면 그 회원 기준 승패와 평점 변화를 보인다", () => {
+    const html = renderToStaticMarkup(
+      <BracketMatchRow
+        currentPlayerId={ME}
+        resultPlayerId={ME}
+        match={makeMatch(
+          {
+            id: "m1",
+            status: "completed",
+            scores: [{ scoreA: 7, scoreB: 11 }] as MatchInfo["scores"],
+            ratingChanges: [
+              {
+                id: "log-1",
+                playerId: ME,
+                source: "match_completed",
+                sourceLogId: "match-completed-m1-1",
+                previousRating: { singles: 3, doubles: 3.5 },
+                nextRating: { singles: 3, doubles: 3.458 },
+                delta: { singles: 0, doubles: -0.042 },
+                createdAt: new Date("2026-11-19T10:20:00.000Z"),
+              },
+            ],
+          },
+          [ME, "carol", "dave", "erin"],
+        )}
+      />,
+    );
+    expect(html).toContain('data-match-result="lose"');
+    expect(html).toContain("text-pk-down");
+    expect(html).toContain("0.042");
+    // 진 경기여도 내 팀이 위 줄이다
+    expect(html.indexOf(ME)).toBeLessThan(html.indexOf("dave"));
   });
 });
 

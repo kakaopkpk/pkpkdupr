@@ -12,6 +12,16 @@ export const getMatchFilterOptions = (
   { value: "mine", label: `내 경기 ${mineCount}` },
 ];
 
+/**
+ * 경기 줄(MatchRow)의 승패 기준 회원(resultPlayerId). "내 경기" 보기면 나, "전체" 보기면 없다.
+ * "내 경기" 보기의 경기 줄만 프로필 경기 줄처럼 내 기준 승패·평점 변화를 보인다
+ */
+export const getMatchFilterResultPlayerId = (
+  filter: MatchFilter,
+  currentPlayerId: string | null | undefined,
+): string | undefined =>
+  filter === "mine" ? (currentPlayerId ?? undefined) : undefined;
+
 /** 전체/내 경기 전환 상태. 바꿀 때만 목록 페이드(SegmentSwitchFade)를 켠다 */
 export const useMatchFilter = () => {
   const [filter, setFilter] = useState<MatchFilter>("all");

@@ -31,6 +31,7 @@ import { StateMessage } from "@/components/ui/StateMessage";
 import { MatchRow } from "@/components/ui/MatchRow";
 import {
   MatchFilterControl,
+  getMatchFilterResultPlayerId,
   useMatchFilter,
 } from "@/components/ui/MatchFilterControl";
 import { Section } from "@/components/ui/Section";
@@ -56,14 +57,17 @@ const EmptyCard: React.FC<{ message: string }> = ({ message }) => (
 const MatchListCard: React.FC<{
   matches: MatchInfo[];
   currentPlayerId: string | undefined;
+  /** "내 경기" 보기면 내 아이디. 경기 줄이 프로필 경기 줄처럼 내 기준 승패를 보인다 */
+  resultPlayerId: string | undefined;
   onOpenMatch: (matchId: string) => void;
-}> = ({ matches, currentPlayerId, onOpenMatch }) => (
+}> = ({ matches, currentPlayerId, resultPlayerId, onOpenMatch }) => (
   <Card>
     {matches.map((match) => (
       <MatchRow
         key={match.id}
         match={match}
         currentPlayerId={currentPlayerId}
+        resultPlayerId={resultPlayerId}
         onPress={() => onOpenMatch(match.id)}
       />
     ))}
@@ -374,6 +378,10 @@ const Home: React.FC = () => {
             <MatchListCard
               matches={visibleCompletedMatches}
               currentPlayerId={playerId}
+              resultPlayerId={getMatchFilterResultPlayerId(
+                recordFilter.filter,
+                playerId,
+              )}
               onOpenMatch={openMatchDetail}
             />
           ) : (
