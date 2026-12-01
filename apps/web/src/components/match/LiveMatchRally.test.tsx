@@ -117,6 +117,9 @@ describe("LiveMatchDetail 랠리 연출", () => {
   });
 });
 
+const countRings = (markup: string) =>
+  markup.split('class="pk-streak-ring').length - 1;
+
 describe("홈 진행 중 경기 카드", () => {
   const tenMinutesAgo = () => new Date(Date.now() - 10 * 60_000).toISOString();
   const renderMine = (match: MatchInfo) =>
@@ -200,8 +203,6 @@ describe("홈 진행 중 경기 카드", () => {
       outcome: null,
     },
   });
-  const countRings = (markup: string) =>
-    markup.split('class="pk-streak-ring').length - 1;
 
   it("연승 매치 주인공에게만 연승 숫자 태그를 붙이고 다른 연승 회원은 링만 두른다", () => {
     const markup = renderToStaticMarkup(
@@ -342,8 +343,6 @@ describe("남의 진행 중 경기 카드 연승 링", () => {
         {...props}
       />,
     );
-  const countRings = (markup: string) =>
-    markup.split('class="pk-streak-ring').length - 1;
 
   it("특수 매치가 아니어도 지금 연승 중인 회원 아바타에 태그 없는 연승 링을 두른다", () => {
     const markup = renderOther({ winStreaks: new Map([["bob", 6], ["dave", 5]]) });
