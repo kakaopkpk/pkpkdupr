@@ -82,10 +82,9 @@ describe("BracketMatchRow", () => {
     expect(html).not.toContain("19:08");
   });
 
-  it("끝난 경기는 경기 줄(시각·내 경기·점수)이고 팀 평균은 없다", () => {
+  it("끝난 경기는 경기 줄(시각·점수)이고 팀 평균은 없다", () => {
     const html = renderToStaticMarkup(
       <BracketMatchRow
-        currentPlayerId={ME}
         match={makeMatch(
           {
             id: "m1",
@@ -97,7 +96,7 @@ describe("BracketMatchRow", () => {
       />,
     );
     expect(html).toContain("19:08");
-    expect(html).toContain("내 경기");
+    expect(html).not.toContain("내 경기");
     expect(html).toContain(">11<");
     expect(html).not.toContain("평균");
     // 누구 기준도 아닌 줄이라 승패 표시가 없다
@@ -107,7 +106,6 @@ describe("BracketMatchRow", () => {
   it("끝난 경기에 승패 기준 회원을 주면 그 회원 기준 승패와 평점 변화를 보인다", () => {
     const html = renderToStaticMarkup(
       <BracketMatchRow
-        currentPlayerId={ME}
         resultPlayerId={ME}
         match={makeMatch(
           {

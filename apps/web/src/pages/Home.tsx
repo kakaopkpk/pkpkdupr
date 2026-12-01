@@ -56,17 +56,15 @@ const EmptyCard: React.FC<{ message: string }> = ({ message }) => (
 /** 누르면 경기 상세를 여는 경기 목록 카드 */
 const MatchListCard: React.FC<{
   matches: MatchInfo[];
-  currentPlayerId: string | undefined;
   /** "내 경기" 보기면 내 아이디. 경기 줄이 프로필 경기 줄처럼 내 기준 승패를 보인다 */
   resultPlayerId: string | undefined;
   onOpenMatch: (matchId: string) => void;
-}> = ({ matches, currentPlayerId, resultPlayerId, onOpenMatch }) => (
+}> = ({ matches, resultPlayerId, onOpenMatch }) => (
   <Card>
     {matches.map((match) => (
       <MatchRow
         key={match.id}
         match={match}
-        currentPlayerId={currentPlayerId}
         resultPlayerId={resultPlayerId}
         onPress={() => onOpenMatch(match.id)}
       />
@@ -369,7 +367,7 @@ const Home: React.FC = () => {
             onChange={recordFilter.changeFilter}
             allCount={completedMatches.length}
             mineCount={myCompletedMatches.length}
-            ariaLabel="경기 기록 보기"
+            ariaLabel="경기 보기"
           />
         }
       >
@@ -380,7 +378,6 @@ const Home: React.FC = () => {
           {visibleCompletedMatches.length > 0 ? (
             <MatchListCard
               matches={visibleCompletedMatches}
-              currentPlayerId={playerId}
               resultPlayerId={getMatchFilterResultPlayerId(
                 recordFilter.filter,
                 playerId,
@@ -388,13 +385,7 @@ const Home: React.FC = () => {
               onOpenMatch={openMatchDetail}
             />
           ) : (
-            <EmptyCard
-              message={
-                recordFilter.filter === "mine"
-                  ? "아직 내 경기 기록이 없어요"
-                  : "아직 기록된 경기가 없어요"
-              }
-            />
+            <EmptyCard message="아직 경기가 없어요" />
           )}
         </SegmentSwitchFade>
       </Section>
