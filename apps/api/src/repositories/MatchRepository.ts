@@ -152,6 +152,15 @@ const hydrateStandaloneSession = (record: any): Session => ({
   endTime: record.endTime ?? null,
 });
 
+const hydrateLastRecommendedStart = (
+  record: any,
+): ManagedMatchSession["lastRecommendedStart"] => {
+  const startedAt = toDateOrNull(record?.startedAt);
+  return startedAt && typeof record?.playerId === "string"
+    ? { playerId: record.playerId, startedAt }
+    : null;
+};
+
 const hydrateManagedSession = (record: any): ManagedMatchSession => ({
   id: record.id,
   name: record.name,
@@ -164,6 +173,9 @@ const hydrateManagedSession = (record: any): ManagedMatchSession => ({
   startTime: record.startTime ?? null,
   endTime: record.endTime ?? null,
   completedAt: toDateOrNull(record.completedAt),
+  lastRecommendedStart: hydrateLastRecommendedStart(
+    record.lastRecommendedStart,
+  ),
   createdAt: new Date(record.createdAt),
   updatedAt: new Date(record.updatedAt),
 });
@@ -847,6 +859,18 @@ export class MatchRepository {
     }
 
     throw new MatchRepositoryError("매치 ID 생성에 실패했습니다.", 500);
+  }
+
+  /** 세션의 마지막 추천 매칭 시작 기록을 덮어쓴다. 추천 매칭 시작 잠금 안에서 경기를 만든 뒤 부른다 */
+  async recordRecommendedStart(
+    sessionId: string,
+    playerId: string,
+    startedAt: Date,
+  ): Promise<void> {
+    await this.run(
+      () => db.matches.recordRecommendedStart(sessionId, playerId, startedAt),
+      500,
+    );
   }
 
   /** 추천 매칭 시작을 세션마다 하나씩 실행한다. fn 안에서 지금 상태를 다시 읽어야 한다 */

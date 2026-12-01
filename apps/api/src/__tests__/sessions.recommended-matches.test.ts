@@ -153,6 +153,9 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
     MatchRepository["findInProgressPlayerIds"]
   >;
   let findBySession: MockInstance<MatchRepository["findBySession"]>;
+  let recordRecommendedStart: MockInstance<
+    MatchRepository["recordRecommendedStart"]
+  >;
   let findCompletedMatchOutcomes: MockInstance<
     MatchRepository["findCompletedMatchOutcomes"]
   >;
@@ -216,6 +219,9 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
             }) as Match,
         ),
       }));
+    recordRecommendedStart = vi
+      .spyOn(MatchRepository.prototype, "recordRecommendedStart")
+      .mockResolvedValue();
     findInProgressPlayerIds = vi
       .spyOn(MatchRepository.prototype, "findInProgressPlayerIds")
       .mockResolvedValue([]);
@@ -292,6 +298,58 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
     expect([...courtIds, ...body.restingPlayerIds].sort()).toEqual(
       playerIds.slice(0, 10).sort(),
     );
+  });
+
+  it("경기를 만든 뒤 잠금 안에서 세션에 시작한 회원과 경기 시작 시각을 기록한다", async () => {
+    let locked = false;
+    let recordedInsideLock = false;
+    withLock.mockImplementation(async (_sessionId, fn) => {
+      locked = true;
+      try {
+        return await fn();
+      } finally {
+        locked = false;
+      }
+    });
+    recordRecommendedStart.mockImplementation(async () => {
+      recordedInsideLock = locked;
+    });
+
+    const response = await startRecommended("Stoday00");
+
+    expect(response.status).toBe(201);
+    expect(recordRecommendedStart).toHaveBeenCalledTimes(1);
+    expect(recordRecommendedStart).toHaveBeenCalledWith(
+      "Stoday00",
+      requester.id,
+      thursdayEvening,
+    );
+    expect(recordedInsideLock).toBe(true);
+    expect(
+      recordRecommendedStart.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(createInProgressBatch.mock.invocationCallOrder[0]!);
+  });
+
+  it("세션 기록이 실패해도 만든 경기로 201을 돌려준다", async () => {
+    recordRecommendedStart.mockRejectedValue(new Error("db down"));
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    const response = await startRecommended("Stoday00");
+
+    expect(response.status).toBe(201);
+    expect(response.body.matches).toHaveLength(2);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it("경기를 만들지 못하면 세션에 기록하지 않는다", async () => {
+    createInProgressBatch.mockResolvedValue({ conflictPlayerId: playerIds[1] });
+
+    const response = await startRecommended("Stoday00");
+
+    expect(response.status).toBe(409);
+    expect(recordRecommendedStart).not.toHaveBeenCalled();
   });
 
   it("잠금 안에서 세션 상태를 읽고 경기를 만든다", async () => {

@@ -17,10 +17,10 @@ import {
   startRecommendedMatches,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
+import { findRecommendedStartMatches } from "@/lib/recommendedStart";
 import { getMatchPlayerIds } from "@/types/match";
 import RecommendedCourtBoard from "./RecommendedCourtBoard";
 import {
-  findNewSessionMatches,
   getRevealDurationMs,
   REVEAL_SETTLE_MS,
   orderMyCourtFirst,
@@ -28,7 +28,9 @@ import {
   type BoardCourt,
 } from "./recommendedMatch.utils";
 
-const DEPTH_ID = "recommended-match-sheet";
+/** 홈 탭 깊이 스택에 쌓는 id. 셸이 시트가 열려 있는지 볼 때도 쓴다 */
+export const RECOMMENDED_MATCH_SHEET_DEPTH_ID = "recommended-match-sheet";
+const DEPTH_ID = RECOMMENDED_MATCH_SHEET_DEPTH_ID;
 const SHEET_LAYER = 70;
 const START_FAILURE_MESSAGE = "경기를 시작하지 못했어요. 다시 시도해 주세요";
 
@@ -64,7 +66,8 @@ const SheetHeading: React.FC<{
 
 /**
  * 시트 내용. 참여자 확인(pick) → 연출(revealing) → 결과(done) 순서이고, 열 때마다 새로 마운트해 고른 것을 기억하지 않는다.
- * 시트가 열린 동안 이 세션에 남의 새 진행 중 경기가 생기면 고르던 것을 버리고 그 경기의 연출·결과로 바뀐다
+ * 시트가 열린 동안 남이 이 세션에서 추천 매칭을 시작하면(세션의 lastRecommendedStart가 새 값으로 바뀜) 고르던 것을 버리고 그 경기의 연출·결과로 바뀐다.
+ * 남이 직접 시작한 경기(경기 시작·한 판 더)로는 바뀌지 않는다
  */
 const RecommendedMatchSheetContent: React.FC<{
   session: MatchSessionDetailInfo;
@@ -87,9 +90,9 @@ const RecommendedMatchSheetContent: React.FC<{
   const [isRevealing, setIsRevealing] = useState(false);
   // 결과가 보인 직후. 판의 연출 클래스를 잠깐 더 남겨 VS 원·유형 알약이 끝까지 나타나게 한다
   const [isSettling, setIsSettling] = useState(false);
-  // 시트를 열 때 이미 있던 이 세션 진행 중 경기. 그 뒤 생긴 남의 경기를 남의 매칭으로 본다
-  const [knownMatchIds] = useState(
-    () => new Set(inProgressMatches.map((match) => match.id)),
+  // 시트를 열 때 세션에 남아 있던 추천 매칭 시작. 이 값이 바뀌면 그 뒤 누가 추천 매칭을 시작한 것이다
+  const [initialStartedAt] = useState(
+    () => session.lastRecommendedStart?.startedAt ?? null,
   );
 
   const busyIds = useMemo(
@@ -131,43 +134,38 @@ const RecommendedMatchSheetContent: React.FC<{
   }, [isSettling]);
 
   // 남의 매칭 감지. 내 결과가 이미 보이면 바꾸지 않는다
+  const lastStart = session.lastRecommendedStart;
   useEffect(() => {
-    if (result) return;
-    const created = findNewSessionMatches(
+    if (result || !lastStart || lastStart.startedAt === initialStartedAt) {
+      return;
+    }
+    const isMine = lastStart.playerId === playerId;
+    // 내 시작은 응답으로 결과를 보인다. 응답을 받지 못했지만 서버가 내 경기를 만든 경우만 여기서 보인다
+    // (실패로 두면 다시 눌러도 "다른 경기 중"으로 거절된다)
+    if (isMine && !hasStartFailed) return;
+    const started = findRecommendedStartMatches(
       inProgressMatches,
       session.id,
-      knownMatchIds,
+      lastStart,
     );
-    const others = created.filter(
-      (match) => match.creatorPlayerId !== playerId,
-    );
-    // 응답을 받지 못했지만 서버가 내 경기를 만든 경우. 실패로 두면 다시 눌러도 "다른 경기 중"으로 거절된다
-    const started =
-      others.length > 0 ? others : hasStartFailed ? created : [];
     if (started.length === 0) return;
-    const starterId = started[0].creatorPlayerId;
-    const starter = session.participants.find(
-      (participant) => participant.id === starterId,
-    );
     showResult({
       courts: orderMyCourtFirst(
-        started
-          .filter((match) => match.creatorPlayerId === starterId)
-          .map((match) => toBoardCourt(match, null, inProgressWinStreaks)),
+        started.map((match) => toBoardCourt(match, null, inProgressWinStreaks)),
         playerId,
       ),
       restingPlayers: session.participants.filter(
         (participant) => !busyIds.has(participant.id),
       ),
-      starterUsername:
-        starterId === playerId ? null : (starter?.username ?? "다른 회원"),
+      starterUsername: isMine ? null : lastStart.username,
     });
   }, [
     busyIds,
     hasStartFailed,
     inProgressMatches,
     inProgressWinStreaks,
-    knownMatchIds,
+    initialStartedAt,
+    lastStart,
     playerId,
     result,
     session.id,
@@ -199,8 +197,8 @@ const RecommendedMatchSheetContent: React.FC<{
         starterUsername: null,
       });
     } catch {
-      // 다른 사람이 먼저 시작해 거절됐으면 진행 중 경기를 다시 읽어 그 사람의 매칭 화면으로 넘어간다.
-      // 넘어가지 않으면(남의 새 경기가 없으면) 고른 것을 둔 채 실패만 알린다
+      // 다른 사람이 먼저 추천 매칭을 시작해 거절됐으면 진행 중 세션을 다시 읽어 그 사람의 매칭 화면으로 넘어간다.
+      // 넘어가지 않으면(새 추천 매칭 시작이 없으면) 고른 것을 둔 채 실패만 알린다
       await live.reload().catch(() => undefined);
       setHasStartFailed(true);
     } finally {

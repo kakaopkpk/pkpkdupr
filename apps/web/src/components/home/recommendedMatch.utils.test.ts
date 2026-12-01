@@ -1,20 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { MatchInfo } from "@/types/match";
 import {
-  findNewSessionMatches,
   getRecommendationAvailability,
   getRevealDurationMs,
   orderMyCourtFirst,
   toBoardCourt,
   type BoardCourt,
 } from "./recommendedMatch.utils";
-
-const sessionMatch = (id: string, sessionId: string | null, creator = "me") =>
-  ({
-    id,
-    creatorPlayerId: creator,
-    session: sessionId ? { id: sessionId } : undefined,
-  }) as MatchInfo;
 
 const boardPlayer = (id: string) => ({
   id,
@@ -97,23 +89,6 @@ describe("orderMyCourtFirst", () => {
       "m2",
       "m3",
     ]);
-  });
-});
-
-describe("findNewSessionMatches", () => {
-  it("시트를 연 뒤 이 세션에 생긴 경기만 고른다", () => {
-    const matches = [
-      sessionMatch("old", "s1", "other"),
-      sessionMatch("mine", "s1", "me"),
-      sessionMatch("elsewhere", "s2", "other"),
-      sessionMatch("noSession", null, "other"),
-      sessionMatch("new", "s1", "other"),
-    ];
-    expect(
-      findNewSessionMatches(matches, "s1", new Set(["old"])).map(
-        (match) => match.id,
-      ),
-    ).toEqual(["mine", "new"]);
   });
 });
 

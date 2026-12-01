@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { getRallyTrack } from "@/components/match/LiveMatchRally";
 import { LiveMatchDetail } from "@/components/match/MatchDetailViews";
 import {
+  formatLiveMatchMeta,
+  getMatchRatingGap,
   LiveMatchCard,
   MyLiveMatchCard,
+  MyNextBracketMatchCard,
   withWinStreakPlayers,
 } from "@/components/home/LiveMatchCard";
 import type { MatchInfo } from "@/types/match";
@@ -114,7 +117,8 @@ describe("LiveMatchDetail 랠리 연출", () => {
   });
 });
 
-describe("홈 진행 중 경기 카드 랠리", () => {
+describe("홈 진행 중 경기 카드", () => {
+  const tenMinutesAgo = () => new Date(Date.now() - 10 * 60_000).toISOString();
   const renderMine = (match: MatchInfo) =>
     renderToStaticMarkup(
       <MyLiveMatchCard
@@ -124,19 +128,26 @@ describe("홈 진행 중 경기 카드 랠리", () => {
         onEnterScore={() => {}}
       />,
     );
+  const renderOther = (match: MatchInfo) =>
+    renderToStaticMarkup(
+      <LiveMatchCard match={match} now={new Date()} onOpenDetail={() => {}} />,
+    );
 
-  it("내 경기 카드에는 카드 바탕색(흰색) 테두리 공으로 랠리를 그린다", () => {
-    const markup = renderMine(makeLiveMatch(new Date(Date.now() - 10 * 60_000).toISOString()));
+  it("내 경기 카드는 추천 판 위에 모서리 칩과 랠리를 그리고 판 아래 줄에 경과 시간과 평점 차를 둔다", () => {
+    const markup = renderMine(makeLiveMatch(tenMinutesAgo()));
+    expect(markup).toContain("min-h-[134px]");
+    expect(markup).toContain(">VS</span>");
+    expect(markup).toContain(">내 경기</span>");
     expect(markup).toContain("pk-rally-x");
-    expect(markup).toContain("pk-rally-lunge");
-    expect(markup).toContain("fill:#ffffff");
-    expect(markup).toContain('<span class="sr-only">vs</span>');
+    expect(markup).toContain("pk-rally-y-high");
+    expect(markup).toContain("pk-rally-lunge-reverse");
+    expect(markup).toContain("10분째 · 평점 차 0.000");
+    expect(markup).toContain("점수 입력");
   });
 
-  it("시작 전 관리자 예정인 내 경기는 vs 글자만 보인다", () => {
+  it("시작 전 관리자 예정인 내 경기는 랠리가 없다", () => {
     const markup = renderMine(makeAdminScheduledMatch(new Date(Date.now() + 60 * 60_000).toISOString()));
     expect(markup).not.toContain("pk-rally");
-    expect(markup).toMatch(/text-pk-muted">vs<\/span>/);
   });
 
   it("홈 시각(now)이 갱신되기 전에 막 시작한 내 경기도 랠리를 그린다", () => {
@@ -151,17 +162,92 @@ describe("홈 진행 중 경기 카드 랠리", () => {
       />,
     );
     expect(markup).toContain("pk-rally-x");
+    expect(markup).toContain("방금 시작 · 평점 차");
   });
 
-  it("남의 경기 카드에는 랠리가 없다", () => {
+  it("남의 경기 카드는 판과 판 아래 줄뿐이다", () => {
+    const markup = renderOther(makeLiveMatch(tenMinutesAgo()));
+    expect(markup).toContain("min-h-[134px]");
+    expect(markup).toContain("10분째 · 평점 차 0.000");
+    expect(markup).not.toContain("pk-rally");
+    expect(markup).not.toContain("내 경기");
+    expect(markup).not.toContain("border-pk-primary-line");
+  });
+
+  it("도전 매치여도 판 안에 평점 N 높음 줄을 두지 않고 유형 알약만 둔다", () => {
+    const markup = renderOther({
+      ...makeLiveMatch(tenMinutesAgo()),
+      specialMatch: {
+        kind: "challenge",
+        protagonistIds: [null, null],
+        rivalPairs: [],
+        defendingTeamIndex: 0,
+        ratingGap: 0.4,
+        outcome: null,
+      },
+    });
+    expect(markup).toContain("도전 매치");
+    expect(markup).not.toContain("높음");
+  });
+
+  it("연승 매치 주인공에게 연승 숫자 태그를 붙이지 않는다", () => {
     const markup = renderToStaticMarkup(
       <LiveMatchCard
-        match={makeLiveMatch(new Date(Date.now() - 10 * 60_000).toISOString())}
+        match={{
+          ...makeLiveMatch(tenMinutesAgo()),
+          specialMatch: {
+            kind: "streak_stopper",
+            protagonistIds: ["alice", null],
+            rivalPairs: [],
+            defendingTeamIndex: 0,
+            outcome: null,
+          },
+        }}
         now={new Date()}
+        winStreaks={new Map([["alice", 5]])}
         onOpenDetail={() => {}}
       />,
     );
+    expect(markup.split('class="pk-streak-ring').length - 1).toBe(1);
+    expect(markup).not.toContain("연승 중");
+  });
+
+  it("평점 없는 선수는 3.0으로 쳐서 두 팀 평균 평점 차를 낸다", () => {
+    const match = makeLiveMatch(tenMinutesAgo());
+    match.teams[0].players[0] = {
+      ...match.teams[0].players[0],
+      duprRating: { singles: 3.5, doubles: 3.5 },
+    };
+    expect(getMatchRatingGap(match)).toBeCloseTo(0.25);
+    expect(formatLiveMatchMeta(match, "6분째")).toBe("6분째 · 평점 차 0.250");
+    expect(formatLiveMatchMeta({ ...match, round: 4 }, "6분째")).toBe(
+      "4라운드 · 6분째 · 평점 차 0.250",
+    );
+    expect(formatLiveMatchMeta({ ...match, round: 4 }, null)).toBe(
+      "4라운드 · 평점 차 0.250",
+    );
+  });
+
+  it("내 다음 대진 경기 카드는 다음 경기 칩과 경기 시작 버튼이고 랠리·경과 시간이 없다", () => {
+    const markup = renderToStaticMarkup(
+      <MyNextBracketMatchCard
+        match={{
+          ...makeLiveMatch(tenMinutesAgo()),
+          status: "scheduled",
+          source: "admin_created",
+          round: 4,
+        }}
+        isStarting={false}
+        error={null}
+        onOpenDetail={() => {}}
+        onStart={() => {}}
+      />,
+    );
+    expect(markup).toContain(">다음 경기</span>");
+    expect(markup).toContain("4라운드 · 평점 차 0.000");
+    expect(markup).toContain("경기 시작");
     expect(markup).not.toContain("pk-rally");
+    expect(markup).not.toContain("분째");
   });
 });
 

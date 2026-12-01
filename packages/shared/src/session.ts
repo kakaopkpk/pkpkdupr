@@ -438,6 +438,15 @@ export interface MatchSessionMember extends MatchSessionParticipant {
   isGuest: boolean;
 }
 
+/** 세션에서 마지막으로 추천 매칭을 시작한 기록 */
+export interface LastRecommendedStart {
+  /** 추천 매칭을 시작한 회원. 세션 참여자가 아닐 수 있다 */
+  playerId: string;
+  username: string;
+  /** 그때 만든 경기의 matchStartsAt과 같은 시각 */
+  startedAt: Date;
+}
+
 /** 세션 단건 응답(GET /api/match-sessions/:sessionId 등) */
 export interface MatchSessionDetail {
   id: string;
@@ -453,6 +462,8 @@ export interface MatchSessionDetail {
   endTime: string | null;
   /** 회원이 세션을 완료한 시각(`POST /api/match-sessions/:sessionId/complete`). 완료 전이면 null */
   completedAt: Date | null;
+  /** 마지막 추천 매칭 시작. 시작한 적 없거나 시작한 회원이 비활성·삭제면 null */
+  lastRecommendedStart: LastRecommendedStart | null;
   /**
    * 오늘(KST) 세션이면 true(`isSessionOnToday`, 전날 시작해 자정을 넘긴 회원 세션은 끝나기 전까지 포함).
    * 세션 경기 기록/시작·추천은 오늘 세션에서만 되고, 참여자 추가·삭제는 오늘·미래 세션에서 된다

@@ -72,7 +72,9 @@ import {
   type TabResetHandler,
 } from "@/context/TabNavigationContext";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { RECOMMENDED_MATCH_SHEET_DEPTH_ID } from "@/components/home/RecommendedMatchSheet";
 import { usePresence } from "@/hooks/usePresence";
+import { useRecommendedStartToast } from "@/hooks/useRecommendedStartToast";
 import {
   PULL_TO_REFRESH_BASE_RESISTANCE,
   PULL_TO_REFRESH_MIN_RESISTANCE,
@@ -302,6 +304,7 @@ const BottomNavShell: React.FC = () => {
   const isOnline = useOnlineStatus();
   const liveSessionState = useLiveSessionState(player?.id);
   const playerId = player?.id;
+
   const rulesGuideCompletedAt = player?.rulesGuideCompletedAt;
   // 이 기기에서 규칙 안내를 다 읽었는데 서버에 완독이 없으면(전에 보내다 실패) 앱 진입 때 다시 보낸다
   useEffect(() => {
@@ -317,6 +320,12 @@ const BottomNavShell: React.FC = () => {
     useState<Record<TabKey, boolean>>(initiallyVisitedTabs);
   const [depthStacks, setDepthStacks] =
     useState<TabDepthStacks>(emptyDepthStacks);
+  useRecommendedStartToast({
+    playerId,
+    liveSession: liveSessionState.liveSession,
+    inProgressMatches: liveSessionState.inProgressMatches,
+    isSheetOpen: depthStacks.home.includes(RECOMMENDED_MATCH_SHEET_DEPTH_ID),
+  });
   const [isGlobalMenuOpen, setIsGlobalMenuOpen] = useState(false);
   // 칭찬 팝업 조회 중·표시 중이면 업적 축하가 기다린다. 첫 조회가 끝날 때까지 막아 칭찬 팝업이 먼저 뜬다
   const [isSessionPraiseBusy, setIsSessionPraiseBusy] = useState(true);

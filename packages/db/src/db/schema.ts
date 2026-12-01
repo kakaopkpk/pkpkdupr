@@ -202,6 +202,9 @@ export const matchSessions = pgTable(
     endTime: varchar("end_time", { length: 5 }),
     /** 회원이 세션을 완료한 시각. 완료 전이면 null이다(자동 완료는 저장하지 않는다). */
     completedAt: unixTimestamp("completed_at"),
+    /** 마지막으로 추천 매칭을 시작한 시각(그때 만든 경기의 matchStartsAt)과 회원. 시작한 적 없으면 null이다 */
+    lastRecommendedAt: unixTimestamp("last_recommended_at"),
+    lastRecommendedByPlayerId: id("last_recommended_by_player_id"),
   },
   (table) => ({
     nameDateUnique: uniqueIndex("match_sessions_name_date_unique").on(

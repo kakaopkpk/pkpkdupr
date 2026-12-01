@@ -6,7 +6,7 @@ import type { SpecialMatch } from "@pkpkdupr/shared/specialMatch";
 import type { AvatarPlayer } from "@/components/ui/PlayerAvatar";
 import type { MatchInfo } from "@/types/match";
 
-/** 홈 추천 매칭 자리의 상태. 누를 수 없을 때는 꺼진 버튼 대신 이유 한 줄을 보인다 */
+/** 홈 추천 매칭 자리의 상태. available이 아니면 버튼이 꺼진다 */
 export type RecommendationAvailability =
   | "available"
   | "courts_full"
@@ -75,16 +75,6 @@ export const orderMyCourtFirst = (
     court.teams.some((team) => team.some((player) => player.id === playerId));
   return [...courts.filter(isMine), ...courts.filter((court) => !isMine(court))];
 };
-
-/** 시트를 연 뒤 이 세션에 새로 생긴 진행 중 경기. knownMatchIds는 시트를 열 때 있던 경기 id다 */
-export const findNewSessionMatches = <T extends Pick<MatchInfo, "id" | "session">>(
-  inProgressMatches: readonly T[],
-  sessionId: string,
-  knownMatchIds: ReadonlySet<string>,
-): T[] =>
-  inProgressMatches.filter(
-    (match) => match.session?.id === sessionId && !knownMatchIds.has(match.id),
-  );
 
 /** 연출 시점(ms). index.css의 pk-match-* 애니메이션 지연과 같아야 한다 */
 const REVEAL_FIRST_FLIP_MS = 1000;

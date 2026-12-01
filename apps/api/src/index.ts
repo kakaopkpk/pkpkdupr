@@ -66,6 +66,7 @@ import {
   type AddMatchSessionParticipantRequest,
   type CreateMatchSessionRequest,
   type StartSessionMatchRequest,
+  type LastRecommendedStart,
   type MatchSessionDetail,
   type MatchSessionMember,
   type RegularSessionsCronResponse,
@@ -944,6 +945,22 @@ const loadActivePlayersById = async () =>
     (await authService.getPublicPlayers()).map((player) => [player.id, player]),
   );
 
+/** 추천 매칭을 시작한 회원이 active가 아니면 기록이 없는 것으로 본다 */
+const toLastRecommendedStart = (
+  session: ManagedMatchSession,
+  activePlayersById: Map<string, Player>,
+): LastRecommendedStart | null => {
+  const record = session.lastRecommendedStart;
+  const player = record ? activePlayersById.get(record.playerId) : undefined;
+  return record && player
+    ? {
+        playerId: player.id,
+        username: player.username,
+        startedAt: record.startedAt,
+      }
+    : null;
+};
+
 /** 참여자는 active 회원만 남긴다(inactive로 바뀐 참여자 행은 응답에서 뺀다) */
 const toMatchSessionDetail = (
   session: ManagedMatchSession,
@@ -978,6 +995,7 @@ const toMatchSessionDetail = (
     startTime: session.startTime,
     endTime: session.endTime,
     completedAt: session.completedAt,
+    lastRecommendedStart: toLastRecommendedStart(session, activePlayersById),
     isToday: isSessionOnToday(session, now),
     participants,
     matchCount: session.matchCount,
@@ -2091,6 +2109,16 @@ app.post(
               ) ?? lineups[0];
             throw toPlayerBusyError(lineup, result.conflictPlayerId);
           }
+          // 경기는 이미 만들어졌으므로 안내용 기록이 실패해도 시작은 성공으로 응답한다
+          await matchRepository
+            .recordRecommendedStart(sessionId, decoded.playerId, now)
+            .catch((err) => {
+              console.error(
+                "[RECOMMENDATION] 추천 매칭 시작 기록 실패",
+                sessionId,
+                err,
+              );
+            });
           return {
             matches: result.matches,
             restingPlayerIds: plan.restingPlayerIds,

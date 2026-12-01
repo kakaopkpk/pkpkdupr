@@ -150,6 +150,11 @@ export interface ManagedMatchSession {
   endTime: string | null;
   /** 회원이 세션을 완료한 시각. 완료 전이면 null */
   completedAt: Date | null;
+  /**
+   * 이 세션에서 마지막으로 추천 매칭을 시작한 회원과 시각(그때 만든 경기의 matchStartsAt). 시작한 적 없으면 null.
+   * 저장소는 항상 채우고, 없으면 기록이 없는 것으로 본다
+   */
+  lastRecommendedStart?: { playerId: string; startedAt: Date } | null;
   createdAt: Date;
   updatedAt: Date;
 }

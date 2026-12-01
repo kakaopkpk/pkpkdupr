@@ -108,6 +108,11 @@
   - 세션 날짜는 시작 시각의 날짜이고 세션 시각(`date`)은 시작 시각과 상관없이 그날 00:00 KST라, 같은 날 같은 이름은 409.
 - 세션 응답의 `startTime`·`endTime`은 정기 세션이면 18:00~21:00, 시각 없이 만든 회원 세션이면 null
 - 세션 응답의 `completedAt`은 회원이 세션을 완료한 시각이고, 완료 전이면 null
+- 세션 응답 `MatchSessionDetail`의 `lastRecommendedStart`는 그 세션에서 마지막으로 추천 매칭을 시작한 기록 `{ playerId, username, startedAt }`이다.
+  - 시작한 적 없거나 시작한 회원이 비활성·삭제면 null. 시작한 회원은 세션 참여자가 아닐 수 있다.
+  - `startedAt`은 그때 만든 경기의 `matchStartsAt`과 같은 시각(초 단위 저장)이다.
+  - `match_sessions.last_recommended_at`·`last_recommended_by_player_id`에 덮어쓴다. 경기에는 추천 여부를 남기지 않는다.
+  - 관리자 세션 응답 `ManagedMatchSession`에는 아이디 없이 `{ playerId, startedAt }`으로 실린다.
 - 세션 완료 `POST /api/match-sessions/:sessionId/complete`: 200 `MatchSessionDetail`(대회 세션이면 `placements` 포함)
   - 활성 회원 누구나, 완료할 수 있는 시간(`isSessionCompletable`, 종료 10분 전~종료 1시간 뒤 자동 완료, 정기 20:50~22:00) 안의 완료 전 세션만 `completed_at`을 지금으로 쓴다.
   - 이미 완료된 세션이면 처음 완료 시각 그대로 200(동시에 눌러도 한 번만 쓴다).
@@ -131,6 +136,7 @@
     - 빈 코트가 없으면 409, 대기자가 4명 미만이면 409.
     - 만드는 순간 선수가 이미 진행 중 경기에 있으면 하나도 만들지 않고 409 "<아이디>님이 다른 경기 중이에요".
   - 잠금
+    - 경기를 만든 뒤 같은 잠금 안에서 세션의 마지막 추천 매칭 시작(`recordRecommendedStart`, 요청자·경기 시작 시각과 같은 `now`)을 기록한다. 만들지 못하면 기록하지 않고, 기록이 실패해도 만든 경기로 201을 돌려준다(로그만 남김).
     - 상태 다시 읽기 → 추천 계산 → 생성을 세션 단위 advisory 잠금(`RecommendedMatchStartLock`, `matchRepository.withRecommendedMatchStartLock`)으로 직렬화한다. 뒤 요청은 앞 요청이 만든 경기를 읽고 계산한다.
     - 같은 프로세스 안에서는 세션과 상관없이 한 줄로 세운다(DB 잠금 대기가 풀 커넥션을 점유해 교착되지 않게, `RatingWriteLock`과 같은 이유).
     - 경기 생성은 `POST /api/matches/start`와 같은 진행 중 경기 잠금 안의 한 트랜잭션이라 전부 만들거나 하나도 만들지 않는다(`createInProgressBatch`).
