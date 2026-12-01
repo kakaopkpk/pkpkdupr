@@ -1089,7 +1089,7 @@ export const UNBEATEN_SESSION_MIN_MATCHES = 4;
 
 /**
  * 연승 기준점. 누적 연승(`streak.ts`의 `computeCurrentWinStreaks`)이 이 수 이상이면 연승 중이다.
- * 연승 아바타 링·태그, 세션 연승 줄, 소식 연승 줄, 특수 매치 연승 회원, 업적 연승 저지가 모두 이 기준을 쓴다.
+ * 연승 아바타 링·태그, 세션 연승 줄, 특수 매치 연승 회원, 업적 연승 저지가 모두 이 기준을 쓴다.
  * streak.ts가 이 파일을 import하므로 순환을 피하려고 여기 두고, 소비처는 `@pkpkdupr/shared/streak`에서 읽는다
  */
 export const WIN_STREAK_MIN = 3;

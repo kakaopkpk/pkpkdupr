@@ -1647,7 +1647,12 @@ app.get("/api/match-sessions/:sessionId/matches", async (req, res) => {
     }
 
     await matchRepository.cleanupExpired();
-    res.json(await matchRepository.findBySession(sessionId));
+    const [matches, ratingChangeLogs] = await Promise.all([
+      matchRepository.findBySession(sessionId),
+      matchRepository.getPlayerRatingChangeLogs(decoded.playerId),
+    ]);
+    // 웹 "내 경기" 보기가 경기별 내 평점 변화로 쓴다
+    res.json(attachMatchRatingChanges(matches, ratingChangeLogs));
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }

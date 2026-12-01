@@ -11,16 +11,11 @@ import type {
   NewsFeedSessionItem,
 } from "@pkpkdupr/shared/newsFeed";
 import { getPlayerJoinedAt, type Player } from "@pkpkdupr/shared/player";
-import {
-  getSessionPraiseStatus,
-  SESSION_PRAISE_HIGHLIGHT_MIN,
-} from "@pkpkdupr/shared/sessionPraise";
-import { WIN_STREAK_MIN } from "@pkpkdupr/shared/streak";
+import { SESSION_PRAISE_HIGHLIGHT_MIN } from "@pkpkdupr/shared/sessionPraise";
 import {
   buildSessionPlayerReports,
   compareSessionsLatestFirst,
   compareText,
-  computeWinStreaksAt,
   findPlayerEarnedAchievements,
   getActivePlayerIds,
   getSessionEndAt,
@@ -36,10 +31,7 @@ import {
   type RankingSession,
   type RankingSourcePlayer,
 } from "./RankingService";
-import {
-  buildSessionPraiseCandidates,
-  getRankingSessionEndsAt,
-} from "./SessionPraiseService";
+import { buildSessionPraiseCandidates } from "./SessionPraiseService";
 
 /**
  * 홈 소식 피드. 저장 없이 랭킹 원천(세션·완료 경기·평점 로그·회원)으로 요청마다 계산한다.
@@ -146,31 +138,6 @@ const buildSessionItem = ({
       rankChange: rankBefore == null ? null : rankBefore - rank,
     }));
 
-  // 그 세션에서 경기를 뛴 회원(게스트가 낀 경기 포함)
-  const sessionPlayerIds = new Set(
-    sessionMatches.flatMap((match) => match.teamPlayerIds.flat()),
-  );
-  const streaks = computeWinStreaksAt(context.matches, endAt);
-  const winStreakLines: NewsFeedLine[] = [...lineMembers.values()]
-    .flatMap((player) => {
-      const winStreak = streaks.get(player.id) ?? 0;
-      return sessionPlayerIds.has(player.id) &&
-        winStreak >= WIN_STREAK_MIN
-        ? [{ player, winStreak }]
-        : [];
-    })
-    .sort(
-      (left, right) =>
-        right.winStreak - left.winStreak ||
-        compareText(left.player.username, right.player.username) ||
-        compareText(left.player.id, right.player.id),
-    )
-    .map(({ player, winStreak }) => ({
-      kind: "winStreak",
-      player: toRankingPlayer(player),
-      winStreak,
-    }));
-
   const topRiser = pickTopRiser(players);
 
   // 세션 리포트 achievements 중 활성 정회원 것(참가자 전원으로 고른 뒤 거른다).
@@ -207,7 +174,7 @@ const buildSessionItem = ({
       earnedAt: earned.earnedAt,
     }));
 
-  // 칭찬 줄: 마감 뒤 칭찬을 기준 수 이상 받은 후보. 이 세션으로 받은 칭찬 업적(이쁨받기·이 구역 사랑둥이)이 업적 줄에 보이는 회원은 업적 줄만 남긴다
+  // 칭찬 줄: 마감 전이라도 칭찬을 기준 수 이상 받은 후보(세션이 끝나기 전에는 후보가 없다). 이 세션으로 받은 칭찬 업적(이쁨받기·이 구역 사랑둥이)이 업적 줄에 보이는 회원은 업적 줄만 남긴다
   const praiseAchievementPlayerIds = new Set(
     achievementLines.flatMap((line) =>
       line.kind === "achievement" &&
@@ -220,8 +187,7 @@ const buildSessionItem = ({
     (count) => count >= SESSION_PRAISE_HIGHLIGHT_MIN,
   );
   const praiseLines: NewsFeedLine[] =
-    hasHighlightedPraise &&
-    getSessionPraiseStatus(getRankingSessionEndsAt(session), now) === "closed"
+    hasHighlightedPraise
       ? buildSessionPraiseCandidates(context, session, now, {
           sessionMatches,
           reports: players,
@@ -244,7 +210,7 @@ const buildSessionItem = ({
     ),
     mine: players.find((report) => report.player.id === requesterId) ?? null,
     topRiser,
-    lines: [...praiseLines, ...rankLines, ...winStreakLines, ...achievementLines],
+    lines: [...praiseLines, ...rankLines, ...achievementLines],
   };
 };
 
@@ -270,7 +236,7 @@ export const buildNewsFeedPage = ({
   requesterId: string;
   /** 이전 페이지 nextCursor(ms). 첫 페이지는 null */
   cursor: number | null;
-  /** 칭찬 마감 판정 기준 시각 */
+  /** 칭찬 후보 판정(세션이 끝났는지) 기준 시각 */
   now?: Date;
 }): NewsFeedResponse => {
   const matchesBySession = groupMatchesBySession(context.matches);

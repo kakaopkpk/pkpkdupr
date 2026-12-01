@@ -80,6 +80,7 @@ export const TournamentBracketSection: React.FC<{
                     key={match.id}
                     match={match}
                     currentPlayerId={currentPlayerId}
+                    resultPlayerId={isMineOnly ? currentPlayerId : undefined}
                     onPress={() => openMatchDetail(match.id)}
                   />
                 ))}

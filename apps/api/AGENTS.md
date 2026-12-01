@@ -116,6 +116,7 @@
   - 1~3위 오름차순이고 입력 전이면 빈 배열이다. 순위마다 고른 순서의 선수(첫 선수가 대표, 비활성 회원 포함)와 대진 승패 `record`(`countTournamentUnitRecord`, 셀 경기가 없으면 null).
 - 상세 `GET /api/match-sessions/:sessionId`
 - 세션 경기 `GET /api/match-sessions/:sessionId/matches`: 대진 예정 경기(`scheduled`, `round` 포함)도 포함
+  - 경기마다 요청한 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 웹 "내 경기" 보기가 경기별 내 평점 변화로 쓴다.
 - 점수 없이 진행 중 경기 시작 `POST /api/match-sessions/:sessionId/matches`: `POST /api/matches/start`와 같은 처리, 오늘 세션만, 이미 진행 중인 선수 포함 시 409, 선수 자동 참여
   - 정해진 세션으로 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 요청은 실패하지 않는다). 옛 요청의 `recommendedSpecialKind`는 읽지 않는다.
 - 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches` `{ excludedPlayerIds? }`: 201 `StartRecommendedMatchesResponse`
@@ -195,10 +196,10 @@
     - 첫 페이지는 위 끝(cursor), 마지막 페이지는 아래 끝이 없다.
   - `items`는 시각(세션 `date`·`joinedAt`) 내림차순, 같으면 세션 먼저, 세션끼리는 id 내림차순.
   - 세션 항목의 `session`·`mine`(요청자 줄, 안 뛰었으면 null)·`topRiser`는 세션 리포트와 같은 값이다.
-  - 세션 항목 `lines`는 지금 활성 정회원만, 칭찬 → 랭킹 → 연승 → 업적 순이다.
+  - 세션 항목 `lines`는 지금 활성 정회원만, 칭찬 → 랭킹 → 업적 순이다. 연승 줄은 만들지 않는다.
   - 랭킹 줄: 세션 참가자 중 복식 `rankAfter` ≤ 3이고 `rankBefore`가 null이거나 더 큰 회원, 순위 오름차순. `rankChange`는 `rankBefore - rankAfter`(`rankBefore` null이면 null).
-  - 연승 줄: 그 세션에서 경기(게스트가 낀 경기 포함)를 뛰었고, 세션 마지막 완료 경기까지 센 연승(랭킹 `winStreak` 규칙)이 `WIN_STREAK_MIN` 이상인 회원. 연승 내림차순 → 아이디 순.
-  - 칭찬 줄(`kind: 'praise'`): 칭찬 마감(`closed`) 뒤 칭찬을 3개 이상 받은 후보, 후보 순서. `lines` 맨 앞이다.
+  - 칭찬 줄(`kind: 'praise'`): 칭찬을 3개(`SESSION_PRAISE_HIGHLIGHT_MIN`) 이상 받은 후보, 후보 순서. `lines` 맨 앞이다.
+    - 칭찬 마감 전(`open`)에도 기준에 닿는 즉시 나오고, 세션이 끝나기 전에는 후보가 없어 나오지 않는다.
     - 이 세션으로 받은 칭찬 업적이 업적 줄에 보이는 회원은 칭찬 줄 대신 업적 줄만 나온다.
   - 업적 줄: 세션 리포트 `achievements` 중에서 최대 3개(`NEWS_FEED_ACHIEVEMENT_LINE_LIMIT`).
     - 업적 점수 내림차순 → 업적 이름 가나다순 → 아이디 순으로 앞에서부터 고른다.

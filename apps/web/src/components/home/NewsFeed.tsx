@@ -12,7 +12,6 @@ import {
   SessionRankCount,
   SessionRatingCount,
   SessionRatingDeltaCount,
-  WinStreakLineText,
 } from "@/components/records/SessionReportParts";
 import RulesGuideNewsCard from "@/components/home/RulesGuideNewsCard";
 import SkeletonBlock from "@/components/SkeletonBlock";
@@ -130,17 +129,6 @@ const FeedLine: React.FC<{ entry: FeedLineEntry }> = ({ entry }) => {
           {SESSION_PRAISE_CATEGORY_LABEL[line.category]} ·{" "}
           {formatSessionPraiseValue(line)}
         </span>
-      </PlayerLineButton>
-    );
-  }
-
-  if (line.kind === "winStreak") {
-    return (
-      <PlayerLineButton player={player} onPress={() => openMemberProfile(player.id)}>
-        <WinStreakLineText
-          username={player.username}
-          winStreak={line.winStreak}
-        />
       </PlayerLineButton>
     );
   }
