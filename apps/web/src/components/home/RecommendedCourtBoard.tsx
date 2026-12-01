@@ -1,5 +1,6 @@
 import React from "react";
 import { specialMatchKindLabels } from "@pkpkdupr/shared/specialMatch";
+import { WIN_STREAK_MIN } from "@pkpkdupr/shared/streak";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { SpecialMatchIcon } from "@/components/ui/SpecialMatchLabel";
 import { WinStreakAvatarFrame } from "@/components/ui/WinStreakAvatarFrame";
@@ -50,7 +51,7 @@ interface CourtCell {
 /**
  * 서버가 준 protagonistIds·defendingTeamIndex만으로 두 칸을 만든다(웹이 다시 판정하지 않는다).
  * 지키는 쪽 팀을 왼쪽에 둔다.
- * isLive(홈 진행 중 경기 카드)면 주인공 연승 태그와 "평점 N 높음" 줄을 두지 않는다
+ * isLive(홈 진행 중 경기 카드)면 "평점 N 높음" 줄을 두지 않는다
  */
 const buildCells = (
   court: BoardCourt,
@@ -79,8 +80,7 @@ const buildCells = (
             : "attacking"
           : null,
       showsStreak:
-        !isLive &&
-        (special?.kind === "streak_stopper" || special?.kind === "champions"),
+        special?.kind === "streak_stopper" || special?.kind === "champions",
       higherRatingGap:
         !isLive && special?.kind === "challenge" && isDefending
           ? (special.ratingGap ?? null)
@@ -174,9 +174,11 @@ const CourtCellContent: React.FC<{
       : isProtagonist
         ? PROTAGONIST_AVATAR_SIZE
         : PROTAGONIST_TEAMMATE_AVATAR_SIZE;
-    // 연승 주인공(서버가 WIN_STREAK_MIN 이상으로 고름)은 연승 링 + 숫자 태그를 두르고 세션 연승 링을 겹쳐 두르지 않는다.
-    // 링 아래 숫자 태그만큼 띄워 뒤 아바타와 아래 끝을 맞춘다. 그 밖은 세션 연승 링만 두른다
-    const showsStreakTag = isProtagonist && cell.showsStreak;
+    // 연승 주인공은 연승 링 + 숫자 태그를 두르고 세션 연승 링을 겹쳐 두르지 않는다.
+    // 링 아래 숫자 태그만큼 띄워 뒤 아바타와 아래 끝을 맞춘다. 그 밖은 세션 연승 링만 두른다.
+    // 주인공의 지금 연승을 모르거나 WIN_STREAK_MIN보다 적으면(진행 중 경기 카드) 태그 없이 세션 연승 링으로 돌아간다
+    const showsStreakTag =
+      isProtagonist && cell.showsStreak && player.winStreak >= WIN_STREAK_MIN;
     return (
       <AvatarSlot
         key={player.id}
@@ -297,7 +299,7 @@ const RecommendedCourtBoard: React.FC<{
   /** 연출 중 이 판 첫 선수의 순번(앞 판들의 선수 수 합). 연출이 없으면 null */
   revealFrom: number | null;
   sessionWinStreaks?: ReadonlyMap<string, number>;
-  /** 진행 중 경기 카드의 판. 주인공 연승 태그·"평점 N 높음" 줄 없이 연승은 sessionWinStreaks 링으로만 보인다 */
+  /** 진행 중 경기 카드의 판. "평점 N 높음" 줄이 없다 */
   isLive?: boolean;
   hasRally?: boolean;
   children?: React.ReactNode;

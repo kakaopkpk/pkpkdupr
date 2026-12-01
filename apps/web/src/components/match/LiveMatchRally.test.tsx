@@ -190,15 +190,81 @@ describe("홈 진행 중 경기 카드", () => {
     expect(markup).not.toContain("높음");
   });
 
-  it("연승 매치 주인공에게 연승 숫자 태그를 붙이지 않는다", () => {
+  const streakMatch = (): MatchInfo => ({
+    ...makeLiveMatch(tenMinutesAgo()),
+    specialMatch: {
+      kind: "streak_stopper",
+      protagonistIds: ["alice", null],
+      rivalPairs: [],
+      defendingTeamIndex: 0,
+      outcome: null,
+    },
+  });
+  const countRings = (markup: string) =>
+    markup.split('class="pk-streak-ring').length - 1;
+
+  it("연승 매치 주인공에게만 연승 숫자 태그를 붙이고 다른 연승 회원은 링만 두른다", () => {
+    const markup = renderToStaticMarkup(
+      <LiveMatchCard
+        match={streakMatch()}
+        now={new Date()}
+        winStreaks={new Map([["alice", 12], ["dave", 4]])}
+        onOpenDetail={() => {}}
+      />,
+    );
+    expect(countRings(markup)).toBe(2);
+    expect(markup).toContain("12연승 중");
+    expect(markup).not.toContain("4연승 중");
+    // 주인공 링은 연승 수 단계(10~19 → 3px), 태그 없는 링은 1단계(2px)다
+    expect(markup).toContain("--pk-streak-ring:3px");
+    expect(markup).toContain("--pk-streak-ring:2px");
+  });
+
+  it("최강자전은 양쪽 주인공 모두 연승 숫자 태그를 붙인다", () => {
     const markup = renderToStaticMarkup(
       <LiveMatchCard
         match={{
-          ...makeLiveMatch(tenMinutesAgo()),
+          ...streakMatch(),
           specialMatch: {
-            kind: "streak_stopper",
-            protagonistIds: ["alice", null],
+            kind: "champions",
+            protagonistIds: ["alice", "carol"],
             rivalPairs: [],
+            defendingTeamIndex: null,
+            outcome: null,
+          },
+        }}
+        now={new Date()}
+        winStreaks={new Map([["alice", 5], ["carol", 3]])}
+        onOpenDetail={() => {}}
+      />,
+    );
+    expect(markup).toContain("5연승 중");
+    expect(markup).toContain("3연승 중");
+  });
+
+  it("내 경기 카드도 연승 매치 주인공에게 태그를 붙이고 주인공이 아닌 회원은 세션 연승 링만 두른다", () => {
+    const markup = renderToStaticMarkup(
+      <MyLiveMatchCard
+        match={streakMatch()}
+        now={new Date()}
+        winStreaks={new Map([["alice", 5], ["dave", 4]])}
+        onOpenDetail={() => {}}
+        onEnterScore={() => {}}
+      />,
+    );
+    expect(countRings(markup)).toBe(1);
+    expect(markup).toContain("5연승 중");
+  });
+
+  it("연승 매치·최강자전이 아니면 주인공이어도 태그를 붙이지 않는다", () => {
+    const markup = renderToStaticMarkup(
+      <LiveMatchCard
+        match={{
+          ...streakMatch(),
+          specialMatch: {
+            kind: "rival",
+            protagonistIds: ["alice", "carol"],
+            rivalPairs: [{ attackerId: "carol", defenderId: "alice" }],
             defendingTeamIndex: 0,
             outcome: null,
           },
@@ -208,7 +274,19 @@ describe("홈 진행 중 경기 카드", () => {
         onOpenDetail={() => {}}
       />,
     );
-    expect(markup.split('class="pk-streak-ring').length - 1).toBe(1);
+    expect(countRings(markup)).toBe(1);
+    expect(markup).not.toContain("연승 중");
+  });
+
+  it("주인공의 지금 연승을 모르면 태그 없이 그린다", () => {
+    const markup = renderToStaticMarkup(
+      <LiveMatchCard
+        match={streakMatch()}
+        now={new Date()}
+        onOpenDetail={() => {}}
+      />,
+    );
+    expect(countRings(markup)).toBe(0);
     expect(markup).not.toContain("연승 중");
   });
 

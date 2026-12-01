@@ -47,8 +47,9 @@ const CornerChip: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 /**
- * 카드 본문. 추천 매칭 결과 판(순위 칩·주인공 연승 태그·"평점 N 높음" 줄 없음)과 판 아래 가운데 회색 한 줄이다.
- * 연승은 sessionWinStreaks에 든 회원 아바타의 태그 없는 링으로만 보인다
+ * 카드 본문. 추천 매칭 결과 판(순위 칩·"평점 N 높음" 줄 없음)과 판 아래 가운데 회색 한 줄이다.
+ * 연승은 sessionWinStreaks에 든 회원 아바타의 태그 없는 링으로 보이고,
+ * 연승 매치·최강자전의 연승 주인공만 winStreaks의 연승 수로 추천 판과 같은 링 + 숫자 태그를 두른다
  */
 const LiveMatchBoard: React.FC<{
   match: MatchInfo;
@@ -57,10 +58,19 @@ const LiveMatchBoard: React.FC<{
   chip?: string;
   hasRally?: boolean;
   sessionWinStreaks?: SessionWinStreakByPlayer;
-}> = ({ match, elapsed, chip, hasRally = false, sessionWinStreaks }) => (
+  /** 지금 WIN_STREAK_MIN 이상 연승인 회원(진행 중 경기 응답 winStreaks). 주인공 연승 태그의 숫자다 */
+  winStreaks?: SessionWinStreakByPlayer;
+}> = ({
+  match,
+  elapsed,
+  chip,
+  hasRally = false,
+  sessionWinStreaks,
+  winStreaks = NO_WIN_STREAKS,
+}) => (
   <>
     <RecommendedCourtBoard
-      court={toBoardCourt(match, null, NO_WIN_STREAKS)}
+      court={toBoardCourt(match, null, winStreaks)}
       revealFrom={null}
       sessionWinStreaks={sessionWinStreaks}
       isLive
@@ -77,7 +87,7 @@ const LiveMatchBoard: React.FC<{
 /**
  * 남의 경기 아바타 연승 링 대상. 세션 연승 회원에 더해, 이 경기 참가자 중 지금 WIN_STREAK_MIN 이상
  * 연승인 회원을 넣는다(특수 매치 여부와 상관없음). 둘 다면 세션 연승 값을 둔다.
- * 경기 아바타 링은 태그가 없어 연승 수 값은 보이지 않는다
+ * 태그 없는 링이라 연승 수 값은 보이지 않는다
  */
 export const withWinStreakPlayers = (
   match: Pick<MatchInfo, "teams">,
@@ -125,9 +135,18 @@ export const MyLiveMatchCard: React.FC<{
   now: Date;
   /** 든 회원 아바타에 세션 연승 링을 두른다(홈 진행 중 세션) */
   sessionWinStreaks?: SessionWinStreakByPlayer;
+  /** 연승 매치·최강자전 주인공 연승 태그의 숫자(GET /api/matches/in-progress의 winStreaks). 주인공이 아닌 회원 링에는 쓰지 않는다 */
+  winStreaks?: SessionWinStreakByPlayer;
   onOpenDetail: () => void;
   onEnterScore?: () => void;
-}> = ({ match, now, sessionWinStreaks, onOpenDetail, onEnterScore }) => {
+}> = ({
+  match,
+  now,
+  sessionWinStreaks,
+  winStreaks,
+  onOpenDetail,
+  onEnterScore,
+}) => {
   const isScheduled = useIsMatchScheduled(match, now);
   return (
     <MyMatchCardFrame
@@ -146,6 +165,7 @@ export const MyLiveMatchCard: React.FC<{
         chip="내 경기"
         hasRally={!isScheduled}
         sessionWinStreaks={sessionWinStreaks}
+        winStreaks={winStreaks}
       />
     </MyMatchCardFrame>
   );
@@ -189,7 +209,8 @@ export const MyNextBracketMatchCard: React.FC<{
 
 /**
  * 진행 중인 남의 경기. 판과 판 아래 줄뿐이고(칩·테두리·버튼·랠리 없음) 누르면 경기 상세를 연다.
- * 지금 연승 중인 회원(winStreaks, WIN_STREAK_MIN 이상)은 세션 연승이 아니어도 아바타에 연승 링(태그 없음)을 두른다
+ * 지금 연승 중인 회원(winStreaks, WIN_STREAK_MIN 이상)은 세션 연승이 아니어도 아바타에 연승 링(태그 없음)을 두르고,
+ * 연승 매치·최강자전의 연승 주인공은 링 + 숫자 태그다
  */
 export const LiveMatchCard: React.FC<{
   match: MatchInfo;
@@ -216,6 +237,7 @@ export const LiveMatchCard: React.FC<{
         sessionWinStreaks,
         winStreaks,
       )}
+      winStreaks={winStreaks}
     />
   </button>
 );
