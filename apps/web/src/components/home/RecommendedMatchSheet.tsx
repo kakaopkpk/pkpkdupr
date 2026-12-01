@@ -17,10 +17,7 @@ import {
   startRecommendedMatches,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
-import {
-  findRecommendedStartMatches,
-  setRecommendedMatchSheetOpen,
-} from "@/lib/recommendedStart";
+import { findRecommendedStartMatches } from "@/lib/recommendedStart";
 import { getMatchPlayerIds } from "@/types/match";
 import RecommendedCourtBoard from "./RecommendedCourtBoard";
 import {
@@ -31,7 +28,9 @@ import {
   type BoardCourt,
 } from "./recommendedMatch.utils";
 
-const DEPTH_ID = "recommended-match-sheet";
+/** 홈 탭 깊이 스택에 쌓는 id. 셸이 시트가 열려 있는지 볼 때도 쓴다 */
+export const RECOMMENDED_MATCH_SHEET_DEPTH_ID = "recommended-match-sheet";
+const DEPTH_ID = RECOMMENDED_MATCH_SHEET_DEPTH_ID;
 const SHEET_LAYER = 70;
 const START_FAILURE_MESSAGE = "경기를 시작하지 못했어요. 다시 시도해 주세요";
 
@@ -378,13 +377,6 @@ const RecommendedMatchSheet: React.FC<{
   const close = useCallback(() => {
     if (!closeDepth("home", DEPTH_ID)) onClose();
   }, [closeDepth, onClose]);
-
-  // 열려 있는 동안은 추천 매칭 시작 토스트 대신 시트가 남의 매칭 화면으로 바뀐다
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    setRecommendedMatchSheetOpen(true);
-    return () => setRecommendedMatchSheetOpen(false);
-  }, [isOpen]);
 
   return (
     <BottomSheet

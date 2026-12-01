@@ -80,7 +80,7 @@
         - 추천 매칭 시작 토스트: 셸(`BottomNav`)의 `hooks/useRecommendedStartToast`가 진행 중 세션을 받을 때마다 `getRecommendedStartToast`로 판정해 `showToast`로 띄운다(문구·대상은 `docs/design.md` "홈").
           - 조건은 내가 그 세션 참여자, 시작한 사람이 내가 아님, `startedAt`이 2분(`RECOMMENDED_START_TOAST_WINDOW_MS`) 안, 이 기기에서 아직 띄우지 않은 시작, 그때 시작한 진행 중 경기가 남아 있음이다.
           - 띄운 시작은 localStorage `pkpkdupr:recommended-start-toast-shown`에 세션 id + 시작 시각으로 기억한다.
-          - 추천 매칭 시트가 열려 있으면(`setRecommendedMatchSheetOpen`) 띄우지 않고 띄운 것으로만 남긴다.
+          - 추천 매칭 시트가 열려 있으면(홈 탭 깊이 스택에 `RECOMMENDED_MATCH_SHEET_DEPTH_ID`) 띄우지 않고 띄운 것으로만 남긴다.
           - 2분 판정은 기기 시계와 서버 시각 차이만큼 어긋날 수 있고 그대로 둔다.
       - 진행 중 일반 세션이면 추천 매칭 아래 "경기 기록" 섹션(세션의 끝난 경기, 제목 줄 오른쪽 전체/내 경기 전환 `ui/MatchFilterControl`)을 둔다.
       - 진행 중 세션이 대회 세션이면 진행 화면이 대회 카드(`LiveSessionCard`) → "내 경기" 섹션 → 라운드별 대진(`TournamentBracketSection`, `showFilter` false)이다.

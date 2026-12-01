@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useSystemNotice } from "@/context/SystemNoticeContext";
 import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
 import {
-  getIsRecommendedMatchSheetOpen,
   getRecommendedStartToast,
   readShownRecommendedStartKey,
   writeShownRecommendedStartKey,
@@ -18,10 +17,13 @@ export const useRecommendedStartToast = ({
   playerId,
   liveSession,
   inProgressMatches,
+  isSheetOpen,
 }: {
   playerId: string | undefined;
   liveSession: MatchSessionDetailInfo | null;
   inProgressMatches: readonly MatchInfo[];
+  /** 추천 매칭 시트가 열려 있는지 */
+  isSheetOpen: boolean;
 }) => {
   const { showToast } = useSystemNotice();
 
@@ -35,7 +37,7 @@ export const useRecommendedStartToast = ({
     });
     if (!toast) return;
     writeShownRecommendedStartKey(toast.key);
-    if (getIsRecommendedMatchSheetOpen()) return;
+    if (isSheetOpen) return;
     showToast({ message: toast.message });
-  }, [inProgressMatches, liveSession, playerId, showToast]);
+  }, [inProgressMatches, isSheetOpen, liveSession, playerId, showToast]);
 };

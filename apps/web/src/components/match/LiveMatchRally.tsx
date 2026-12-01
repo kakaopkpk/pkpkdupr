@@ -139,32 +139,25 @@ const LiveMatchRally: React.FC<{
   );
 };
 
-/** 추천 판 위 랠리에서 공이 출발하는 높이(판 위 끝 기준 px). 판 칸의 아바타 줄 높이다 */
-const BOARD_BALL_Y = 36;
-
 /**
  * 추천 판(두 칸이 반씩) 위에서 공이 오가는 구간. 칸 가운데(25%·75%)에 놓인 아바타 묶음의 안쪽 가장자리 사이다.
- * 묶음 폭(px)은 칸마다 다를 수 있다(주인공 칸은 아바타가 크다)
+ * 묶음 폭(px)은 칸마다 다를 수 있다(주인공 칸은 아바타가 크다). ballY는 공이 출발하는 높이(판 위 끝 기준 px)다
  */
 export const getBoardRallyTrack = (
   leftGroupWidth: number,
   rightGroupWidth: number,
+  ballY: number,
 ) => {
   const start = leftGroupWidth / 2 + BALL_GAP;
   const end = rightGroupWidth / 2 + BALL_GAP;
   return {
+    top: ballY,
     left: `calc(25% + ${start}px)`,
     width: `calc(50% - ${start + end}px)`,
   };
 };
 
 type BoardRallyTrack = ReturnType<typeof getBoardRallyTrack>;
-
-const boardRallyTrackStyle = (track: BoardRallyTrack): React.CSSProperties => ({
-  top: BOARD_BALL_Y,
-  left: track.left,
-  width: track.width,
-});
 
 /**
  * 추천 판 위 랠리의 패들·충격선. 판의 VS 원·유형 알약보다 먼저 그려 그 아래에 깔리게 한다(알약 모서리와 겹치는 곳을 알약이 덮는다)
@@ -173,7 +166,7 @@ export const BoardRallyHits: React.FC<{ track: BoardRallyTrack }> = ({
   track,
 }) => (
   <span aria-hidden="true" className="pointer-events-none absolute inset-0">
-    <span className="absolute" style={boardRallyTrackStyle(track)}>
+    <span className="absolute" style={track}>
       <HitEffect side="left" />
       <HitEffect side="right" />
     </span>
@@ -185,7 +178,7 @@ export const BoardRallyBall: React.FC<{ track: BoardRallyTrack }> = ({
   track,
 }) => (
   <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
-    <span className="absolute" style={boardRallyTrackStyle(track)}>
+    <span className="absolute" style={track}>
       <span className="pk-rally-x absolute inset-x-0 top-0">
         <span className="pk-rally-y pk-rally-y-high absolute top-0 left-0">
           <Ball />
@@ -217,7 +210,6 @@ export const RallyTeamRow: React.FC<{
   sessionWinStreaks,
 }) => {
   const isVisible = useIsScreenVisible();
-  // 홈 카드처럼 버튼 안에도 들어가므로 span으로 쌓는다
   const renderTeam = (side: 0 | 1) => (
     <span className="flex min-w-0 flex-col items-center gap-1.5">
       <span

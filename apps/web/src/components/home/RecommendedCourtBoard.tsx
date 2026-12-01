@@ -26,6 +26,8 @@ const PROTAGONIST_TEAMMATE_AVATAR_SIZE = 28;
 /** 주인공 없는 칸의 아바타 크기 */
 const PLAIN_AVATAR_SIZE = 32;
 const CELL_AVATAR_OVERLAP = 8;
+/** 판 위 랠리에서 공이 출발하는 높이(판 위 끝 기준 px). 칸의 아바타 줄 높이다 */
+const RALLY_BALL_Y = 36;
 
 /** 두 칸을 104° 사선으로 나누고 가운데에 0.8% 폭의 흰 틈을 남긴다 */
 const getBoardBackground = ([left, right]: [CourtCell, CourtCell]) =>
@@ -313,6 +315,7 @@ const RecommendedCourtBoard: React.FC<{
     ? getBoardRallyTrack(
         getCellAvatarGroupWidth(cells[0]),
         getCellAvatarGroupWidth(cells[1]),
+        RALLY_BALL_Y,
       )
     : null;
   const kind = court.specialMatch?.kind;

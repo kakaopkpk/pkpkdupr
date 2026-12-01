@@ -213,11 +213,12 @@ const Home: React.FC = () => {
   // 게스트는 경기를 시작할 수 없고 대회 진행 화면에는 추천 매칭이 없다
   const showsRecommendation =
     isLiveParticipant && !isGuest && !isTournamentLive;
-  const recommendationAvailability = getRecommendationAvailability(
-    waitingCount,
-    // 빈 코트는 이 세션 진행 중 경기만 뺀다(서버의 추천 매칭 시작과 같은 계산)
-    MATCHMAKING_DEFAULT_COURTS - sessionInProgressMatches.length,
-  );
+  const isRecommendationAvailable =
+    getRecommendationAvailability(
+      waitingCount,
+      // 빈 코트는 이 세션 진행 중 경기만 뺀다(서버의 추천 매칭 시작과 같은 계산)
+      MATCHMAKING_DEFAULT_COURTS - sessionInProgressMatches.length,
+    ) === "available";
 
   // ── 대회 내 다음 대진 경기 ─────────────────────────
   // 내 진행 중 경기가 있으면 그 카드가 "내 경기"를 차지하므로 다음 경기를 보이지 않는다
@@ -342,7 +343,7 @@ const Home: React.FC = () => {
       />
       {/* 추천 매칭 버튼이 있고 진행 중 경기가 없으면 빈 "진행 중" 섹션 없이 버튼만 둔다 */}
       {showsRecommendation &&
-      recommendationAvailability === "available" &&
+      isRecommendationAvailable &&
       !myInProgressMatch &&
       sessionInProgressMatches.length === 0
         ? null
@@ -353,7 +354,7 @@ const Home: React.FC = () => {
           )}
       {showsRecommendation ? (
         <RecommendationSection
-          isAvailable={recommendationAvailability === "available"}
+          isAvailable={isRecommendationAvailable}
           waitingCount={waitingCount}
           onOpen={() => setIsRecommendedMatchOpen(true)}
         />

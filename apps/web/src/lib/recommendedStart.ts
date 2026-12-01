@@ -39,7 +39,7 @@ export const findRecommendedStartMatches = <
 };
 
 /** 이 기기에서 이미 띄운 추천 매칭 시작과 구분하는 값 */
-export const getRecommendedStartKey = (
+const getRecommendedStartKey = (
   sessionId: string,
   start: Pick<LastRecommendedStartInfo, "startedAt">,
 ) => `${sessionId}:${toSeconds(start.startedAt)}`;
@@ -104,12 +104,3 @@ export const writeShownRecommendedStartKey = (key: string) => {
     // 기억하지 못해도 토스트는 띄운다
   }
 };
-
-let isRecommendedMatchSheetOpen = false;
-
-/** 추천 매칭 시트가 열려 있는지. 열려 있으면 시트가 남의 매칭 화면으로 바뀌므로 토스트를 띄우지 않는다 */
-export const setRecommendedMatchSheetOpen = (isOpen: boolean) => {
-  isRecommendedMatchSheetOpen = isOpen;
-};
-
-export const getIsRecommendedMatchSheetOpen = () => isRecommendedMatchSheetOpen;
