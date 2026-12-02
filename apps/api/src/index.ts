@@ -2,13 +2,11 @@ import cors from "cors";
 import express from "express";
 import { randomUUID } from "crypto";
 import {
-  compareMatchesByRecordedAtDesc,
   hasGuestPlayer,
   isValidBracketRound,
   matchTypeLabels,
   type Session,
   type ManagedMatchSession,
-  getWinningTeamIndex,
   type AdminBatchMatchRequest,
   type AdminBatchMatchResponse,
   type AdminCreateBracketMatchRequest,
@@ -21,33 +19,23 @@ import {
   getEmptySessionExpiresAt,
   getSessionEndsAt,
   getKstWeekday,
-  getRegularSessionDateKeys,
   isMatchSessionKind,
   isPastSessionStart,
-  isSessionOnToday,
   isValidKstDateKey,
   isValidSessionTimeRange,
   kstDateKeyTimeToDate,
   kstDateKeyToDate,
   MATCH_SESSION_LOCATION_MAX_LENGTH,
   MATCH_SESSION_NAME_MAX_LENGTH,
-  REGULAR_SESSION_LOOKAHEAD_DAYS,
   REGULAR_SESSION_WEEKDAYS,
   toKstDateKey,
-  type AddMatchSessionGuestRequest,
   type AdminAddRegularSessionSkipRequest,
   type AdminRegularSessionSkip,
   type AdminRegularSessionSkipsResponse,
   type AdminRevertRegularSessionSkipResponse,
   type AdminCreateMatchSessionRequest,
   type AdminUpdateMatchSessionRequest,
-  type AddMatchSessionParticipantRequest,
-  type CreateMatchSessionRequest,
-  type StartSessionMatchRequest,
-  type MatchSessionMember,
   type RegularSessionsCronResponse,
-  type TodayMatchSessionsResponse,
-  type UpcomingMatchSessionsResponse,
 } from "@pkpkdupr/shared/session";
 import { isEntityId } from "@pkpkdupr/shared/entityId";
 import {
@@ -64,14 +52,6 @@ import {
   type SeenAchievementRef,
   type UnseenAchievementsResponse,
 } from "@pkpkdupr/shared/achievements";
-import {
-  MATCHMAKING_DEFAULT_COURTS,
-  getMatchmakingSeed,
-  recommendDoublesMatches,
-  type MatchmakingPlayedMatch,
-  type StartRecommendedMatchesRequest,
-  type StartRecommendedMatchesResponse,
-} from "@pkpkdupr/shared/matchmaking";
 import {
   PLAYER_AFFILIATION_MAX_COUNT,
   PLAYER_AFFILIATION_NAME_MAX_LENGTH,
@@ -93,11 +73,6 @@ import type {
   RecordsResponse,
 } from "@pkpkdupr/shared/ranking";
 import type { NewsFeedResponse } from "@pkpkdupr/shared/newsFeed";
-import type {
-  PendingSessionPraisesResponse,
-  SessionPraiseRequest,
-  SessionPraiseResponse,
-} from "@pkpkdupr/shared/sessionPraise";
 import {
   getScheduleMonthDateKeyRange,
   parseScheduleMonth,
@@ -105,7 +80,6 @@ import {
   type ScheduleSession,
 } from "@pkpkdupr/shared/schedule";
 import {
-  GUEST_FORBIDDEN_MESSAGE,
   type AdminRegisterPlayerRequest,
   type AdminUpdateUsernameRequest,
   type MeResponse,
@@ -119,7 +93,6 @@ import {
   MatchRepositoryError,
 } from "./repositories/MatchRepository";
 import {
-  AccountRequestError,
   type AuthenticatedSession,
   type DuprRecalculationSummary,
 } from "./services/AuthService";
@@ -133,13 +106,6 @@ import {
   buildPeakRating,
   buildPlayerProfileSummary,
 } from "./services/PlayerProfileSummaryService";
-import {
-  buildSpecialMatchCandidatePlayers,
-} from "./services/SpecialMatchService";
-import {
-  buildSessionPraiseResponse,
-  findPendingSessionPraises,
-} from "./services/SessionPraiseService";
 import {
   SESSION_HISTORY_DEFAULT_LIMIT,
   SESSION_HISTORY_MAX_LIMIT,
@@ -155,7 +121,6 @@ import {
   findPlayerEarnedAchievements,
   parseRecordsCursor,
   type RecordsPageEntry,
-  type RankingSession,
   toContextAchievementMatches,
 } from "./services/RankingService";
 import {
@@ -198,10 +163,8 @@ import {
 import {
   getAuthPayload,
   getAuthSession,
-  getMemberAuthPayload,
   requireAdmin,
   sendAccountRequestFailure,
-  sendAuthError,
 } from "./http/auth";
 import {
   buildMatchTeamsFromRequests,
@@ -216,19 +179,6 @@ import {
   validateCreateMatchTeams,
   type MatchTeamRequest,
 } from "./http/matchTeams";
-import {
-  getTeamPlayerIds,
-  judgeSpecialMatchForLineup,
-  loadPlayerWinStreaks,
-  MatchRecordRequestError,
-  prepareMatchLineup,
-  resolveSessionForNewMatch,
-  sendMatchRecordFailure,
-  startInProgressMatch,
-  toInProgressMatchInput,
-  toPlayerBusyError,
-  toRevengeHistoryScope,
-} from "./http/matchLineup";
 import {
   MatchSessionRequestError,
   parseCreateMatchSessionRequest,
@@ -246,6 +196,8 @@ import {
   recalculateRatingsAfterMatchDelete,
 } from "./http/ratingRecalculation";
 import { matchesRouter } from "./routes/matches";
+import { matchSessionsRouter } from "./routes/matchSessions";
+import { sessionPraiseRouter } from "./routes/sessionPraise";
 
 const app: express.Express = express();
 const PORT = process.env.PORT || 4000;
@@ -280,6 +232,8 @@ app.use(sensitiveResponseHeaders);
 app.use(createDataChangeSignalMiddleware(dataChangeSignal));
 
 app.use(matchesRouter);
+app.use(matchSessionsRouter);
+app.use(sessionPraiseRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({
@@ -389,36 +343,6 @@ const parseAdminMatchMetadataUpdate = (
 
 const isPlayerGender = (value: unknown): value is MemberGender =>
   typeof value === "string" && playerGenders.includes(value as MemberGender);
-
-/** 참여자 추가·삭제 대상 세션을 확인한다. 오늘·미래 세션만 되고 지난 세션은 403 */
-const requireOpenSessionForParticipants = async (
-  sessionId: string,
-  now: Date,
-) => {
-  if (!isEntityId(sessionId, "session")) {
-    throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
-  }
-  const session = await matchRepository.findSessionById(sessionId);
-  if (!session) {
-    throw new MatchSessionRequestError("세션을 찾을 수 없습니다.", 404);
-  }
-  // YYYY-MM-DD 날짜 키는 문자열 비교가 날짜 순서와 같다. 자정을 넘긴 진행 중 세션은 아직 오늘 세션이다
-  if (
-    toKstDateKey(session.date) < toKstDateKey(now) &&
-    !isSessionOnToday(session, now)
-  ) {
-    throw new MatchSessionRequestError(
-      "지난 세션은 참여자를 바꿀 수 없습니다.",
-      403,
-    );
-  }
-};
-
-/** 게스트는 세션 참여자 추가·빼기를 본인에게만 한다 */
-const canGuestChangeParticipant = (
-  session: AuthenticatedSession,
-  playerId: string,
-) => !session.player.isGuest || session.payload.playerId === playerId;
 
 const toMeResponse = (session: AuthenticatedSession): MeResponse => ({
   ...session.player,
@@ -531,189 +455,6 @@ app.get("/api/players/:playerId/profile-summary", async (req, res) => {
   }
 });
 
-app.get("/api/match-sessions/:sessionId/matches", async (req, res) => {
-  try {
-    const decoded = await getAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-
-    const sessionId = req.params.sessionId;
-    if (!isEntityId(sessionId, "session")) {
-      return res.status(400).json({ error: "유효한 세션 ID가 필요합니다." });
-    }
-
-    await matchRepository.cleanupExpired();
-    const [matches, ratingChangeLogs] = await Promise.all([
-      matchRepository.findBySession(sessionId),
-      matchRepository.getPlayerRatingChangeLogs(decoded.playerId),
-    ]);
-    // 웹 "내 경기" 보기가 경기별 내 평점 변화로 쓴다
-    res.json(attachMatchRatingChanges(matches, ratingChangeLogs));
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
-  }
-});
-
-app.get("/api/match-sessions/today", async (req, res) => {
-  try {
-    if (!(await getAuthPayload(req, res))) {
-      return;
-    }
-
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    const dateKey = toKstDateKey(now);
-    const [todaySessions, yesterdaySessions, activePlayersById] =
-      await Promise.all([
-        matchRepository.findSessionsByDateKey(dateKey),
-        matchRepository.findSessionsByDateKey(addKstDays(dateKey, -1)),
-        loadActivePlayersById(),
-      ]);
-    // 전날 시작해 자정을 넘긴 회원 세션은 끝나기 전까지 오늘 세션으로 함께 준다
-    const sessions = [
-      ...yesterdaySessions.filter((session) => isSessionOnToday(session, now)),
-      ...todaySessions,
-    ];
-    // 저장소가 시각 오름차순으로 주므로 정기 세션만 맨 앞으로 옮긴다(정렬은 안정적이다).
-    const ordered = [...sessions].sort(
-      (a, b) => Number(b.kind === "regular") - Number(a.kind === "regular"),
-    );
-    const details = ordered.map((session) =>
-      toMatchSessionDetail(session, activePlayersById, now),
-    );
-    const [sessionsWithPlacements, winStreaks] = await Promise.all([
-      attachTournamentPlacements(details),
-      loadPlayerWinStreaks(
-        details.flatMap((session) => session.participants),
-        "TODAY_SESSIONS",
-      ),
-    ]);
-    const response: TodayMatchSessionsResponse = {
-      dateKey,
-      regularSessionOpen: canOpenRegularSession(now),
-      sessions: sessionsWithPlacements,
-      winStreaks,
-    };
-    res.json(response);
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-app.get("/api/match-sessions/upcoming", async (req, res) => {
-  try {
-    if (!(await getAuthPayload(req, res))) {
-      return;
-    }
-
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    // 예약 작업이 실패해도 다음 정기 회차 1개는 조회 때 보장한다(날짜당 하나는 regular_date_key 유니크가 보장).
-    // 공휴일·정기 쉬는 날은 만들어지지 않으므로 그다음 정기 회차로 넘어간다.
-    for (const regularDateKey of getRegularSessionDateKeys(
-      now,
-      REGULAR_SESSION_LOOKAHEAD_DAYS,
-    )) {
-      if (await matchRepository.findOrCreateRegularSession(regularDateKey)) {
-        break;
-      }
-    }
-    const dateKey = toKstDateKey(now);
-    const [sessions, activePlayersById] = await Promise.all([
-      findUpcomingSessions(now),
-      loadActivePlayersById(),
-    ]);
-    const details = await attachTournamentPlacements(
-      sessions.map((session) =>
-        toMatchSessionDetail(session, activePlayersById, now),
-      ),
-    );
-    // 저장소가 시각 오름차순으로 주므로 날짜 키·정기 여부로만 다시 정렬한다(정렬은 안정적이다).
-    details.sort(compareSessionDetailsByDay);
-    const response: UpcomingMatchSessionsResponse = {
-      dateKey,
-      sessions: details,
-    };
-    res.json(response);
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-app.post("/api/match-sessions/regular/today", async (req, res) => {
-  try {
-    if (!(await getMemberAuthPayload(req, res))) {
-      return;
-    }
-
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    if (!canOpenRegularSession(now)) {
-      throw new MatchSessionRequestError(
-        "지금은 정기 세션을 열 수 없습니다.",
-        409,
-      );
-    }
-    const session = await matchRepository.findOrCreateRegularSession(
-      toKstDateKey(now),
-    );
-    if (!session) {
-      throw new MatchSessionRequestError(
-        "오늘은 공휴일이거나 취소되어 정기 세션이 없습니다.",
-        409,
-      );
-    }
-    res.json(await requireMatchSessionDetail(session.id, now));
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-app.post("/api/match-sessions", async (req, res) => {
-  try {
-    if (!(await getMemberAuthPayload(req, res))) {
-      return;
-    }
-
-    const now = new Date();
-    const { name, location, dateKey, startTime, endTime } =
-      parseCreateMatchSessionRequest(
-        req.body as Partial<CreateMatchSessionRequest> | undefined,
-        now,
-      );
-
-    await matchRepository.cleanupExpired(now);
-    // 회원 세션 시각(date)은 시작 시각과 상관없이 고른 날 00:00 KST로 고정해
-    // 같은 날 같은 이름은 (name, date) 유니크로 막는다.
-    const created = await matchRepository.createSession(
-      { name, date: kstDateKeyToDate(dateKey), location, startTime, endTime },
-      { conflictOnDuplicate: true },
-    );
-    res.status(201).json(await requireMatchSessionDetail(created.id, now));
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-app.get("/api/match-sessions/:sessionId", async (req, res) => {
-  try {
-    if (!(await getAuthPayload(req, res))) {
-      return;
-    }
-
-    const sessionId = req.params.sessionId;
-    if (!isEntityId(sessionId, "session")) {
-      throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
-    }
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    res.json(await requireMatchSessionDetail(sessionId, now));
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
 /** 0 이상 정수 쿼리 값. 숫자만으로 된 문자열이 아니거나 안전한 정수 범위를 넘으면 NaN */
 const parseUnsignedIntegerQuery = (value: unknown): number => {
   const parsed =
@@ -722,398 +463,6 @@ const parseUnsignedIntegerQuery = (value: unknown): number => {
       : NaN;
   return Number.isSafeInteger(parsed) ? parsed : NaN;
 };
-
-/** 추천 매칭 입력의 복식 평점. 게스트는 isGuest로 게스트 평점을 쓰므로 null로 넘긴다 */
-const getRecommendationDoublesRating = (member: MatchSessionMember) =>
-  member.isGuest ? null : (member.duprRating?.doubles ?? null);
-
-/** excludedPlayerIds: 생략·null이면 빈 목록, 문자열 배열이 아니면 400 */
-const parseExcludedPlayerIds = (value: unknown): string[] => {
-  if (value == null) {
-    return [];
-  }
-  if (
-    !Array.isArray(value) ||
-    value.some((id) => typeof id !== "string")
-  ) {
-    throw new MatchSessionRequestError(
-      "excludedPlayerIds는 선수 id 배열이어야 합니다.",
-      400,
-    );
-  }
-  return value as string[];
-};
-
-const RECOMMENDED_MATCH_UNAVAILABLE_MESSAGE =
-  "지금은 추천 매칭을 시작할 수 없어요.";
-
-/**
- * 추천 매칭 시작. 세션 단위 잠금 안에서 지금 상태를 다시 읽어 대기자(참여자 − 진행 중 − 제외)로 추천을 계산하고,
- * 빈 코트(MATCHMAKING_DEFAULT_COURTS − 이 세션 진행 중 경기 수)를 채울 수 있는 만큼 진행 중 경기를 한 번에 만든다.
- */
-app.post(
-  "/api/match-sessions/:sessionId/recommended-matches",
-  async (req, res) => {
-    const decoded = await getMemberAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-
-    try {
-      const sessionId = req.params.sessionId;
-      if (!isEntityId(sessionId, "session")) {
-        throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
-      }
-      const body = req.body as
-        | Partial<StartRecommendedMatchesRequest>
-        | undefined;
-      const excludedPlayerIds = parseExcludedPlayerIds(body?.excludedPlayerIds);
-
-      // 시작 시각은 진행 중 만료(2시간)·24시간 수정 기한·정기 세션 판정의 기준이라 서버 now로 정한다.
-      const now = new Date();
-      await matchRepository.cleanupExpired(now);
-
-      const response = await matchRepository.withRecommendedMatchStartLock(
-        sessionId,
-        async (): Promise<StartRecommendedMatchesResponse> => {
-          const requestedSession =
-            await matchRepository.findSessionById(sessionId);
-          if (!requestedSession) {
-            throw new MatchSessionRequestError("세션을 찾을 수 없습니다.", 404);
-          }
-          if (!isSessionOnToday(requestedSession, now)) {
-            throw new MatchSessionRequestError(
-              "오늘 세션에서만 경기를 시작할 수 있습니다.",
-              403,
-            );
-          }
-          // 정기 시간대가 아닌 정기 세션처럼 새 경기가 이 세션에 붙지 않는 때는 시작하지 않는다
-          const session = await resolveSessionForNewMatch(sessionId, now);
-          if (session?.id !== sessionId) {
-            throw new MatchSessionRequestError(
-              RECOMMENDED_MATCH_UNAVAILABLE_MESSAGE,
-              409,
-            );
-          }
-
-          const [detail, busyPlayerIds, sessionMatches, rankingSource] =
-            await Promise.all([
-              requireMatchSessionDetail(sessionId, now),
-              matchRepository.findInProgressPlayerIds(now),
-              matchRepository.findBySession(sessionId),
-              // 특수 유형은 부가 정보라 원천 조회가 실패하면 가산점·판정 없이 추천한다
-              loadRankingSource().catch((err) => {
-                console.error(
-                  "[RECOMMENDATION] 랭킹 원천 조회 실패",
-                  sessionId,
-                  err,
-                );
-                return null;
-              }),
-            ]);
-          const freeCourts =
-            MATCHMAKING_DEFAULT_COURTS -
-            sessionMatches.filter((match) => match.status === "created")
-              .length;
-          if (freeCourts <= 0) {
-            throw new MatchSessionRequestError(
-              "코트가 모두 경기 중이에요.",
-              409,
-            );
-          }
-
-          // 추천은 복식만이라 특수 유형 판정은 복식 랭킹 기준이다
-          const specialPlayers = rankingSource
-            ? buildSpecialMatchCandidatePlayers(
-                rankingSource.context,
-                "doubles",
-                detail.participants,
-              )
-            : undefined;
-          // 같은 팀·맞대결 감쇠가 경기 순서를 쓰므로 완료 시각 오름차순으로 넘긴다
-          const completedMatches: MatchmakingPlayedMatch[] = sessionMatches
-            .filter((match) => match.status === "completed")
-            .sort((a, b) => compareMatchesByRecordedAtDesc(b, a))
-            .map((match) => ({
-              teams: [
-                match.teams[0].players.map((player) => player.id),
-                match.teams[1].players.map((player) => player.id),
-              ],
-              winningTeamIndex: getWinningTeamIndex(match),
-            }));
-          const plan = recommendDoublesMatches({
-            participants: detail.participants.map((member) => ({
-              id: member.id,
-              doublesRating: getRecommendationDoublesRating(member),
-              isGuest: member.isGuest,
-              gender: member.gender,
-            })),
-            busyPlayerIds,
-            excludedPlayerIds,
-            completedMatches,
-            courts: freeCourts,
-            seed: getMatchmakingSeed(sessionId, completedMatches.length),
-            specialPlayers,
-          });
-          if (plan.courts.length === 0) {
-            throw new MatchSessionRequestError(
-              "추천할 대기 인원이 4명보다 적어요.",
-              409,
-            );
-          }
-
-          const lineups = await Promise.all(
-            plan.courts.map((court) =>
-              prepareMatchLineup(
-                undefined,
-                [
-                  { name: "Team A", playerIds: court.teams[0] },
-                  { name: "Team B", playerIds: court.teams[1] },
-                ],
-                decoded.playerId,
-              ),
-            ),
-          );
-          const result = await matchRepository.createInProgressBatch(
-            lineups.map((lineup, index) =>
-              toInProgressMatchInput({
-                requesterPlayerId: decoded.playerId,
-                lineup,
-                session,
-                location: session.location,
-                specialMatch: plan.courts[index].specialMatch,
-                now,
-              }),
-            ),
-            now,
-          );
-          if ("conflictPlayerId" in result) {
-            const lineup =
-              lineups.find((candidate) =>
-                getTeamPlayerIds(candidate.teams).includes(
-                  result.conflictPlayerId,
-                ),
-              ) ?? lineups[0];
-            throw toPlayerBusyError(lineup, result.conflictPlayerId);
-          }
-          // 경기는 이미 만들어졌으므로 안내용 기록이 실패해도 시작은 성공으로 응답한다
-          await matchRepository
-            .recordRecommendedStart(sessionId, decoded.playerId, now)
-            .catch((err) => {
-              console.error(
-                "[RECOMMENDATION] 추천 매칭 시작 기록 실패",
-                sessionId,
-                err,
-              );
-            });
-          return {
-            matches: result.matches,
-            restingPlayerIds: plan.restingPlayerIds,
-            playerStats: Object.fromEntries(
-              plan.courts
-                .flatMap((court) => court.teams.flat())
-                .flatMap((id) => {
-                  const special = specialPlayers?.get(id);
-                  return special
-                    ? [
-                        [
-                          id,
-                          {
-                            doublesRank: special.rank,
-                            winStreak: special.winStreak,
-                          },
-                        ],
-                      ]
-                    : [];
-                }),
-            ),
-          };
-        },
-      );
-      res.status(201).json(response);
-    } catch (err) {
-      const status =
-        err instanceof MatchSessionRequestError ||
-        err instanceof MatchRecordRequestError ||
-        err instanceof MatchRepositoryError
-          ? err.status
-          : 500;
-      res.status(status).json({ error: (err as Error).message });
-    }
-  },
-);
-
-app.post("/api/match-sessions/:sessionId/participants", async (req, res) => {
-  try {
-    const session = await getAuthSession(req, res);
-    if (!session) {
-      return;
-    }
-
-    const body = req.body as
-      | Partial<AddMatchSessionParticipantRequest>
-      | undefined;
-    const playerId =
-      typeof body?.playerId === "string" ? body.playerId.trim() : "";
-    if (!playerId) {
-      throw new MatchSessionRequestError("참여할 회원이 필요합니다.", 400);
-    }
-    if (!canGuestChangeParticipant(session, playerId)) {
-      return sendAuthError(res, "FORBIDDEN", GUEST_FORBIDDEN_MESSAGE);
-    }
-
-    const sessionId = req.params.sessionId;
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    await requireOpenSessionForParticipants(sessionId, now);
-    const player = await authService.getPlayerById(playerId);
-    if (!player || player.status !== "active") {
-      throw new MatchSessionRequestError(
-        "활성 회원만 참여자로 추가할 수 있습니다.",
-        400,
-      );
-    }
-    // 한 명만 추가(ON CONFLICT DO NOTHING)하므로 동시에 다른 회원을 추가해도 서로 덮어쓰지 않는다.
-    await matchRepository.addSessionParticipants(sessionId, [playerId]);
-    res.json(await requireMatchSessionDetail(sessionId, now));
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-// 세션 완료: 종료 10분 전부터 자동 완료(정기 22:00, 회원·대회는 종료 시각) 전까지 활성 회원 누구나, 이미 완료됐으면 그대로 돌려준다
-app.post("/api/match-sessions/:sessionId/complete", async (req, res) => {
-  try {
-    if (!(await getMemberAuthPayload(req, res))) {
-      return;
-    }
-    const sessionId = req.params.sessionId;
-    if (!isEntityId(sessionId, "session")) {
-      throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
-    }
-    const now = new Date();
-    const [session, activePlayersById] = await Promise.all([
-      matchRepository.completeSession(sessionId, now),
-      loadActivePlayersById(),
-    ]);
-    const [detail] = await attachTournamentPlacements([
-      toMatchSessionDetail(session, activePlayersById, now),
-    ]);
-    res.json(detail);
-  } catch (err) {
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-app.post("/api/match-sessions/:sessionId/guests", async (req, res) => {
-  try {
-    const decoded = await getMemberAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-
-    const body = req.body as Partial<AddMatchSessionGuestRequest> | undefined;
-    const username = typeof body?.username === "string" ? body.username : "";
-
-    const sessionId = req.params.sessionId;
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    await requireOpenSessionForParticipants(sessionId, now);
-    const guest = await authService.createGuestPlayer({
-      username,
-      addedByPlayerId: decoded.playerId,
-      sessionId,
-    });
-    matchRepository.notifySessionsChanged([sessionId]);
-    res.status(201).json(guest);
-  } catch (err) {
-    if (err instanceof AccountRequestError) {
-      return sendAccountRequestFailure(res, err);
-    }
-    sendMatchSessionFailure(res, err);
-  }
-});
-
-app.delete(
-  "/api/match-sessions/:sessionId/participants/:playerId",
-  async (req, res) => {
-    try {
-      const session = await getAuthSession(req, res);
-      if (!session) {
-        return;
-      }
-
-      const { sessionId, playerId } = req.params;
-      if (!canGuestChangeParticipant(session, playerId)) {
-        return sendAuthError(res, "FORBIDDEN", GUEST_FORBIDDEN_MESSAGE);
-      }
-      const now = new Date();
-      await matchRepository.cleanupExpired(now);
-      await requireOpenSessionForParticipants(sessionId, now);
-      await matchRepository.removeSessionParticipant(sessionId, playerId);
-      res.json(await requireMatchSessionDetail(sessionId, now));
-    } catch (err) {
-      sendMatchSessionFailure(res, err);
-    }
-  },
-);
-
-app.post("/api/match-sessions/:sessionId/matches", async (req, res) => {
-  const decoded = await getMemberAuthPayload(req, res);
-  if (!decoded) {
-    return;
-  }
-
-  try {
-    const sessionId = req.params.sessionId;
-    if (!isEntityId(sessionId, "session")) {
-      throw new MatchRecordRequestError("유효한 세션 ID가 필요합니다.", 400);
-    }
-    const body = req.body as Partial<StartSessionMatchRequest> | undefined;
-    const { type, teams, location, courtName } = body ?? {};
-    if (type != null && !isMatchType(type)) {
-      throw new MatchRecordRequestError("유효한 매치 타입이 필요합니다.", 400);
-    }
-    if (!Array.isArray(teams) || teams.length !== 2) {
-      throw new MatchRecordRequestError("두 팀 구성이 필요합니다.", 400);
-    }
-    // 참여자 추가 같은 쓰기 전에 400을 내도록 코트명은 먼저 검증한다.
-    const normalizedCourtName = normalizeNullableCourtName(courtName);
-
-    // 시작 시각은 진행 중 만료(2시간)·24시간 수정 기한·정기 세션 판정의 기준이라 서버 now로 정한다.
-    const now = new Date();
-    await matchRepository.cleanupExpired(now);
-    const requestedSession = await matchRepository.findSessionById(sessionId);
-    if (!requestedSession) {
-      throw new MatchRecordRequestError("세션을 찾을 수 없습니다.", 404);
-    }
-    if (!isSessionOnToday(requestedSession, now)) {
-      throw new MatchRecordRequestError(
-        "오늘 세션에서만 경기를 시작할 수 있습니다.",
-        403,
-      );
-    }
-
-    const lineup = await prepareMatchLineup(type, teams, decoded.playerId);
-    const session = await resolveSessionForNewMatch(sessionId, now);
-    const specialMatch = await judgeSpecialMatchForLineup(
-      lineup,
-      toRevengeHistoryScope(session, now),
-    );
-    const match = await startInProgressMatch({
-      requesterPlayerId: decoded.playerId,
-      lineup,
-      session,
-      location: normalizeOptionalName(location) ?? requestedSession.location,
-      courtName: normalizedCourtName ?? undefined,
-      specialMatch,
-      now,
-    });
-    res.status(201).json(match);
-  } catch (err) {
-    sendMatchRecordFailure(res, err);
-  }
-});
 
 app.get("/api/admin/match-sessions", requireAdmin, async (_req, res) => {
   try {
@@ -2432,117 +1781,6 @@ app.get("/api/session-reports/:sessionId", async (req, res) => {
       throw new RankingRequestError("세션 리포트를 찾을 수 없습니다.", 404);
     }
     res.json(report);
-  } catch (err) {
-    sendRankingFailure(res, err);
-  }
-});
-
-/** 세션 칭찬 요청의 세션: id 형식 오류 400, 없으면 404 */
-const findPraiseSession = (
-  sessions: RankingSession[],
-  sessionId: string,
-): RankingSession => {
-  if (!isEntityId(sessionId, "session")) {
-    throw new RankingRequestError("유효한 세션 ID가 필요합니다.", 400);
-  }
-  const session = sessions.find((candidate) => candidate.id === sessionId);
-  if (!session) {
-    throw new RankingRequestError("세션을 찾을 수 없습니다.", 404);
-  }
-  return session;
-};
-
-app.get("/api/match-sessions/:sessionId/praise", async (req, res) => {
-  try {
-    const decoded = await getAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-    const { context, sessions } = await loadRankingSource();
-    const session = findPraiseSession(sessions, req.params.sessionId);
-    const response: SessionPraiseResponse = buildSessionPraiseResponse(
-      context,
-      session,
-      decoded.playerId,
-      new Date(),
-    );
-    res.json(response);
-  } catch (err) {
-    sendRankingFailure(res, err);
-  }
-});
-
-app.post("/api/match-sessions/:sessionId/praise", async (req, res) => {
-  try {
-    const decoded = await getAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-    const body = req.body as Partial<SessionPraiseRequest> | undefined;
-    const targetPlayerId =
-      typeof body?.targetPlayerId === "string" ? body.targetPlayerId : "";
-    const { context, sessions } = await loadRankingSource();
-    const session = findPraiseSession(sessions, req.params.sessionId);
-    const now = new Date();
-    const current = buildSessionPraiseResponse(
-      context,
-      session,
-      decoded.playerId,
-      now,
-    );
-    if (current.status !== "open" || current.candidates.length === 0) {
-      throw new RankingRequestError("지금은 칭찬할 수 없어요.", 409);
-    }
-    if (
-      !current.candidates.some(
-        (candidate) => candidate.player.id === targetPlayerId,
-      )
-    ) {
-      throw new RankingRequestError("칭찬 후보가 아니에요.", 400);
-    }
-    const praise = {
-      sessionId: session.id,
-      voterPlayerId: decoded.playerId,
-      targetPlayerId,
-    };
-    if (
-      current.myTargetPlayerId ||
-      !(await matchRepository.createSessionPraise(praise, now))
-    ) {
-      throw new RankingRequestError("이미 칭찬했어요.", 409);
-    }
-    // 후보는 칭찬 수와 무관하므로 저장 전 계산에 방금 칭찬만 더해 돌려준다
-    const response: SessionPraiseResponse = {
-      ...current,
-      candidates: current.candidates.map((candidate) =>
-        candidate.player.id === targetPlayerId
-          ? { ...candidate, praiseCount: candidate.praiseCount + 1 }
-          : candidate,
-      ),
-      myTargetPlayerId: targetPlayerId,
-    };
-    res.json(response);
-  } catch (err) {
-    sendRankingFailure(res, err);
-  }
-});
-
-app.get("/api/me/session-praises/pending", async (req, res) => {
-  try {
-    const decoded = await getAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-    const { context, sessions } = await loadRankingSource();
-    const response: PendingSessionPraisesResponse = {
-      items: findPendingSessionPraises(
-        context,
-        sessions,
-        decoded.playerId,
-        new Date(),
-      ),
-    };
-    res.json(response);
   } catch (err) {
     sendRankingFailure(res, err);
   }
