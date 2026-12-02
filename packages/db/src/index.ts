@@ -69,6 +69,11 @@ export {
 export { PlayerSeenAchievementRepository } from "./repositories/PlayerSeenAchievementRepository";
 export { SessionPraiseRepository } from "./repositories/SessionPraiseRepository";
 export {
+  PushSubscriptionRepository,
+  type StoredPushSubscription,
+} from "./repositories/PushSubscriptionRepository";
+export { SessionReminderLogRepository } from "./repositories/SessionReminderLogRepository";
+export {
   TestDataRepository,
   isDevMockDataEnabled,
   getDevMockUsernames,
