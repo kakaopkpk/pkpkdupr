@@ -16,7 +16,7 @@
 
 | 워크플로 | 하는 일 |
 | --- | --- |
-| `ci.yml` | PR·main push 때 빌드와 테스트 |
+| `ci.yml` | PR·main push 때 lint·빌드·테스트 |
 | `supabase-deploy.yml` | GitHub Release 발행 때 DB 마이그레이션과 API 함수 배포 |
 | `pages.yml` | GitHub Release 발행 때 web·admin 빌드와 Pages 배포(앱 버전 = 릴리즈 태그) |
 | `db-keepalive.yml` | 3일마다 DB에 접속해 무료 프로젝트 일시정지를 막음 |

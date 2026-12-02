@@ -31,7 +31,7 @@
   "verify": {
     "_comment": "검증 명령. {app}은 단위의 app(없으면 verify.apps 전체)으로 치환된다. null이면 해당 검증을 스킵한다. commandsByApp={ \"<app>\": { \"<kind>\": 명령|null } } 로 앱별로 덮어쓸 수 있다(null이면 그 앱만 해당 검증을 끈다). integrationKinds=통합 검증에서 돌릴 kind(기본은 e2e 제외).",
     "commands": {
-      "lint": null,
+      "lint": "pnpm lint",
       "typecheck": null,
       "build": "pnpm build",
       "test": "pnpm --filter @pkpkdupr/api --filter @pkpkdupr/shared --filter @pkpkdupr/web test",

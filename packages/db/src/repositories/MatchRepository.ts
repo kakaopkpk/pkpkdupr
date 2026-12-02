@@ -3249,7 +3249,7 @@ export class MatchRepository {
 
     const transaction = await this.client.transaction("write");
     let committed = false;
-    let found = false;
+    let found: boolean;
     let sessionParticipantsAdded = false;
     try {
       if (targetSessionId !== undefined) {

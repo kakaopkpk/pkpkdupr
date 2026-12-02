@@ -1,6 +1,5 @@
 import type { Match } from "@pkpkdupr/shared/match";
 import type {
-  Player,
   PlayerDuprCategory,
   PlayerRatingChangeLog,
   PlayerRatingHistory,

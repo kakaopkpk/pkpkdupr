@@ -1,0 +1,507 @@
+{
+  "apps/admin-web/src/components/ui/ConfirmDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/components/ui/Dialog.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/admin-web/src/components/ui/Toast.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/context/AuthContext.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/home/useLoader.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/matches/MatchList.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/matches/MatchesPage.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/admin-web/src/pages/matches/SessionLinkBar.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/members/AddMemberDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/members/MembersPage.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/members/panelParts.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/ratings/OfficialDuprCard.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/admin-web/src/pages/sessions/CalendarDayMenu.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/sessions/PastSessionPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/admin-web/src/pages/sessions/SessionFormDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/sessions/SessionPanelParts.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/sessions/SessionsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/sessions/TournamentBracketSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/admin-web/src/pages/sessions/UpcomingSessionPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/api/src/__tests__/admin-players.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/api/src/__tests__/guests.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "apps/api/src/__tests__/incremental-match-rating.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/api/src/__tests__/match-repository.create-guest-participant.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/api/src/__tests__/official-dupr-recency.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "apps/api/src/__tests__/sensitive-response-headers.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/api/src/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/api/src/repositories/MatchRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    }
+  },
+  "apps/api/src/services/AuthService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "apps/web/src/components/BottomDock.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 3
+    }
+  },
+  "apps/web/src/components/BottomNav.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/web/src/components/BottomSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/HoldToConfirmButton.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/PullToRefreshIndicator.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/web/src/components/PushScreen.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    },
+    "react-refresh/only-export-components": {
+      "count": 5
+    }
+  },
+  "apps/web/src/components/PwaInstallPrompt.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/home/LiveMatchCard.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 3
+    }
+  },
+  "apps/web/src/components/home/RecommendedMatchSheet.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/home/useNewsFeed.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/home/usePreSessionData.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/match/LiveMatchRally.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/praise/PendingSessionPraisePopup.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/praise/SessionPraisePopup.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/AchievementBadge.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/AchievementDetailSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/AchievementsScreen.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/AvatarZoomViewer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/profile/PartnerChemistryCard.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/PlayerAchievementsDrawer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/PlayerMatchesDrawer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/ProfileHeader.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/ProfileRatingCard.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/RatingTrendChart.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/UnseenAchievementCelebration.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/profile/useProfileOverview.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/record/PickPlayersStep.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/record/RecordMatchSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/records/SessionReportParts.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/records/SessionReportShareSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/records/sessionReportShareImage.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/session/CreateSessionSheet.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/session/SessionSchedulePicker.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 3
+    }
+  },
+  "apps/web/src/components/session/useSessionParticipation.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/settings/AvatarCropScreen.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/settings/PasswordChangeDrawer.tsx": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/settings/SettingsDrawer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/web/src/components/tournament/TournamentRankCard.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/components/ui/CountUpNumber.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 4
+    }
+  },
+  "apps/web/src/components/ui/Icons.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 8
+    }
+  },
+  "apps/web/src/components/ui/MatchFilterControl.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 3
+    }
+  },
+  "apps/web/src/context/AppNavigationContext.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 2
+    }
+  },
+  "apps/web/src/context/AppUpdateContext.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/context/AuthContext.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-refresh/only-export-components": {
+      "count": 2
+    }
+  },
+  "apps/web/src/context/DataSyncContext.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 2
+    }
+  },
+  "apps/web/src/context/LiveSessionContext.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-refresh/only-export-components": {
+      "count": 7
+    }
+  },
+  "apps/web/src/context/ScreenVisibilityContext.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/context/SystemNoticeContext.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 2
+    }
+  },
+  "apps/web/src/context/TabNavigationContext.tsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/useCountUp.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/usePanelSwipe.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/usePresence.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/web/src/hooks/usePullToRefresh.ts": {
+    "react-hooks/immutability": {
+      "count": 3
+    }
+  },
+  "packages/db/src/repositories/MatchDeletionLogRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/db/src/repositories/MatchEditLogRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/db/src/repositories/MatchRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "packages/db/src/repositories/OfficialDuprAdjustmentLogRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "packages/db/src/repositories/PlayerAdminRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/db/src/repositories/PlayerCreationLogRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/db/src/repositories/PlayerRatingChangeLogRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "packages/db/src/repositories/PlayerRatingChartProjectionRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/db/src/repositories/PlayerRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "packages/db/src/repositories/PlayerStatusChangeLogRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/db/src/repositories/TestDataRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  }
+}

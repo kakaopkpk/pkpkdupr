@@ -16,7 +16,7 @@
         "build:admin": "pnpm --filter @pkpkdupr/admin-web build",
         "build:edge": "pnpm --filter @pkpkdupr/api build:edge",
         "verify:pre-push": "pnpm build",
-        "lint": "pnpm -r lint",
+        "lint": "eslint . --max-warnings 0",
         "clean": "pnpm -r --parallel clean",
         "supabase": "supabase",
         "db:start": "supabase start",
@@ -32,8 +32,14 @@
         "design:snapshot": "node scripts/design-snapshot/snapshot.mjs"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "eslint": "^10.16.0",
+        "eslint-plugin-react-hooks": "^7.1.1",
+        "eslint-plugin-react-refresh": "^0.5.8",
+        "globals": "^17.14.0",
         "playwright": "^1.65.1",
         "supabase": "^2.122.1",
-        "typescript": "^5.3.3"
+        "typescript": "^5.3.3",
+        "typescript-eslint": "^8.74.0"
     }
 }

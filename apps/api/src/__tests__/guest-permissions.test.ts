@@ -85,8 +85,7 @@ describe("게스트 로그인 쓰기 제한", () => {
     ["post", "/api/match-sessions/Scustom1/complete"],
     ["post", "/api/match-sessions/Scustom1/guests"],
   ] as const)("%s %s는 403이다", async (method, path) => {
-    const response = await request(app)
-      [method](path)
+    const response = await request(app)[method](path)
       .set("Authorization", "Bearer token")
       .send({});
 

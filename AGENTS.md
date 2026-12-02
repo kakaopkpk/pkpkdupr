@@ -47,7 +47,7 @@ pnpm build
 pnpm build:web
 pnpm build:api
 pnpm build:admin
-pnpm lint
+pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스페이스 검사
 ```
 
 - 루트 `pnpm dev`는 `supabase start`와 미적용 마이그레이션 적용을 마친 뒤 `ENABLE_DEV_MOCK_DATA=true`와 로컬 `DATABASE_URL`로 실행합니다. 세부 내용과 RLS 확인 방법은 `docs/dev-environment.md`를 따릅니다.
@@ -252,7 +252,7 @@ pnpm lint
 - 운영은 Supabase(DB·Auth·Storage·Edge Functions)와 GitHub Pages(web·admin)로 합니다.
 - DB는 Supabase Postgres입니다. 모든 테이블은 RLS on·정책 없음(기본 거부)이며, DB 접근은 서버만 합니다. Docker는 로컬 Supabase 스택에만 씁니다.
   - 예외로 `realtime.messages`에는 authenticated가 private 채널 `data-sync` broadcast를 받는 select 정책 하나만 둡니다. 보내기(insert) 정책은 없어 회원은 신호를 보낼 수 없습니다.
-- GitHub Actions `ci.yml`은 PR과 main push에서 설치·빌드·api/shared/web 테스트를 실행합니다.
+- GitHub Actions `ci.yml`은 PR과 main push에서 설치·lint·빌드·api/shared/web 테스트를 실행합니다.
 - api는 Supabase Edge Function `api`로 배포합니다(base URL `https://<project-ref>.supabase.co/functions/v1`, 경로 `/api/...`).
 - 운영 배포는 GitHub Release 발행 때만 합니다.
   - 발행하면 `supabase-deploy.yml`(`supabase db push`와 함수 배포)과 `pages.yml`(web·admin)이 릴리즈 태그 커밋으로 함께 실행됩니다. main 머지만으로는 배포되지 않습니다.
@@ -276,4 +276,7 @@ pnpm lint
 - `git add .`, `git commit -a`, reset, rebase, force push를 사용하지 않습니다.
 - 커밋 제목은 `feat:`, `fix:`, `refactor:`, `chore:` 중 하나로 시작하며 변경 성격으로 선택합니다.
 - 변경 후에는 영향 범위에 맞는 빌드/테스트를 실행합니다. web 변경은 기본적으로 `pnpm build:web`를 우선합니다.
+- lint 기존 위반은 `eslint-suppressions.json`에 기록되어 있습니다.
+  - 새 위반은 코드를 고쳐 없앱니다. `--suppress-all`·`--suppress-rule`로 기록에 더하거나 규칙을 꺼서 통과시키지 않습니다.
+  - 기록된 위반을 고치면 `pnpm lint --prune-suppressions`로 기록을 줄여 같은 PR에 넣습니다.
 - 문서(`AGENTS.md`·`docs/*.md`)는 규칙·엔드포인트 하나를 항목 한 줄로 씁니다. 조건·예외가 붙어 길어지면 하위 항목으로 쪼갭니다. 여러 사람이 같은 줄을 고쳐 충돌하지 않게 하려는 규칙입니다.
