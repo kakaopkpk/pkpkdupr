@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useReducer, useState } from "react";
 import { IoShareOutline } from "react-icons/io5";
 import { toKstDateKey } from "@pkpkdupr/shared/session";
-import { cx } from "@/components/ui/cx";
 import SystemToast from "@/components/SystemToast";
-import { PkButton, buttonPressClassName } from "@/components/ui/Button";
+import ToastCloseButton from "@/components/ToastCloseButton";
+import { PkButton } from "@/components/ui/Button";
 import { useIsSystemNoticeVisible } from "@/context/SystemNoticeContext";
 import { usePresence } from "@/hooks/usePresence";
 import {
@@ -174,16 +174,7 @@ const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({ isActive }) => {
     setDeferredPrompt(null);
   };
 
-  const closeButton = (
-    <button
-      type="button"
-      aria-label="닫기"
-      className={cx("flex size-11 shrink-0 items-center justify-center text-xl text-pk-muted touch-manipulation", buttonPressClassName)}
-      onClick={dismiss}
-    >
-      ×
-    </button>
-  );
+  const closeButton = <ToastCloseButton onClick={dismiss} />;
 
   if (presence.item === "ios-guide") {
     return (
