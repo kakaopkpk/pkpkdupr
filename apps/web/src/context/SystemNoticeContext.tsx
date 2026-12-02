@@ -9,7 +9,6 @@ import React, {
 } from "react";
 import { cx } from "@/components/ui/cx";
 import SystemToast from "@/components/SystemToast";
-import ToastCloseButton from "@/components/ToastCloseButton";
 import { PkButton, buttonPressClassName } from "@/components/ui/Button";
 import { usePresence } from "@/hooks/usePresence";
 
@@ -26,16 +25,11 @@ export interface SaveFailureNoticeOptions {
 
 export interface ToastOptions {
   message: string;
-  /** 동작 버튼 라벨(알약은 파란 글자, persistent는 카드의 PkButton). 누르면 토스트를 닫고 onAction을 부른다 */
+  /** 오른쪽 파란 동작 글자. 누르면 토스트를 닫고 onAction을 부른다 */
   actionLabel?: string;
   onAction?: () => void;
-  /** 기본 5000. persistent면 쓰지 않는다 */
+  /** 기본 5000 */
   durationMs?: number;
-  /**
-   * 자동으로 사라지지 않고 닫기 버튼이 붙는 카드 토스트. hideToast(key)나 닫기·동작 버튼으로만 사라진다.
-   * 저장 실패·일반 토스트가 뜨면 그동안 가려졌다가 그것이 사라지면 다시 보인다. 한 번에 하나만 둔다
-   */
-  persistent?: { key: string; onDismiss?: () => void };
 }
 
 export interface SystemNoticeContextValue {
@@ -46,8 +40,6 @@ export interface SystemNoticeContextValue {
   showSaveFailure: (options: SaveFailureNoticeOptions) => void;
   /** 하단 바 위 알약 토스트. 새로 띄우면 이전 토스트를 바꾼다. 저장 실패 알림이 떠 있는 동안은 가려진다 */
   showToast: (options: ToastOptions) => void;
-  /** key가 같은 persistent 토스트를 걷는다(닫기 콜백은 부르지 않는다) */
-  hideToast: (key: string) => void;
 }
 
 type ShownToast = ToastOptions & { id: number };
@@ -67,24 +59,6 @@ const SystemNoticeContext = createContext<SystemNoticeContextValue | null>(
 /** 하단 토스트 우선순위(저장 실패·일반 토스트 > 업데이트 > 홈 화면 추가) 판단용 */
 const SystemNoticeVisibleContext = createContext(false);
 
-/** 일반 알약 토스트의 동작 글자 */
-const PillToastAction: React.FC<{
-  shown: ShownToast;
-  onAction: (shown: ShownToast) => void;
-}> = ({ shown, onAction }) =>
-  shown.actionLabel ? (
-    <button
-      type="button"
-      onClick={() => onAction(shown)}
-      className={cx(
-        "h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary",
-        buttonPressClassName,
-      )}
-    >
-      {shown.actionLabel}
-    </button>
-  ) : null;
-
 export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -98,10 +72,6 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   // id는 같은 내용을 다시 띄워도 표시 시간을 새로 세기 위해 쓴다
   const [toast, setToast] = useState<ShownToast | null>(null);
   const toastIdRef = useRef(0);
-  // persistent 토스트는 저장 실패·일반 토스트에 가려질 뿐 따로 남는다
-  const [persistentToast, setPersistentToast] = useState<ShownToast | null>(
-    null,
-  );
 
   const showSaveFailure = useCallback((options: SaveFailureNoticeOptions) => {
     saveFailureRef.current = options;
@@ -111,22 +81,7 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const showToast = useCallback((options: ToastOptions) => {
     toastIdRef.current += 1;
-    const shown = { ...options, id: toastIdRef.current };
-    if (options.persistent) {
-      setPersistentToast((current) =>
-        current?.persistent?.key === options.persistent?.key
-          ? current
-          : shown,
-      );
-    } else {
-      setToast(shown);
-    }
-  }, []);
-
-  const hideToast = useCallback((key: string) => {
-    setPersistentToast((current) =>
-      current?.persistent?.key === key ? null : current,
-    );
+    setToast({ ...options, id: toastIdRef.current });
   }, []);
 
   useEffect(() => {
@@ -140,18 +95,10 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
 
-  const closePersistentToast = (shown: ShownToast) =>
-    setPersistentToast((current) => (current?.id === shown.id ? null : current));
-
-  const handleToastAction = (shown: ShownToast) => {
+  const handleToastAction = () => {
+    const onAction = toast?.onAction;
     setToast(null);
-    closePersistentToast(shown);
-    shown.onAction?.();
-  };
-
-  const handlePersistentDismiss = (shown: ShownToast) => {
-    closePersistentToast(shown);
-    shown.persistent?.onDismiss?.();
+    onAction?.();
   };
 
   useEffect(() => {
@@ -188,10 +135,9 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const shownToast = toast ?? persistentToast;
   const toastNotice = useMemo<NoticeItem | null>(
-    () => (shownToast ? { kind: "toast", toast: shownToast } : null),
-    [shownToast],
+    () => (toast ? { kind: "toast", toast } : null),
+    [toast],
   );
   // 다른 알림으로 바뀌면(저장 실패 ↔ 일반, 일반 토스트 id 변경) 이전 것은 퇴장 없이 바로 바뀐다
   const activeNotice = saveFailure ? SAVE_FAILURE_NOTICE : toastNotice;
@@ -199,11 +145,9 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     key: activeNotice ? getNoticeKey(activeNotice) : undefined,
   });
 
-  const noticeToast = notice?.item.kind === "toast" ? notice.item.toast : null;
-
   const value = useMemo<SystemNoticeContextValue>(
-    () => ({ showSaveFailure, showToast, hideToast }),
-    [showSaveFailure, showToast, hideToast],
+    () => ({ showSaveFailure, showToast }),
+    [showSaveFailure, showToast],
   );
 
   return (
@@ -231,46 +175,25 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
             저장하지 못했어요
           </SystemToast>
         ) : notice?.item.kind === "toast" ? (
-          noticeToast?.persistent ? (
-            // 닫을 때까지 남는 안내는 설치 안내와 같은 카드 모양
-            <SystemToast
-              key={notice.key}
-              className="z-[1000]"
-              isExiting={notice.isExiting}
-              actions={
-                <>
-                  {notice.item.toast.actionLabel ? (
-                    <PkButton
-                      size="md"
-                      onClick={() => handleToastAction(noticeToast)}
-                    >
-                      {notice.item.toast.actionLabel}
-                    </PkButton>
-                  ) : null}
-                  <ToastCloseButton
-                    onClick={() => handlePersistentDismiss(noticeToast)}
-                  />
-                </>
-              }
-            >
-              {notice.item.toast.message}
-            </SystemToast>
-          ) : (
-            <SystemToast
-              key={notice.key}
-              variant="pill"
-              className="z-[1000]"
-              isExiting={notice.isExiting}
-              actions={
-                <PillToastAction
-                  shown={notice.item.toast}
-                  onAction={handleToastAction}
-                />
-              }
-            >
-              {notice.item.toast.message}
-            </SystemToast>
-          )
+          <SystemToast
+            key={notice.key}
+            variant="pill"
+            className="z-[1000]"
+            isExiting={notice.isExiting}
+            actions={
+              notice.item.toast.actionLabel ? (
+                <button
+                  type="button"
+                  onClick={handleToastAction}
+                  className={cx("h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary", buttonPressClassName)}
+                >
+                  {notice.item.toast.actionLabel}
+                </button>
+              ) : null
+            }
+          >
+            {notice.item.toast.message}
+          </SystemToast>
         ) : null}
       </SystemNoticeVisibleContext.Provider>
     </SystemNoticeContext.Provider>

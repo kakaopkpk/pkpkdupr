@@ -380,38 +380,3 @@ export const regularSessionSkips = pgTable("regular_session_skips", {
   reason: varchar("reason", { length: 16 }).notNull(),
   createdAt: unixTimestamp("created_at").notNull(),
 });
-
-/** 회원 기기의 Web Push 구독. endpoint가 기본키이고 회원은 기기마다 여러 건을 가진다. 회원이 지워지면 함께 지워진다 */
-export const pushSubscriptions = pgTable(
-  "push_subscriptions",
-  {
-    endpoint: text("endpoint").primaryKey(),
-    playerId: id("player_id").notNull(),
-    p256dh: text("p256dh").notNull(),
-    auth: text("auth").notNull(),
-    createdAt: unixTimestamp("created_at").notNull(),
-  },
-  (table) => ({
-    playerIdIndex: index("push_subscriptions_player_id_idx").on(table.playerId),
-  }),
-);
-
-/** 정기 세션 알림 발송 기록. (세션, 회원, 종류 day_before|same_day)마다 한 번만 보낸다. 세션·회원이 지워지면 함께 지워진다 */
-export const sessionReminderLogs = pgTable(
-  "session_reminder_logs",
-  {
-    sessionId: id("session_id").notNull(),
-    playerId: id("player_id").notNull(),
-    kind: varchar("kind", { length: 16 }).notNull(),
-    sentAt: unixTimestamp("sent_at").notNull(),
-  },
-  (table) => ({
-    pk: primaryKey({
-      name: "session_reminder_logs_pkey",
-      columns: [table.sessionId, table.playerId, table.kind],
-    }),
-    playerIdIndex: index("session_reminder_logs_player_id_idx").on(
-      table.playerId,
-    ),
-  }),
-);

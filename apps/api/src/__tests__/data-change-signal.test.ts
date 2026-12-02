@@ -20,9 +20,6 @@ describe("resolveDataChangeKinds", () => {
     ["OPTIONS", "/api/matches"],
     ["POST", "/api/me/achievements/seen"],
     ["POST", "/api/me/password-changed/"],
-    ["PUT", "/api/me/push-subscriptions"],
-    ["DELETE", "/api/me/push-subscriptions"],
-    ["POST", "/api/cron/session-reminders"],
     ["POST", "/api/admin/players/P1/official-dupr/preview"],
     ["POST", "/health"],
   ])("%s %s는 신호를 보내지 않는다", (method, path) => {

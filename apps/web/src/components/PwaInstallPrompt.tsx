@@ -1,24 +1,33 @@
 import React, { useEffect, useMemo, useReducer, useState } from "react";
 import { IoShareOutline } from "react-icons/io5";
 import { toKstDateKey } from "@pkpkdupr/shared/session";
+import { cx } from "@/components/ui/cx";
 import SystemToast from "@/components/SystemToast";
-import ToastCloseButton from "@/components/ToastCloseButton";
-import { PkButton } from "@/components/ui/Button";
+import { PkButton, buttonPressClassName } from "@/components/ui/Button";
 import { useIsSystemNoticeVisible } from "@/context/SystemNoticeContext";
 import { usePresence } from "@/hooks/usePresence";
-import {
-  isIosLike,
-  isMobileInstallTarget,
-  isStandaloneDisplay,
-} from "@/lib/pwaDisplay";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
+const isStandaloneDisplay = () =>
+  window.matchMedia("(display-mode: standalone)").matches ||
+  window.matchMedia("(display-mode: fullscreen)").matches ||
+  window.matchMedia("(display-mode: minimal-ui)").matches ||
+  ("standalone" in window.navigator &&
+    Boolean(
+      (window.navigator as Navigator & { standalone?: boolean }).standalone,
+    ));
+
 const isLocalhost = () =>
   ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+
+const isIosLike = () =>
+  /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
+  (window.navigator.platform === "MacIntel" &&
+    window.navigator.maxTouchPoints > 1);
 
 const isSafari = () => {
   const userAgent = window.navigator.userAgent;
@@ -30,6 +39,10 @@ const isSafari = () => {
 };
 
 const isIosSafari = () => isIosLike() && isSafari();
+
+const isAndroidLike = () => /android/i.test(window.navigator.userAgent);
+
+const isMobileInstallTarget = () => isIosLike() || isAndroidLike();
 
 // 닫거나 추가한 KST 날짜를 기억해 그날은 다시 띄우지 않는다
 const INSTALL_PROMPT_DISMISSED_DATE_STORAGE_KEY =
@@ -174,7 +187,16 @@ const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({ isActive }) => {
     setDeferredPrompt(null);
   };
 
-  const closeButton = <ToastCloseButton onClick={dismiss} />;
+  const closeButton = (
+    <button
+      type="button"
+      aria-label="닫기"
+      className={cx("flex size-11 shrink-0 items-center justify-center text-xl text-pk-muted touch-manipulation", buttonPressClassName)}
+      onClick={dismiss}
+    >
+      ×
+    </button>
+  );
 
   if (presence.item === "ios-guide") {
     return (

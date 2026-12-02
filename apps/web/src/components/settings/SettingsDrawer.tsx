@@ -23,7 +23,6 @@ import { useLayerDepth } from "@/hooks/useLayerDepth";
 import { createAvatarSourceUrl } from "@/utils/avatar";
 import AvatarCropScreen from "./AvatarCropScreen";
 import PasswordChangeDrawer from "./PasswordChangeDrawer";
-import PushNotificationSettings from "./PushNotificationSettings";
 import { type StatusEditInput, StatusEditSheetBody } from "./StatusEditSheet";
 import { isNetworkError } from "@/lib/errors";
 import { getSaveErrorMessage } from "./saveFailure";
@@ -47,7 +46,7 @@ const SettingsGroup: React.FC<{
   </Section>
 );
 
-/** 전역 설정: 프로필·계정·피클볼·알림·앱 그룹과 로그아웃 */
+/** 전역 설정: 프로필·계정·피클볼·앱 그룹과 로그아웃 */
 export default function SettingsDrawer({
   isOpen,
   tabKey,
@@ -295,8 +294,6 @@ export default function SettingsDrawer({
           <SettingsGroup label="피클볼">
             <ListRow label="기본 규칙" onPress={openRulesGuide} />
           </SettingsGroup>
-
-          <PushNotificationSettings isOpen={isOpen} />
 
           <SettingsGroup label="앱">
             <div className="flex min-h-[52px] items-center gap-3">
