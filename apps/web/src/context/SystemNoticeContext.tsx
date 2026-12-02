@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { cx } from "@/components/ui/cx";
 import SystemToast from "@/components/SystemToast";
+import ToastCloseButton from "@/components/ToastCloseButton";
 import { PkButton, buttonPressClassName } from "@/components/ui/Button";
 import { usePresence } from "@/hooks/usePresence";
 
@@ -25,13 +26,13 @@ export interface SaveFailureNoticeOptions {
 
 export interface ToastOptions {
   message: string;
-  /** 오른쪽 파란 동작 글자. 누르면 토스트를 닫고 onAction을 부른다 */
+  /** 동작 버튼 라벨(알약은 파란 글자, persistent는 카드의 PkButton). 누르면 토스트를 닫고 onAction을 부른다 */
   actionLabel?: string;
   onAction?: () => void;
   /** 기본 5000. persistent면 쓰지 않는다 */
   durationMs?: number;
   /**
-   * 자동으로 사라지지 않고 닫기 버튼이 붙는 토스트. hideToast(key)나 닫기·동작 버튼으로만 사라진다.
+   * 자동으로 사라지지 않고 닫기 버튼이 붙는 카드 토스트. hideToast(key)나 닫기·동작 버튼으로만 사라진다.
    * 저장 실패·일반 토스트가 뜨면 그동안 가려졌다가 그것이 사라지면 다시 보인다. 한 번에 하나만 둔다
    */
   persistent?: { key: string; onDismiss?: () => void };
@@ -66,39 +67,23 @@ const SystemNoticeContext = createContext<SystemNoticeContextValue | null>(
 /** 하단 토스트 우선순위(저장 실패·일반 토스트 > 업데이트 > 홈 화면 추가) 판단용 */
 const SystemNoticeVisibleContext = createContext(false);
 
-const ToastActions: React.FC<{
+/** 일반 알약 토스트의 동작 글자 */
+const PillToastAction: React.FC<{
   shown: ShownToast;
   onAction: (shown: ShownToast) => void;
-  onDismiss: (shown: ShownToast) => void;
-}> = ({ shown, onAction, onDismiss }) => (
-  <>
-    {shown.actionLabel ? (
-      <button
-        type="button"
-        onClick={() => onAction(shown)}
-        className={cx(
-          "h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary",
-          buttonPressClassName,
-        )}
-      >
-        {shown.actionLabel}
-      </button>
-    ) : null}
-    {shown.persistent ? (
-      <button
-        type="button"
-        aria-label="닫기"
-        onClick={() => onDismiss(shown)}
-        className={cx(
-          "flex size-11 shrink-0 items-center justify-center text-xl text-pk-muted touch-manipulation",
-          buttonPressClassName,
-        )}
-      >
-        ×
-      </button>
-    ) : null}
-  </>
-);
+}> = ({ shown, onAction }) =>
+  shown.actionLabel ? (
+    <button
+      type="button"
+      onClick={() => onAction(shown)}
+      className={cx(
+        "h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary",
+        buttonPressClassName,
+      )}
+    >
+      {shown.actionLabel}
+    </button>
+  ) : null;
 
 export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -214,6 +199,8 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     key: activeNotice ? getNoticeKey(activeNotice) : undefined,
   });
 
+  const noticeToast = notice?.item.kind === "toast" ? notice.item.toast : null;
+
   const value = useMemo<SystemNoticeContextValue>(
     () => ({ showSaveFailure, showToast, hideToast }),
     [showSaveFailure, showToast, hideToast],
@@ -244,21 +231,46 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
             저장하지 못했어요
           </SystemToast>
         ) : notice?.item.kind === "toast" ? (
-          <SystemToast
-            key={notice.key}
-            variant="pill"
-            className="z-[1000]"
-            isExiting={notice.isExiting}
-            actions={
-              <ToastActions
-                shown={notice.item.toast}
-                onAction={handleToastAction}
-                onDismiss={handlePersistentDismiss}
-              />
-            }
-          >
-            {notice.item.toast.message}
-          </SystemToast>
+          noticeToast?.persistent ? (
+            // 닫을 때까지 남는 안내는 설치 안내와 같은 카드 모양
+            <SystemToast
+              key={notice.key}
+              className="z-[1000]"
+              isExiting={notice.isExiting}
+              actions={
+                <>
+                  {notice.item.toast.actionLabel ? (
+                    <PkButton
+                      size="md"
+                      onClick={() => handleToastAction(noticeToast)}
+                    >
+                      {notice.item.toast.actionLabel}
+                    </PkButton>
+                  ) : null}
+                  <ToastCloseButton
+                    onClick={() => handlePersistentDismiss(noticeToast)}
+                  />
+                </>
+              }
+            >
+              {notice.item.toast.message}
+            </SystemToast>
+          ) : (
+            <SystemToast
+              key={notice.key}
+              variant="pill"
+              className="z-[1000]"
+              isExiting={notice.isExiting}
+              actions={
+                <PillToastAction
+                  shown={notice.item.toast}
+                  onAction={handleToastAction}
+                />
+              }
+            >
+              {notice.item.toast.message}
+            </SystemToast>
+          )
         ) : null}
       </SystemNoticeVisibleContext.Provider>
     </SystemNoticeContext.Provider>
