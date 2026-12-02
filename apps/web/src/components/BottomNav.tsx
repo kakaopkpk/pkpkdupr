@@ -90,6 +90,7 @@ import {
   completeMatchSession,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
+import { isOpenHomeMessage } from "@/lib/pushSubscription";
 import { syncRulesGuideCompletion } from "@/lib/rulesGuideCompletion";
 import { useDimmedThemeColor } from "@/lib/themeColor";
 import Home from "@/pages/Home";
@@ -617,6 +618,18 @@ const BottomNavShell: React.FC = () => {
   useEffect(() => {
     selectedTabRef.current = selectedTab;
   }, [selectedTab]);
+
+  // 정기 세션 알림을 누르면 서비스 워커(public/push-handler.js)가 열린 앱 창에 홈을 보이라고 알린다
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (isOpenHomeMessage(event.data)) selectTab("home");
+    };
+    navigator.serviceWorker.addEventListener("message", handleMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", handleMessage);
+    };
+  }, [selectTab]);
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {

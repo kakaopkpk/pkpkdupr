@@ -15,6 +15,8 @@ import {
   PlayerSeenAchievementRepository,
   SessionPraiseRepository,
   PlayerStatusChangeLogRepository,
+  PushSubscriptionRepository,
+  SessionReminderLogRepository,
   RatingWriteLock,
   RecommendedMatchStartLock,
   TestDataRepository,
@@ -52,6 +54,8 @@ export const db: {
   playerRatingChartProjections: PlayerRatingChartProjectionRepository;
   playerSeenAchievements: PlayerSeenAchievementRepository;
   sessionPraises: SessionPraiseRepository;
+  pushSubscriptions: PushSubscriptionRepository;
+  sessionReminderLogs: SessionReminderLogRepository;
   officialDuprAdjustmentLogs: OfficialDuprAdjustmentLogRepository;
   matches: MatchRepository;
   matchDeletionLogs: MatchDeletionLogRepository;
@@ -70,6 +74,8 @@ export const db: {
   ),
   playerSeenAchievements: new PlayerSeenAchievementRepository(client),
   sessionPraises: new SessionPraiseRepository(client),
+  pushSubscriptions: new PushSubscriptionRepository(client),
+  sessionReminderLogs: new SessionReminderLogRepository(client),
   officialDuprAdjustmentLogs: new OfficialDuprAdjustmentLogRepository(
     drizzleDb,
   ),

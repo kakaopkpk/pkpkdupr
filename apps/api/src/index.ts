@@ -137,6 +137,12 @@ import type {
 } from "@pkpkdupr/shared/ranking";
 import type { NewsFeedResponse } from "@pkpkdupr/shared/newsFeed";
 import type {
+  PushPublicKeyResponse,
+  PushSubscriptionDeleteRequest,
+  PushSubscriptionRequest,
+  SessionRemindersCronResponse,
+} from "@pkpkdupr/shared/push";
+import type {
   PendingSessionPraisesResponse,
   SessionPraiseRequest,
   SessionPraiseResponse,
@@ -237,10 +243,17 @@ import {
   type CalendarSessionSnapshot,
 } from "./services/SessionCalendarSync";
 import {
-  isCronSecretMatch,
   RegularSessionCronError,
   runRegularSessionCron,
 } from "./services/RegularSessionCron";
+import { requireCronSecret } from "./middleware/cronSecret";
+import { runSessionReminderCron } from "./services/SessionReminderCron";
+import {
+  getEnvVapidPublicKey,
+  getEnvWebPushSender,
+  PUSH_ENDPOINT_MAX_LENGTH,
+  PUSH_KEY_MAX_LENGTH,
+} from "./services/WebPushClient";
 
 const app: express.Express = express();
 const PORT = process.env.PORT || 4000;
@@ -3140,19 +3153,9 @@ app.delete(
 /**
  * Supabase Cron 작업 regular-sessions가 매일 KST 04:00에 부른다. 오늘부터 4주 안의 정기 회차를 공휴일·정기 쉬는 날을 빼고 미리 만들고,
  * 다가오는 세션의 구글 캘린더 일정을 현재 상태로 다시 쓴다(변경 때 반영이 빠진 일정을 하루 안에 맞춘다).
- * 헤더 x-cron-secret을 함수 secret CRON_SECRET과 비교한다.
+ * 헤더 x-cron-secret을 함수 secret CRON_SECRET과 비교한다(requireCronSecret).
  */
-app.post("/api/cron/regular-sessions", async (req, res) => {
-  const expectedSecret = process.env.CRON_SECRET?.trim();
-  if (!expectedSecret) {
-    console.error("[CRON] CRON_SECRET이 설정되지 않았습니다.");
-    return res.status(503).json({ error: "예약 작업이 설정되지 않았습니다." });
-  }
-  const providedSecret = req.get("x-cron-secret");
-  if (!providedSecret || !isCronSecretMatch(providedSecret, expectedSecret)) {
-    return res.status(401).json({ error: "인증이 필요합니다." });
-  }
-
+app.post("/api/cron/regular-sessions", requireCronSecret, async (_req, res) => {
   const now = new Date();
   let status = 200;
   let body: RegularSessionsCronResponse | { error: string };
@@ -3184,6 +3187,36 @@ app.post("/api/cron/regular-sessions", async (req, res) => {
   }
 
   res.status(status).json(body);
+});
+
+/**
+ * Supabase Cron 작업 session-reminders가 매일 KST 10:00에 부른다. 내일 정기 세션의 하루 전 알림과
+ * 오늘 정기 세션의 당일 알림(세션 시작 전만)을 미참여 활성 정회원의 푸시 구독으로 보낸다(docs/product.md "알림").
+ * Edge가 응답 뒤 작업을 끊으므로 발송을 다 마친 뒤 응답한다.
+ */
+app.post("/api/cron/session-reminders", requireCronSecret, async (_req, res) => {
+  const sender = getEnvWebPushSender();
+  if (!sender) {
+    console.error("[CRON] VAPID 설정이 없어 세션 알림을 보내지 않습니다.");
+    return res.status(503).json({ error: "알림이 설정되지 않았습니다." });
+  }
+
+  try {
+    const body: SessionRemindersCronResponse = await runSessionReminderCron({
+      now: new Date(),
+      sender,
+      findSessionsByDateKey: (dateKey) =>
+        matchRepository.findSessionsByDateKey(dateKey),
+      getActivePlayers: () => authService.getPublicPlayers(),
+      subscriptions: db.pushSubscriptions,
+      reminderLogs: db.sessionReminderLogs,
+    });
+    console.log("[CRON] 세션 알림 예약 작업 완료", JSON.stringify(body));
+    res.json(body);
+  } catch (err) {
+    console.error("[CRON] 세션 알림 예약 작업 실패", err);
+    res.status(500).json({ error: "세션 알림을 보내지 못했습니다." });
+  }
 });
 
 app.post("/api/admin/matches/batch", requireAdmin, async (req, res) => {
@@ -4430,6 +4463,93 @@ app.get("/api/me/achievements/unseen", async (req, res) => {
     res.json(response);
   } catch (err) {
     sendRankingFailure(res, err);
+  }
+});
+
+/** 정기 세션 알림 구독에 쓰는 VAPID 공개키. 설정이 없으면 null(알림 꺼짐) */
+app.get("/api/push/public-key", async (req, res) => {
+  if (!(await getAuthPayload(req, res))) {
+    return;
+  }
+  const response: PushPublicKeyResponse = { publicKey: getEnvVapidPublicKey() };
+  res.json(response);
+});
+
+const isNonEmptyString = (value: unknown, maxLength: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= maxLength;
+
+const isHttpsUrl = (value: string) => {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+/** 구독 등록 요청. endpoint가 https URL이 아니거나 키가 빈 문자열이면 null */
+const parsePushSubscriptionRequest = (
+  body: unknown,
+): PushSubscriptionRequest | null => {
+  const { endpoint, keys } = (body ?? {}) as Partial<PushSubscriptionRequest>;
+  if (
+    !isNonEmptyString(endpoint, PUSH_ENDPOINT_MAX_LENGTH) ||
+    !isHttpsUrl(endpoint) ||
+    !isNonEmptyString(keys?.p256dh, PUSH_KEY_MAX_LENGTH) ||
+    !isNonEmptyString(keys?.auth, PUSH_KEY_MAX_LENGTH)
+  ) {
+    return null;
+  }
+  return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
+};
+
+/**
+ * 이 기기 푸시 구독 등록. endpoint 기준 upsert라 여러 번 불러도 한 건이고,
+ * 다른 회원에게 묶인 endpoint면 요청자에게로 옮긴다(같은 기기에서 다른 회원이 로그인). 게스트는 403
+ */
+app.put("/api/me/push-subscriptions", async (req, res) => {
+  try {
+    const decoded = await getMemberAuthPayload(req, res);
+    if (!decoded) {
+      return;
+    }
+    const subscription = parsePushSubscriptionRequest(req.body);
+    if (!subscription) {
+      return res.status(400).json({ error: "알림 구독 정보가 올바르지 않습니다." });
+    }
+
+    await db.pushSubscriptions.upsert(
+      {
+        endpoint: subscription.endpoint,
+        playerId: decoded.playerId,
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+      },
+      new Date(),
+    );
+    res.status(204).end();
+  } catch (err) {
+    console.error("[PUSH] 구독 저장 실패", err);
+    res.status(500).json({ error: "알림 구독을 저장하지 못했습니다." });
+  }
+});
+
+/** 이 기기 푸시 구독 해제. 요청자의 그 endpoint만 지우고, 없으면 그대로 204(멱등) */
+app.delete("/api/me/push-subscriptions", async (req, res) => {
+  try {
+    const decoded = await getAuthPayload(req, res);
+    if (!decoded) {
+      return;
+    }
+    const { endpoint } = (req.body ?? {}) as Partial<PushSubscriptionDeleteRequest>;
+    if (!isNonEmptyString(endpoint, PUSH_ENDPOINT_MAX_LENGTH)) {
+      return res.status(400).json({ error: "알림 구독 정보가 올바르지 않습니다." });
+    }
+
+    await db.pushSubscriptions.deleteForPlayer(decoded.playerId, endpoint);
+    res.status(204).end();
+  } catch (err) {
+    console.error("[PUSH] 구독 삭제 실패", err);
+    res.status(500).json({ error: "알림 구독을 지우지 못했습니다." });
   }
 });
 

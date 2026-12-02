@@ -14,6 +14,10 @@ import type {
 import { apiFetch } from "@/lib/api";
 import { ACCOUNT_NOT_LINKED_NOTICE } from "@/lib/authMessages";
 import {
+  releasePushSubscriptionOnLogout,
+  resyncPushSubscription,
+} from "@/lib/pushSubscription";
+import {
   getAccessToken,
   signOut,
   supabase,
@@ -403,8 +407,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const logout = async () => {
+    // 이 기기에서 다음에 로그인한 다른 회원에게 알림이 가지 않게, 토큰이 있는 signOut 전에 구독을 지운다
+    await releasePushSubscriptionOnLogout();
     await endSession();
   };
+
+  // 정회원이 앱을 열면 이 기기 알림 구독을 서버에 조용히 다시 등록한다(서버 행이 빠졌거나 다른 회원에게 묶인 경우)
+  const authenticatedMemberId =
+    status === "authenticated" && player && !player.isGuest ? player.id : null;
+  useEffect(() => {
+    if (!authenticatedMemberId) return;
+    void resyncPushSubscription();
+  }, [authenticatedMemberId]);
 
   const clearNotice = useCallback(() => setNotice(null), []);
 
