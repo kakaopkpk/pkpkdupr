@@ -11,14 +11,6 @@ import { db } from "../db";
 
 const completedAt = new Date("2026-08-01T10:00:00.000Z");
 
-const createState = (rating: number): StoredPlayerDupr => ({
-  rating: { singles: rating, doubles: rating },
-  metrics: {
-    singles: { confidence: 50, accuracy: null },
-    doubles: { confidence: 50, accuracy: null },
-  },
-});
-
 const createPlayer = (id: string, rating: number): Player & {
   authUserId: string | null;
 } => ({

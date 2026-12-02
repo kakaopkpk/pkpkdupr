@@ -783,8 +783,7 @@ describe("비관리자", () => {
     const add = vi.spyOn(db.matches, "addRegularSessionCancellation");
     const remove = vi.spyOn(db.matches, "deleteRegularSessionCancellation");
 
-    const response = await request(app)
-      [method](path)
+    const response = await request(app)[method](path)
       .set("Authorization", "Bearer member-token")
       .send({ name: "x", dateKey: "2026-11-16" });
 

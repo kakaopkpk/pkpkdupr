@@ -1317,8 +1317,7 @@ describe("삭제된 합의·자동 합의 라우트", () => {
     ["post", "/api/matches/match-001/rejection"],
     ["post", "/api/internal/cron/auto-approvals"],
   ] as const)("%s %s는 404를 반환한다", async (method, path) => {
-    const response = await request(app)
-      [method](path)
+    const response = await request(app)[method](path)
       .set("Authorization", "Bearer test-token")
       .set("x-cron-secret", "any");
 

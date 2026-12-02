@@ -77,7 +77,6 @@ import { isEntityId } from "@pkpkdupr/shared/entityId";
 import {
   computeCurrentWinStreaks,
   WIN_STREAK_MIN,
-  type WinStreakMatch,
 } from "@pkpkdupr/shared/streak";
 import {
   hasSpecialMatchOutcome,
