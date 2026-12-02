@@ -67,6 +67,9 @@ type FetchLike = typeof fetch;
 
 const textEncoder = new TextEncoder();
 
+/** Web Crypto·fetch가 받는 ArrayBuffer 기반 바이트 */
+type Bytes = Uint8Array<ArrayBuffer>;
+
 const toBase64Url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) {
@@ -76,7 +79,7 @@ const toBase64Url = (bytes: Uint8Array): string => {
 };
 
 /** base64url(또는 표준 base64) 문자열을 바이트로 바꾼다. 형식이 아니면 null */
-export const fromBase64Url = (value: string): Uint8Array | null => {
+export const fromBase64Url = (value: string): Bytes | null => {
   const normalized = value.trim().replace(/-/g, "+").replace(/_/g, "/");
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
     return null;
@@ -95,7 +98,7 @@ export const fromBase64Url = (value: string): Uint8Array | null => {
   }
 };
 
-const concatBytes = (...parts: Uint8Array[]): Uint8Array => {
+const concatBytes = (...parts: Uint8Array[]): Bytes => {
   const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
   for (const part of parts) {
@@ -105,7 +108,7 @@ const concatBytes = (...parts: Uint8Array[]): Uint8Array => {
   return result;
 };
 
-const isUncompressedP256Point = (bytes: Uint8Array | null): bytes is Uint8Array =>
+const isUncompressedP256Point = (bytes: Bytes | null): bytes is Bytes =>
   bytes !== null &&
   bytes.length === UNCOMPRESSED_P256_POINT_LENGTH &&
   bytes[0] === 0x04;
@@ -192,11 +195,11 @@ const createVapidJwt = async (
 };
 
 const hkdf = async (
-  salt: Uint8Array,
-  inputKeyMaterial: Uint8Array,
-  info: Uint8Array,
+  salt: Bytes,
+  inputKeyMaterial: Bytes,
+  info: Bytes,
   length: number,
-): Promise<Uint8Array> => {
+): Promise<Bytes> => {
   const key = await crypto.subtle.importKey("raw", inputKeyMaterial, "HKDF", false, [
     "deriveBits",
   ]);
@@ -216,7 +219,7 @@ const hkdf = async (
 export const encryptWebPushPayload = async (
   subscription: Pick<WebPushSubscription, "p256dh" | "auth">,
   payload: Uint8Array,
-): Promise<Uint8Array> => {
+): Promise<Bytes> => {
   const userAgentPublicKey = fromBase64Url(subscription.p256dh);
   const authSecret = fromBase64Url(subscription.auth);
   if (!isUncompressedP256Point(userAgentPublicKey)) {
@@ -352,7 +355,7 @@ export const createWebPushSender = (
         return { ok: false, status: null, expired: false, message: "endpoint가 URL이 아닙니다." };
       }
 
-      let body: Uint8Array;
+      let body: Bytes;
       let jwt: string;
       try {
         [body, jwt] = await Promise.all([

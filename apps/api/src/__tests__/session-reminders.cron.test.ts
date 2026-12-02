@@ -34,10 +34,12 @@ const VAPID_SUBJECT = "https://club.example.com/pkpkdupr/";
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
 
+type Bytes = Uint8Array<ArrayBuffer>;
+
 const toBase64Url = (bytes: Uint8Array) =>
   Buffer.from(bytes).toString("base64url");
 
-const concatBytes = (...parts: Uint8Array[]) => {
+const concatBytes = (...parts: Uint8Array[]): Bytes => {
   const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
   for (const part of parts) {
@@ -67,8 +69,8 @@ const createVapidConfig = async (): Promise<VapidConfig> => {
 /** 브라우저(user agent) 쪽 구독 키. 받은 본문을 복호화해 확인하는 데 쓴다 */
 interface UserAgentKeys {
   privateKey: CryptoKey;
-  publicKey: Uint8Array;
-  authSecret: Uint8Array;
+  publicKey: Bytes;
+  authSecret: Bytes;
   p256dh: string;
   auth: string;
 }
@@ -93,9 +95,9 @@ const createUserAgentKeys = async (): Promise<UserAgentKeys> => {
 };
 
 const hkdf = async (
-  salt: Uint8Array,
-  ikm: Uint8Array,
-  info: Uint8Array,
+  salt: Bytes,
+  ikm: Bytes,
+  info: Bytes,
   length: number,
 ) => {
   const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
@@ -110,7 +112,7 @@ const hkdf = async (
 
 /** RFC 8291 수신 쪽 복호화(브라우저가 하는 일) */
 const decryptWebPushBody = async (
-  body: Uint8Array,
+  body: Bytes,
   userAgent: UserAgentKeys,
 ): Promise<string> => {
   const salt = body.slice(0, 16);
@@ -188,7 +190,7 @@ const verifyVapidJwt = async (
 interface RecordedPush {
   url: string;
   headers: Record<string, string>;
-  body: Uint8Array;
+  body: Bytes;
 }
 
 /** push 서비스 대신 쓰는 fetch. endpoint별 응답 코드를 정하고 요청을 기록한다 */
@@ -196,9 +198,13 @@ const createFakePushFetch = (statusFor: (url: string) => number = () => 201) => 
   const calls: RecordedPush[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((value, key) => {
+      headers[key] = value;
+    });
     calls.push({
       url,
-      headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      headers,
       body: new Uint8Array(init?.body as Uint8Array),
     });
     const status = statusFor(url);
