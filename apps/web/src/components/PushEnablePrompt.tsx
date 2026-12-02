@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAppUpdate } from "@/context/AppUpdateContext";
 import { useIsGuest } from "@/context/AuthContext";
 import { useSystemNotice } from "@/context/SystemNoticeContext";
 import { isNetworkError } from "@/lib/errors";
@@ -38,10 +39,14 @@ export default function PushEnablePrompt({
   const { showToast, hideToast, showSaveFailure } = useSystemNotice();
   const [isEligible, setIsEligible] = useState(false);
   const [serverKey, setServerKey] = useState<string | null>(null);
+  const { isUpdateAvailable } = useAppUpdate();
   // 진입 판정이 늦게 끝난 결과가 더 새로운 판정을 덮지 않게 한다
   const checkIdRef = useRef(0);
+  // 켜기 요청이 진행되는 동안에는 재판정이 토스트를 다시 올리지 않게 한다
+  const isEnablingRef = useRef(false);
 
   const checkEligibility = useCallback(async () => {
+    if (isEnablingRef.current) return;
     checkIdRef.current += 1;
     const checkId = checkIdRef.current;
     if (isGuest) {
@@ -88,7 +93,8 @@ export default function PushEnablePrompt({
   }, [checkEligibility]);
 
   useEffect(() => {
-    if (!isActive || !isEligible || !serverKey) {
+    // 새 버전 안내(PwaUpdatePrompt)가 뜰 수 있게 업데이트가 있으면 자리를 내준다
+    if (!isActive || !isEligible || !serverKey || isUpdateAvailable) {
       hideToast(TOAST_KEY);
       return;
     }
@@ -97,6 +103,8 @@ export default function PushEnablePrompt({
     const turnOn = () => {
       // iOS는 사용자 동작 안에서만 권한을 물을 수 있어 다른 await보다 먼저 부른다
       const permissionRequest = requestNotificationPermission();
+      isEnablingRef.current = true;
+      checkIdRef.current += 1;
       setIsEligible(false);
       void (async () => {
         try {
@@ -113,6 +121,8 @@ export default function PushEnablePrompt({
           } else {
             showToast({ message: "알림을 켜지 못했어요" });
           }
+        } finally {
+          isEnablingRef.current = false;
         }
       })();
     };
@@ -130,7 +140,15 @@ export default function PushEnablePrompt({
       },
     });
     return () => hideToast(TOAST_KEY);
-  }, [hideToast, isActive, isEligible, serverKey, showSaveFailure, showToast]);
+  }, [
+    hideToast,
+    isActive,
+    isEligible,
+    isUpdateAvailable,
+    serverKey,
+    showSaveFailure,
+    showToast,
+  ]);
 
   return null;
 }
