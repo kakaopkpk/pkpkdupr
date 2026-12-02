@@ -160,6 +160,8 @@
       - "알림" 묶음 `PushNotificationSettings`: "정기운동 알림" 스위치(`ui/Switch`) 하나이고, 상태는 이 기기에 푸시 구독이 있는지다(기기별). 규칙은 `docs/product.md` "알림".
         - 게스트이거나 서버 공개키(`GET /api/push/public-key`)가 null이면 묶음을 그리지 않는다. 공개키는 설정을 열 때 미리 받는다(`lib/pushSubscription`의 `fetchPushPublicKey`).
         - 켜기: 스위치 클릭 핸들러에서 다른 await보다 먼저 `Notification.requestPermission()`을 부른다(iOS는 사용자 동작 안에서만 권한을 물을 수 있다). 허용하면 구독을 만들어 `PUT /api/me/push-subscriptions`로 등록하고, 거부·실패면 스위치는 꺼진 채다. 네트워크 오류는 `showSaveFailure`, 4xx·5xx는 줄 아래 문구다.
+          - 권한이 허용이 아니면 이유를 줄 아래 문구(안내 토스트)로 보이고(`describePermissionFailure`), 30초 안에 권한 결과가 없으면 `no-prompt` 안내로 끝내 처리 중 상태가 굳지 않게 한다.
+          - 브라우저 구독 실패는 단계(서비스 워커·구독 생성)와 오류 이름을 문구에 포함한다(`PushEnableError`).
         - 끄기: 이 기기 구독을 해제하고 `DELETE /api/me/push-subscriptions`. 서버 삭제가 실패해도 꺼진다.
         - 켤 수 없으면 스위치를 비활성으로 두고 줄 아래에 이유(iOS 홈 화면 앱 아님·권한 거부·미지원, `getPushAvailability`)를 적는다. iOS·홈 화면 판정은 설치 안내와 같은 `lib/pwaDisplay`다.
           - 예외로 이 기기 구독이 남아 있으면 끌 수 있게 스위치를 활성으로 둔다(이유 문구는 그대로).

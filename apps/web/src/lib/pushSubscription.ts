@@ -221,7 +221,7 @@ export const describePermissionFailure = (
 /** 켜기 실패 단계. 폰에서 어느 단계가 막혔는지 문구로 알 수 있게 한다 */
 export class PushEnableError extends Error {
   constructor(
-    readonly step: "service-worker" | "subscribe"
+    readonly step: "service-worker" | "subscribe",
     cause: unknown,
   ) {
     const label = {
