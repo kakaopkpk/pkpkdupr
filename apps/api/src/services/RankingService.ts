@@ -732,7 +732,7 @@ const findLastSessionMatch = (
 
 /**
  * 순위 업적 입력: 회원별 대회 최종 순위에 든 대회. 지금 대회 세션인 세션의 순위만 센다(종류가 바뀌어 남은 행은 뺀다).
- * 받은 경기는 그 대회에서 그 회원의 마지막 완료 경기이고, 경기가 없으면 세지 않는다.
+ * 받은 시각은 그 대회에서 그 회원의 마지막 완료 경기 시각이고, 그 대회에서 경기를 하지 않은 회원은 세지 않는다.
  */
 const findPlacedSessions = (
   matchesBySession: ReadonlyMap<string, RankingMatch[]>,
@@ -752,7 +752,6 @@ const findPlacedSessions = (
       items.push({
         sessionId: session.id,
         place,
-        matchId: lastMatch.id,
         completedAt: lastMatch.completedAt,
       });
       result.set(playerId, items);
@@ -763,7 +762,7 @@ const findPlacedSessions = (
 
 /**
  * 칭찬 업적 입력: 회원별 칭찬을 기준 수 이상 받은 세션. 칭찬은 세션이 끝난 뒤에만 받으므로 만료 여부는 보지 않는다.
- * 받은 경기는 그 세션에서 그 회원의 마지막 완료 경기(게스트가 낀 경기 포함)이고, 경기가 없으면 세지 않는다.
+ * 그 세션에서 완료 경기(게스트가 낀 경기 포함)를 하지 않은 회원은 세지 않는다.
  */
 const findPraisedSessions = (
   matchesBySession: ReadonlyMap<string, RankingMatch[]>,
@@ -778,7 +777,7 @@ const findPraisedSessions = (
         matchesBySession.get(sessionId) ?? [],
         playerId,
       );
-      return lastMatch ? [{ sessionId, matchId: lastMatch.id, reachedAt }] : [];
+      return lastMatch ? [{ sessionId, reachedAt }] : [];
     });
     if (items.length > 0) result.set(playerId, items);
   }
@@ -819,6 +818,7 @@ export const buildSessionReport = ({
       endedSessions,
       new Set(sessionMatches.map((match) => match.id)),
       players.map((report) => report.player.id),
+      session.id,
     ),
   };
 };
@@ -944,8 +944,9 @@ export const findPlayerEarnedAchievements = (
   );
 
 /**
- * 주어진 경기들로 참가자들이 받은 업적(세션 리포트·경기 상세 achievements 공통 규칙).
- * 지금 계산에서 받은 경기가 이 경기들인 업적만 남기고, 업적 기준 시각 전 경기로 받은 업적은 뺀다.
+ * 주어진 경기들(세션 리포트면 그 세션도)로 참가자들이 받은 업적(세션 리포트·경기 상세 achievements 공통 규칙).
+ * 지금 계산에서 받은 출처가 이 경기들 중 하나이거나 sessionId 세션인 업적만 남기고, 업적 기준 시각 전 경기로 받은 업적은 뺀다.
+ * 경기 상세는 sessionId를 null로 불러 경기 출처 업적만 고른다.
  * 게스트는 업적을 받지 않는다. 받은 시각 → 업적 정의 순서 → 회원 id 순
  */
 export const findAchievementsEarnedByMatches = (
@@ -953,6 +954,7 @@ export const findAchievementsEarnedByMatches = (
   endedSessions: EndedSessions,
   matchIds: ReadonlySet<string>,
   playerIds: readonly string[],
+  sessionId: string | null,
 ): EarnedAchievement[] => {
   const matches = toContextAchievementMatches(context);
   return selectAchievementsEarnedByMatches(
@@ -962,24 +964,27 @@ export const findAchievementsEarnedByMatches = (
         findPlayerEarnedAchievements(matches, endedSessions, playerId),
       ),
     matchIds,
+    sessionId,
   );
 };
 
 /**
- * 이미 계산한 받은 업적에서 받은 경기가 matchIds인 업적만 고른다(`findAchievementsEarnedByMatches`와 같은 규칙).
- * 받은 시각 → 업적 정의 순서 → 회원 id 순
+ * 이미 계산한 받은 업적에서 받은 출처가 matchIds 중 한 경기이거나 sessionId 세션인 업적만 고른다
+ * (`findAchievementsEarnedByMatches`와 같은 규칙). 받은 시각 → 업적 정의 순서 → 회원 id 순
  */
 export const selectAchievementsEarnedByMatches = (
   earned: readonly EarnedAchievement[],
   matchIds: ReadonlySet<string>,
-): (EarnedAchievement & { earnedMatchId: string })[] =>
+  sessionId: string | null,
+): EarnedAchievement[] =>
   earned
-    .filter(
-      (item): item is EarnedAchievement & { earnedMatchId: string } =>
-        item.earnedMatchId != null &&
-        matchIds.has(item.earnedMatchId) &&
-        isEarnedByCountedMatch(item),
-    )
+    .filter((item) => {
+      const source = item.earnedSource;
+      const inScope =
+        (source.kind === "match" && matchIds.has(source.matchId)) ||
+        (source.kind === "session" && source.sessionId === sessionId);
+      return inScope && isEarnedByCountedMatch(item);
+    })
     .sort(
       (left, right) =>
         compareEarnedAchievements(left, right) ||

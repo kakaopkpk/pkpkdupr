@@ -250,6 +250,10 @@
 저장 없이 완료 경기로 조회 시 계산합니다. 정의·계산은 `packages/shared/src/achievements.ts`입니다. 예외로 모범생은 회원의 규칙 안내 완독 시각으로 계산합니다.
 
 - 게스트가 낀 완료 경기도 센다. 평점 업적의 복식 경기 수·평점과 도전자만 평점 반영 경기로 센다.
+- 받은 출처 `earnedSource`(`AchievementSource`)는 업적 정의의 `sourceKind`대로 셋 중 하나다.
+  - 경기 `{ kind: "match", matchId }`: 그 경기를 마치는 순간 정해지는 업적(경기 수·승리·연승·평점·특수 업적, 출석·개근상·출사표).
+  - 세션 `{ kind: "session", sessionId }`: 세션 전체나 경기 밖 기록으로 정해지는 업적(무패 세션·세션 지배자 4단계·칭찬 2단계·포디움·우승·3관왕). 목표 수째 세션이 출처다.
+  - 없음 `{ kind: "none" }`: 모범생.
 - 게스트 본인은 어느 응답에서도 업적을 받지 않는다(`newAchievements`·`achievementPoints`·`achievements`·holders 수, 미확인 업적은 빈 목록·0점, 게스트 프로필은 모두 미획득·진행도 0).
 - 점수
   - 업적 점수는 정의의 `points`(10·25·50·100점)이다.
@@ -262,26 +266,26 @@
   - 연승 저지·환영 인사·개근상·천적 지표는 `SECOND_ACHIEVEMENT_SET_COUNT_START`(2026-11-18 00:00 KST)부터 센다.
   - 도전자 지표(`underdogWins`)는 `CHALLENGER_ACHIEVEMENT_COUNT_START`(2026-11-25 00:00 KST, 기준을 0.1로 바꾼 날)부터 센다. 그 전 경기로만 받은 회원은 받지 않은 상태다.
   - 리벤지 지표(`revenges`)는 `REVENGE_MATCH_ACHIEVEMENT_COUNT_START`(2026-11-27 00:00 KST)부터 리벤지 매치 결과로 세고, 그 전 경기는 옛 조건으로 센다(아래 "리벤지").
-  - 대회 업적 지표는 `TOURNAMENT_ACHIEVEMENT_COUNT_START`(2026-11-24 00:00 KST)부터 센다. 순위 업적은 받은 경기의 완료 시각으로 본다.
+  - 대회 업적 지표는 `TOURNAMENT_ACHIEVEMENT_COUNT_START`(2026-11-24 00:00 KST)부터 센다. 순위 업적은 받은 시각(그 대회에서 그 회원의 마지막 완료 경기 시각)으로 본다.
   - 기존 지표에 단계만 늘리는 업적(예: 1000경기 다음 5000경기)은 그 지표의 시작 시각을 따른다.
   - 기존 업적의 조건 수정은 원래 시작 시각부터 다시 계산한다.
   - 업적 기준 시각 전 경기로 받은 업적은 받은 업적으로 치지만 세션 리포트·경기 상세 `achievements`와 `newAchievements`에는 나오지 않는다(`isEarnedByCountedMatch`).
 - 응답에 나오는 곳
   - 프로필 요약의 `achievements`: 57개 진행 상태, 평점 업적은 평점 반영 복식 경기 수 `ratedDoublesMatches` 포함. 랭킹 원천(전체 완료 경기·평점 로그)으로 계산하고, 원천을 못 읽으면 그 회원 경기로만 계산하며 연승 저지·환영 인사·개근상·무패 세션·세션 지배자·모범생은 받지 않은 상태로 둔다.
   - 경기 기록·수정 응답의 `newAchievements`(이 저장으로 참가자 전원이 새로 받은 업적)와 `achievementPoints`(새 업적을 받은 참가자별 지금 업적 점수 합). 새 업적은 전체 완료 경기·전원의 평점 로그로 계산한다.
-  - 세션 리포트의 `achievements`: 그 세션 경기로 받은 업적.
-  - 경기 상세의 `achievements`: 그 경기로 참가자 전원이 받은 업적(세션 리포트와 같은 규칙, 세션 없는 경기 포함). 완료 경기가 아니면 빈 배열이고, 계산이 실패해도 빈 배열로 응답한다.
+  - 세션 리포트의 `achievements`: 출처가 그 세션 경기이거나 그 세션인 업적.
+  - 경기 상세의 `achievements`: 출처가 그 경기인 참가자 전원의 업적(세션 없는 경기 포함). 세션 출처·출처 없는 업적은 나오지 않는다. 완료 경기가 아니면 빈 배열이고, 계산이 실패해도 빈 배열로 응답한다.
 - 업적별 받은 활성 회원 수 `GET /api/achievements/holders`
 - 축하 연출 확인
-  - 확인 여부만 `player_seen_achievements`에 업적별 확인 당시 획득 경기로 저장한다.
-  - 미확인 업적 `GET /api/me/achievements/unseen`: 응답에 요청자 업적 점수 합 `points`, 확인 기록이 없거나 기록의 획득 경기가 지금과 다르면 미확인, 받은 시각 → 업적 정의 순서.
-  - 확인 처리 `POST /api/me/achievements/seen` `{ achievements: [{ achievementId, earnedMatchId }] }`: 멱등, 204.
-    - `earnedMatchId`는 모범생만 null이고 나머지는 경기 id다. 어긋나면 400.
-  - 업적을 잃었다가 다른 경기로 다시 받으면 다시 미확인이 된다.
+  - 확인 여부만 `player_seen_achievements`에 업적별 확인 당시 받은 출처로 저장한다(경기 출처 `earned_match_id`, 세션 출처 `earned_session_id`, 출처 없음은 둘 다 null).
+  - 미확인 업적 `GET /api/me/achievements/unseen`: 응답에 요청자 업적 점수 합 `points`, 확인 기록이 없거나 기록의 받은 출처가 지금과 다르면 미확인, 받은 시각 → 업적 정의 순서.
+  - 확인 처리 `POST /api/me/achievements/seen` `{ achievements: [{ achievementId, earnedSource }] }`: 멱등, 204.
+    - `earnedSource`의 `kind`가 그 업적의 `sourceKind`와 다르거나, 경기 id가 비었거나, 세션 id가 세션 id 형식(`isEntityId`)이 아니면 400.
+  - 업적을 잃었다가 다른 경기·세션으로 다시 받으면 다시 미확인이 된다.
 - 무패 세션·세션 지배자는 만료된 세션(종료 시각이 아니라 빈 세션 만료 시각이 지난 세션, 회원이 세션을 완료했으면 완료 시각, `findEndedSessions`)에서만 받는다.
   - 진행 중이거나 아직 만료되지 않은 세션은 이후 경기로 결과가 바뀔 수 있어 세지 않는다.
   - `newAchievements`에는 나오지 않고, 세션이 만료된 뒤 미확인 업적으로 축하한다.
-- 무패 세션은 만료된 세션의 모든 경기가 전승이고 4경기 이상일 때 받으며, 받은 경기는 전승 4번째 경기다.
+- 무패 세션은 만료된 세션의 모든 경기가 전승이고 4경기 이상일 때 그 세션으로 받으며, 받은 시각은 전승 4번째 경기 완료 시각이다.
 - 다른 회원 기록이 필요한 업적(연승 저지·환영 인사·개근상)이 있어, 업적 계산에는 그 회원 경기가 아니라 동호회 전체 완료 경기를 넘긴다.
 - 도전자(id `underdog`, 25점): 경기 직전 상대 팀 평균 평점이 우리 팀보다 0.1 이상(`CHALLENGE_MIN_RATING_GAP`) 높은데 이긴 경기다.
   - 경기 직전 평점은 그 경기 평점 변경 로그의 `previousRating`(경기 분류 평점, 업적 입력 `ratingBefore`)이고, 로그가 없는 선수는 3.0으로 친다.
@@ -293,20 +297,20 @@
   - 정기 세션 여부는 완료 경기 요약의 `regularSession`(업적 입력 `session.regular`)이다.
   - 경기가 열린 정기 회차에 빠지면 1부터 다시 세고, 진행도는 최고 연속 참여 수다.
 - 천적: 같은 상대 한 명에게 10번 이긴 것이다.
-- 세션 지배자 업적은 만료된 세션의 `topRiser`로 세며, 그 회원의 세션 마지막 경기로 받는다.
+- 세션 지배자 업적은 만료된 세션의 `topRiser`로 세며, 그 세션으로 받고 받은 시각은 그 회원의 세션 마지막 경기 완료 시각이다.
 - 칭찬 업적(이쁨받기·이 구역 사랑둥이)은 한 세션에서 칭찬을 3개(`SESSION_PRAISE_HIGHLIGHT_MIN`) 이상 받은 세션 수로 센다.
-  - 받은 시각은 3번째 칭찬 시각, 받은 경기는 그 세션에서 그 회원의 마지막 완료 경기(게스트가 낀 경기 포함)다. 그 세션에 경기가 없으면 세지 않는다.
+  - 칭찬을 받은 세션으로 받고 받은 시각은 3번째 칭찬 시각이다. 그 세션에서 그 회원의 완료 경기(게스트가 낀 경기 포함)가 없으면 세지 않는다.
   - 칭찬 기록은 `findEndedSessions`가 세션 원천의 `praises`로 업적 입력(`praisedSessionsByPlayerId`)에 붙인다.
   - `newAchievements`에는 나오지 않고 미확인 업적으로 축하한다.
 - 모범생(분류 입문, `RULES_GUIDE_ACHIEVEMENT_ID` `rules-guide`)
-  - `players.rules_guide_completed_at`(공개 `Player.rulesGuideCompletedAt`)이 있으면 그 시각에 받는다. 받은 경기 `earnedMatchId`는 null이다.
+  - `players.rules_guide_completed_at`(공개 `Player.rulesGuideCompletedAt`)이 있으면 그 시각에 받는다. 받은 출처는 없음(`{ kind: "none" }`)이다.
   - `findEndedSessions`가 랭킹 원천 회원 정보로 업적 입력(`rulesGuideCompletedAtByPlayerId`)에 붙인다. 게스트는 넣지 않는다. 집계 시작 시각은 없다.
   - 진행도는 받았으면 목표(15장), 아니면 0이다. 장 수는 서버가 모른다.
-  - 받은 경기가 없어 `newAchievements`·세션 리포트·경기 상세 `achievements`·소식 업적 줄에 나오지 않고 미확인 업적으로 축하한다.
+  - 출처가 없어 `newAchievements`·세션 리포트·경기 상세 `achievements`·소식 업적 줄에 나오지 않고 미확인 업적으로 축하한다.
 - 대회 업적
   - 출사표는 대회 세션에서 한 첫 완료 경기로 받는다. 대회 여부는 완료 경기 요약의 `tournamentSession`(업적 입력 `session.tournament`)이다.
   - 포디움(3위 이내)·우승(1위)·3관왕(우승 3번)은 지금 대회 세션인 세션의 최종 순위(`match_session_placements`)로 센다. 종류가 바뀌어 남은 순위 행은 세지 않는다.
-  - 순위 업적은 순위 단위의 선수마다 받고, 받은 경기는 그 대회에서 그 회원의 마지막 완료 경기(받은 시각은 그 경기 완료 시각)다. 그 대회에 경기가 없으면 세지 않는다.
+  - 순위 업적은 순위 단위의 선수마다 그 대회 세션으로 받고, 받은 시각은 그 대회에서 그 회원의 마지막 완료 경기 시각이다. 그 대회에 그 회원의 경기가 없으면 세지 않는다.
   - 순위는 `findEndedSessions`가 세션 원천의 `placements`로 업적 입력(`placedSessionsByPlayerId`)에 붙인다. 세션 만료 여부는 보지 않는다.
   - 순위 업적은 `newAchievements`에 나오지 않고 미확인 업적으로 축하한다.
 - 평점 업적

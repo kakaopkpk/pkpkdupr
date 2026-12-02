@@ -277,6 +277,8 @@ const findAchievementsEarnedByMatch = async (
       findEndedSessions(context, sessions, new Date()),
       new Set([match.id]),
       getTeamPlayerIds(match.teams),
+      // 경기 상세는 경기 출처 업적만 보인다
+      null,
     );
   } catch (err) {
     console.error("[MATCH] 경기 업적 계산 실패", err);

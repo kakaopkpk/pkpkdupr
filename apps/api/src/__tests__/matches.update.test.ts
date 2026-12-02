@@ -281,12 +281,12 @@ describe("PUT /api/matches/:matchId", () => {
       expect.objectContaining({
         playerId: opponentM.id,
         achievementId: "streak-3",
-        earnedMatchId: existing.id,
+        earnedSource: { kind: "match", matchId: existing.id },
       }),
       expect.objectContaining({
         playerId: opponentF.id,
         achievementId: "streak-3",
-        earnedMatchId: existing.id,
+        earnedSource: { kind: "match", matchId: existing.id },
       }),
     ]);
   });

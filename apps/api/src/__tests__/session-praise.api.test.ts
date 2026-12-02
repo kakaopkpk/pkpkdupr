@@ -262,7 +262,7 @@ describe("세션 칭찬 API", () => {
     );
   });
 
-  it("칭찬 3개째에 이쁨받기 업적을 그 세션 마지막 경기로 받는다", async () => {
+  it("칭찬 3개째에 이쁨받기 업적을 그 세션 출처로 받는다", async () => {
     vi.spyOn(
       PlayerSeenAchievementRepository.prototype,
       "findByPlayerId",
@@ -281,7 +281,7 @@ describe("세션 칭찬 API", () => {
     );
     expect(praised).toMatchObject({
       playerId: alice.id,
-      earnedMatchId: matches[3].id,
+      earnedSource: { kind: "session", sessionId: session.id },
       earnedAt: thirdAt.toISOString(),
     });
   });

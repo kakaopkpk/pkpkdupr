@@ -334,13 +334,17 @@ export const matchEditLogs = pgTable(
   }),
 );
 
-/** 회원이 확인한 업적. 업적별로 확인할 때의 획득 경기(earnedMatchId, 경기와 무관한 업적은 null)를 남긴다 */
+/**
+ * 회원이 확인한 업적. 업적별로 확인할 때의 받은 출처를 남긴다.
+ * 경기 출처는 earnedMatchId, 세션 출처는 earnedSessionId만 채우고, 출처 없는 업적은 둘 다 null이다
+ */
 export const playerSeenAchievements = pgTable(
   "player_seen_achievements",
   {
     playerId: id("player_id").notNull(),
     achievementId: varchar("achievement_id", { length: 64 }).notNull(),
     earnedMatchId: id("earned_match_id"),
+    earnedSessionId: id("earned_session_id"),
     seenAt: unixTimestamp("seen_at").notNull(),
   },
   (table) => ({

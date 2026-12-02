@@ -91,7 +91,7 @@ describe("buildPlayerProfileSummary 다른 회원 기록이 필요한 업적", (
   it("전체 경기가 없으면 내 경기만으로 잘못 받지 않게 받지 않은 상태로 둔다", () => {
     expect(welcomeOf()).toMatchObject({
       earned: false,
-      earnedMatchId: null,
+      earnedSource: null,
       current: 0,
     });
   });

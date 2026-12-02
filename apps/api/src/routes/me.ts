@@ -1,9 +1,11 @@
 import express from "express";
 import {
   ACHIEVEMENTS,
-  RULES_GUIDE_ACHIEVEMENT_ID,
   findUnseenAchievements,
+  getAchievementDefinition,
   sumEarnedAchievementPoints,
+  type AchievementSource,
+  type AchievementSourceKind,
   type SeenAchievementRef,
   type UnseenAchievementsResponse,
 } from "@pkpkdupr/shared/achievements";
@@ -17,6 +19,7 @@ import type {
   PlayerAffiliation,
 } from "@pkpkdupr/shared/player";
 import { type MeResponse } from "@pkpkdupr/shared/auth";
+import { isEntityId } from "@pkpkdupr/shared/entityId";
 import { db } from "../db";
 import { type AuthenticatedSession } from "../services/AuthService";
 import {
@@ -260,9 +263,32 @@ meRouter.delete("/api/me/avatar", async (req, res) => {
   }
 });
 
-// player_seen_achievements.earned_match_id 길이
+// player_seen_achievements.earned_match_id 길이. 경기 id는 이관 데이터에 형식이 다른 id가 있어 길이만 본다
 const MAX_ID_LENGTH = 255;
-const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((definition) => definition.id));
+
+const isSourceMatchId = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
+
+/** 확인 요청의 받은 출처. 형식이 틀리거나 업적의 출처 종류와 다르면 null */
+const parseSeenAchievementSource = (
+  value: unknown,
+  sourceKind: AchievementSourceKind,
+): AchievementSource | null => {
+  const source = (value ?? {}) as Record<string, unknown>;
+  if (source.kind !== sourceKind) return null;
+  switch (sourceKind) {
+    case "match":
+      return isSourceMatchId(source.matchId)
+        ? { kind: "match", matchId: source.matchId }
+        : null;
+    case "session":
+      return isEntityId(source.sessionId, "session")
+        ? { kind: "session", sessionId: source.sessionId }
+        : null;
+    case "none":
+      return { kind: "none" };
+  }
+};
 
 /** POST /api/me/achievements/seen 본문. 형식이 틀리거나 모르는 업적이면 null */
 const parseSeenAchievements = (body: unknown): SeenAchievementRef[] | null => {
@@ -270,30 +296,21 @@ const parseSeenAchievements = (body: unknown): SeenAchievementRef[] | null => {
   if (!Array.isArray(items) || items.length > ACHIEVEMENTS.length) return null;
   const parsed: SeenAchievementRef[] = [];
   for (const item of items) {
-    const { achievementId, earnedMatchId } = (item ?? {}) as Record<
+    const { achievementId, earnedSource } = (item ?? {}) as Record<
       string,
       unknown
     >;
-    if (
-      typeof achievementId !== "string" ||
-      !ACHIEVEMENT_IDS.has(achievementId)
-    ) {
-      return null;
-    }
-    // 받은 경기가 없는 모범생만 null이고, 나머지는 경기 id다
-    if (achievementId === RULES_GUIDE_ACHIEVEMENT_ID) {
-      if (earnedMatchId !== null) return null;
-      parsed.push({ achievementId, earnedMatchId: null });
-      continue;
-    }
-    if (
-      typeof earnedMatchId !== "string" ||
-      earnedMatchId.length === 0 ||
-      earnedMatchId.length > MAX_ID_LENGTH
-    ) {
-      return null;
-    }
-    parsed.push({ achievementId, earnedMatchId });
+    const definition =
+      typeof achievementId === "string"
+        ? getAchievementDefinition(achievementId)
+        : null;
+    if (!definition) return null;
+    const source = parseSeenAchievementSource(
+      earnedSource,
+      definition.sourceKind,
+    );
+    if (!source) return null;
+    parsed.push({ achievementId: definition.id, earnedSource: source });
   }
   return parsed;
 };

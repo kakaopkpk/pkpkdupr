@@ -170,7 +170,7 @@ export const getDisplayedAchievementProgress = (
       id: definition.id,
       earned: false,
       earnedAt: null,
-      earnedMatchId: null,
+      earnedSource: null,
       target: definition.target,
       ...progress,
       current: Math.min(rulesGuideSeenCount, definition.target),
@@ -278,9 +278,9 @@ const postAchievementsSeen = async (
   items: readonly SeenAchievementRef[],
 ): Promise<void> => {
   const body: MarkAchievementsSeenRequest = {
-    achievements: items.map(({ achievementId, earnedMatchId }) => ({
+    achievements: items.map(({ achievementId, earnedSource }) => ({
       achievementId,
-      earnedMatchId,
+      earnedSource,
     })),
   };
   const res = await apiFetch("/api/me/achievements/seen", {
@@ -293,7 +293,7 @@ const postAchievementsSeen = async (
   }
 };
 
-/** 축하 연출로 본 업적을 확인 처리한다. 업적마다 그때의 획득 경기를 넘긴다 */
+/** 축하 연출로 본 업적을 확인 처리한다. 업적마다 그때의 받은 출처를 넘긴다 */
 export const markAchievementsSeen = async (
   items: readonly SeenAchievementRef[],
 ): Promise<void> => {

@@ -208,7 +208,7 @@ describe("buildPlayerProfileSummary", () => {
       id: "matches-1",
       earned: true,
       earnedAt: now,
-      earnedMatchId: "Mcomplet",
+      earnedSource: { kind: "match", matchId: "Mcomplet" },
       current: 1,
       target: 1,
     });
@@ -270,7 +270,7 @@ describe("buildPlayerProfileSummary", () => {
       id: "rating-3.5",
       earned: true,
       earnedAt: now,
-      earnedMatchId: "Mdouble1",
+      earnedSource: { kind: "match", matchId: "Mdouble1" },
       current: 3.51,
       target: 3.5,
       ratedDoublesMatches: 10,
