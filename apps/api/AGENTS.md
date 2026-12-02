@@ -12,7 +12,21 @@
 - `POST /api/cron/regular-sessions`
   - 헤더 `x-cron-secret`을 함수 secret `CRON_SECRET`과 비교한다. 없거나 틀리면 401, `CRON_SECRET` 미설정이면 503.
   - 응답은 `RegularSessionsCronResponse`이고, 응답 전에 다가오는 세션 전부의 구글 캘린더 일정을 다시 쓴다.
-  - GitHub Actions `regular-sessions-cron.yml`이 매일 KST 04:00에 부른다.
+  - Supabase Cron 작업 `regular-sessions`가 매일 KST 04:00에 부른다.
+- `POST /api/cron/session-reminders`: 정기 세션 알림(규칙은 `docs/product.md` "알림")
+  - 헤더 `x-cron-secret` 검사는 `POST /api/cron/regular-sessions`와 같다(`middleware/cronSecret.ts`의 `requireCronSecret`).
+  - VAPID 설정(`VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`)이 하나라도 없거나 형식이 틀리면 503이고 아무것도 보내지 않는다.
+  - 한 번 부르면 내일(KST) 정기 세션에 하루 전 알림 `day_before`, 오늘(KST) 정기 세션에 당일 알림 `same_day`(세션 시작 18:00 전만)를 각각 판정한다.
+  - 대상은 그 정기 세션(`kind` regular, 자동·직접 만든 것 모두) 미참여 활성 정회원 중 푸시 구독이 있는 회원이다. 게스트·비활성 회원과 회원·대회 세션은 빠진다. 참여 여부는 이 호출에서 읽은 참여자로 판정한다.
+  - 그날 정기 세션이 없으면 그 종류는 보내지 않고(`skipped: "no_session"`), 정기 세션을 만들지 않는다. 시작이 지난 당일 알림은 `skipped: "session_started"`.
+  - 중복 방지: 전송 전에 `session_reminder_logs`(세션·회원·종류)를 선점하고, 이미 있는 회원은 뺀다. 전송이 실패해도 다시 보내지 않는다.
+  - 선점한 회원의 구독(기기)마다 모두 병렬로 보낸다. 404·410 답을 받은 구독은 `push_subscriptions`에서 지우고, 그 밖의 실패는 `[CRON]` 로그만 남긴다.
+  - payload는 `PushNotificationPayload` `{ title, tag }`(`packages/shared/src/push.ts`, tag는 세션·종류마다 같다)이고, TTL은 하루 전 알림이 그날 자정(KST), 당일 알림이 세션 시작까지다.
+  - 발송은 fetch·Web Crypto로 직접 한다(`services/WebPushClient.ts`, RFC 8291 aes128gcm·RFC 8292 VAPID).
+  - 발송을 다 마친 뒤 응답한다. 응답은 `SessionRemindersCronResponse`(종류마다 날짜 키·세션 id·`skipped`·알림 보낸 회원 수·성공·실패 전송 수·지운 구독 수).
+  - 두 종류는 따로 돈다. 한쪽이 오류로 끝나도 다른 쪽은 보내고, 오류가 있으면 둘 다 돈 뒤 500이다.
+  - 구독 endpoint의 리다이렉트는 따라가지 않는다(실패로 센다).
+  - Supabase Cron 작업 `session-reminders`가 매일 KST 10:00에 부른다.
 
 ## 인증·프로필
 
@@ -27,6 +41,12 @@
   - 게스트도 남긴다(업적은 받지 않고, 정회원 승급 뒤 받은 것으로 보인다).
 - `PATCH /api/me/profile`
 - avatar API
+- 정기 세션 알림 공개키 `GET /api/push/public-key`: 응답 `PushPublicKeyResponse` `{ publicKey }`. 로그인한 누구나(게스트 포함), VAPID 설정이 없으면 `publicKey` null.
+- 푸시 구독 등록 `PUT /api/me/push-subscriptions` `{ endpoint, keys: { p256dh, auth } }`: 204
+  - endpoint 기준 upsert라 여러 번 불러도 한 건이다. 다른 회원에게 묶인 endpoint면 요청자에게로 옮긴다(같은 기기에서 다른 회원이 로그인).
+  - endpoint가 https URL이 아니거나 키가 빈 문자열(또는 너무 긺)이면 400, 게스트 403(`GUEST_FORBIDDEN_MESSAGE`).
+- 푸시 구독 해제 `DELETE /api/me/push-subscriptions` `{ endpoint }`(JSON 본문): 204
+  - 요청자의 그 endpoint만 지우고, 없으면 그대로 204(멱등). endpoint가 없으면 400. 게스트도 된다.
 
 ## 플레이어
 
@@ -166,6 +186,7 @@
 - 게스트 세션의 쓰기 제한: 아래 요청은 로그인한 게스트면 403(`FORBIDDEN`, `GUEST_FORBIDDEN_MESSAGE`)이다.
   - `POST /api/matches`, `POST /api/matches/start`, `POST /api/matches/:matchId/start`, `PUT·DELETE /api/matches/:matchId`
   - `POST /api/match-sessions`, `POST /api/match-sessions/regular/today`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/recommended-matches`, `POST /api/match-sessions/:sessionId/complete`, `POST /api/match-sessions/:sessionId/guests`
+  - `PUT /api/me/push-subscriptions`(게스트는 알림 대상이 아니다)
   - 참여자 추가·삭제는 본인(`playerId`가 자기 id)만 되고 다른 회원이면 403이다.
 
 ## 랭킹·세션 리포트
@@ -309,7 +330,7 @@
   - `SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY`가 없으면(테스트 등) 보내지 않는다.
   - GET 안에서 일어나는 변경(`cleanupExpired` 등)은 보내지 않는다.
 - 경로 표(`resolveDataChangeKinds`, 위에서 처음 맞는 줄). 표에 없는 쓰기 경로는 모든 종류를 보내므로 새 쓰기 라우트를 추가하면 표에 줄을 넣는다.
-  - 보내지 않음: `POST /api/me/password-changed`, `POST /api/me/achievements/seen`, `POST /api/admin/players/:playerId/official-dupr/preview`
+  - 보내지 않음: `POST /api/me/password-changed`, `POST /api/me/achievements/seen`, `PUT·DELETE /api/me/push-subscriptions`, `POST /api/cron/session-reminders`(`/api/cron/*` 줄보다 위), `POST /api/admin/players/:playerId/official-dupr/preview`
   - `achievements`(모범생): `POST /api/me/rules-guide/complete`
   - `players`: `PATCH /api/me/profile`, `/api/me/avatar`, `POST /api/admin/register`, 그 밖의 `/api/admin/players*`(성별·아이디·비밀번호 초기화·삭제)
   - `players`·`ratings`·`achievements`: `PATCH /api/admin/players/:playerId/status`, `POST /api/admin/players/:playerId/promote`
@@ -317,7 +338,7 @@
   - `sessions`·`players`: `POST /api/match-sessions/:sessionId/guests`
   - `sessions`·`achievements`(세션 지배자·무패 세션 확정): `POST /api/match-sessions/:sessionId/complete`
   - `sessions`·`achievements`(칭찬 수·칭찬 업적): `POST /api/match-sessions/:sessionId/praise`
-  - `sessions`: 그 밖의 `/api/match-sessions*`, `/api/cron/*`, `/api/admin/regular-session-skips*`
+  - `sessions`: 그 밖의 `/api/match-sessions*`, 그 밖의 `/api/cron/*`, `/api/admin/regular-session-skips*`
   - `sessions`·`achievements`(순위 업적): `PUT /api/admin/match-sessions/:sessionId/placements`
   - `sessions`·`matches`: `POST /api/admin/match-sessions/:sessionId/bracket-matches`
   - `sessions`·`matches`·`ratings`·`achievements`: 그 밖의 `/api/matches*`, `/api/admin/matches*`, 그 밖의 `/api/admin/match-sessions*`(세션 종류·날짜가 경기 응답의 세션 정보와 개근상·순위 변동 기준에 쓰임)

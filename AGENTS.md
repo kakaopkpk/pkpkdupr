@@ -265,6 +265,9 @@ pnpm lint
   - 반영이 빠진 일정은 매일 예약 작업이 다가오는 세션을 다시 써서 맞춥니다.
   - 일정 id는 세션 id에서 만들어 DB 매핑이 없습니다.
   - env `GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON`·`GOOGLE_CALENDAR_ID`가 없거나 `ENABLE_DEV_MOCK_DATA=true`(로컬 `pnpm dev`)면 꺼지며, 준비 절차는 `docs/deploy.md`를 따릅니다.
+- 정기 세션 알림은 서버가 Web Push(VAPID)로 보냅니다(규칙은 `docs/product.md` "알림").
+  - Supabase Cron 작업 `session-reminders`가 매일 KST 10:00에 미참여 활성 정회원의 기기 구독(`push_subscriptions`)으로 하루 전·당일 알림을 보냅니다.
+  - VAPID 키는 함수 secret에만 두고 웹은 공개키를 API로 받습니다. 셋 중 하나라도 없으면 알림 기능이 꺼집니다(`docs/deploy.md` 3-3).
 - 다른 사람의 변경은 Supabase Realtime Broadcast 변경 신호로 웹에 바로 반영합니다.
   - api 미들웨어가 쓰기 요청이 2xx로 끝나면 바뀐 데이터 종류(`DataKind[]`)만 private 채널 `data-sync`의 `changed` 이벤트(payload `{ kinds }`)로 보냅니다. 데이터·id는 싣지 않습니다(경로 표는 `apps/api/AGENTS.md` "데이터 변경 신호").
   - 전송은 서비스 키 REST broadcast(`POST /realtime/v1/api/broadcast`)이고, 웹은 받은 종류를 남의 변경 무효화(`remote: true`)로 넘겨 기존 API로 다시 받습니다(구독 규칙은 `apps/web/AGENTS.md` "데이터 재조회").

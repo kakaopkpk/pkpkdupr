@@ -6,28 +6,15 @@ import SystemToast from "@/components/SystemToast";
 import { PkButton, buttonPressClassName } from "@/components/ui/Button";
 import { useIsSystemNoticeVisible } from "@/context/SystemNoticeContext";
 import { usePresence } from "@/hooks/usePresence";
+import { isIosLike, isStandaloneDisplay } from "@/lib/pwaDisplay";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-const isStandaloneDisplay = () =>
-  window.matchMedia("(display-mode: standalone)").matches ||
-  window.matchMedia("(display-mode: fullscreen)").matches ||
-  window.matchMedia("(display-mode: minimal-ui)").matches ||
-  ("standalone" in window.navigator &&
-    Boolean(
-      (window.navigator as Navigator & { standalone?: boolean }).standalone,
-    ));
-
 const isLocalhost = () =>
   ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
-
-const isIosLike = () =>
-  /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
-  (window.navigator.platform === "MacIntel" &&
-    window.navigator.maxTouchPoints > 1);
 
 const isSafari = () => {
   const userAgent = window.navigator.userAgent;

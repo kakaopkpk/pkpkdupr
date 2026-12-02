@@ -105,7 +105,11 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         inlineWorkboxRuntime: true,
-        importScripts: [`${basePath}cleanup-outdated-caches.js`],
+        // push-handler.js: 정기 세션 알림 push·notificationclick 핸들러
+        importScripts: [
+          `${basePath}cleanup-outdated-caches.js`,
+          `${basePath}push-handler.js`,
+        ],
         globPatterns: ["**/*.{js,css,html,ico,png,jpg,svg,webmanifest}"],
         navigateFallback: `${basePath}index.html`,
         navigateFallbackDenylist: [/^\/api\//, adminPathPattern],
