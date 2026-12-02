@@ -6,7 +6,6 @@ import {
   hasGuestPlayer,
   isValidBracketRound,
   matchTypeLabels,
-  type Team,
   type Session,
   type ManagedMatchSession,
   getWinningTeamIndex,
