@@ -3138,7 +3138,7 @@ app.delete(
 );
 
 /**
- * 매일 예약 작업(GitHub Actions)이 부른다. 오늘부터 4주 안의 정기 회차를 공휴일·정기 쉬는 날을 빼고 미리 만들고,
+ * Supabase Cron 작업 regular-sessions가 매일 KST 04:00에 부른다. 오늘부터 4주 안의 정기 회차를 공휴일·정기 쉬는 날을 빼고 미리 만들고,
  * 다가오는 세션의 구글 캘린더 일정을 현재 상태로 다시 쓴다(변경 때 반영이 빠진 일정을 하루 안에 맞춘다).
  * 헤더 x-cron-secret을 함수 secret CRON_SECRET과 비교한다.
  */

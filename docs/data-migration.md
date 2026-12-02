@@ -69,10 +69,10 @@
 
 5. **검증 확인**: 출력과 `verify.md`에서 행 수가 모두 "같음"인지, 활성 회원 평점 차이가 기준(0.01) 안인지, active 회원이 모두 계정에 연결됐는지 봅니다. 평점 차이의 원인은 아래 "덤프 평점과 재계산 평점"을 참고합니다.
 6. **캘린더**: 캘린더 env 없이 실행했다면 `wiped-sessions.json`의 세션 중 유지하지 않은 세션의 일정(지난 세션 등)이 캘린더에 남습니다. 필요하면 캘린더에서 지웁니다. 유지한 정기 세션 일정의 참석 표기는 그 세션 참여자가 처음 바뀔 때 새 값으로 다시 써집니다. 일정 id는 `pks` + 세션 id UTF-8 바이트의 16진수입니다(`toCalendarEventId`).
-7. **정기 세션 만들기**: 예약 작업을 바로 한 번 돌려 앞으로 28일의 정기 세션·공휴일·캘린더 일정을 다시 만듭니다.
+7. **정기 세션 만들기**: 예약 작업을 바로 한 번 돌려 앞으로 28일의 정기 세션·공휴일·캘린더 일정을 다시 만듭니다. 대시보드 SQL Editor에서 실행합니다(`docs/deploy.md` 3-2).
 
-   ```bash
-   gh workflow run regular-sessions-cron.yml --repo kakaopkpk/pkpkdupr
+   ```sql
+   DO $$ BEGIN EXECUTE (SELECT command FROM cron.job WHERE jobname = 'regular-sessions'); END $$;
    ```
 
 8. **로그인 확인**: 관리자 아이디와 공통 초기 비밀번호로 web에 로그인해 비밀번호 변경 화면이 뜨는지, 바꾼 뒤 admin-web에 들어가지는지 확인합니다.
