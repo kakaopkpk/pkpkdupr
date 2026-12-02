@@ -72,6 +72,7 @@ export default function PushNotificationSettings({
     // iOS는 사용자 동작 안에서만 권한을 물을 수 있어 다른 await보다 먼저 부른다
     const permissionRequest = requestNotificationPermission();
     setError(null);
+    setIsBusy(true);
     try {
       const permission = await permissionRequest;
       const failure = describePermissionFailure(permission);
@@ -80,7 +81,6 @@ export default function PushNotificationSettings({
         setError(failure);
         return;
       }
-      setIsBusy(true);
       await enablePushOnThisDevice(serverKey);
       setIsSubscribed(true);
     } catch (err) {

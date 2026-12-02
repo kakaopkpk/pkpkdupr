@@ -4,6 +4,7 @@ import type {
   PushSubscriptionRequest,
 } from "@pkpkdupr/shared/push";
 import { apiFetch } from "@/lib/api";
+import { isNetworkError } from "@/lib/errors";
 import { isIosLike, isStandaloneDisplay } from "@/lib/pwaDisplay";
 import { requestJson, RequestError } from "@/lib/rankings";
 
@@ -116,12 +117,9 @@ const isSameKey = (key: ArrayBuffer | null | undefined, expected: Uint8Array) =>
  * 알림 권한이 허용된 뒤에 부른다
  */
 const subscribeThisDevice = async (
+  registration: ServiceWorkerRegistration,
   publicKey: string,
 ): Promise<PushSubscription> => {
-  const registration = await getServiceWorkerRegistration();
-  if (!registration) {
-    throw new Error("서비스 워커가 없어 알림을 켤 수 없습니다.");
-  }
   const applicationServerKey = base64UrlToBytes(publicKey);
   const existing = await registration.pushManager.getSubscription();
   if (existing) {
@@ -180,7 +178,8 @@ const deleteSubscription = (endpoint: string) =>
 
 export type PushPermissionResult = NotificationPermission | "no-prompt";
 
-const PERMISSION_PROMPT_TIMEOUT_MS = 15000;
+// 사용자가 권한 창을 읽는 시간을 넉넉히 두고, 창이 아예 뜨지 않은 경우만 걸러낸다
+const PERMISSION_PROMPT_TIMEOUT_MS = 30000;
 
 /**
  * 알림 권한을 묻는다. iOS는 사용자 동작(탭) 처리 안에서만 물을 수 있으므로
@@ -222,10 +221,13 @@ export const describePermissionFailure = (
 /** 켜기 실패 단계. 폰에서 어느 단계가 막혔는지 문구로 알 수 있게 한다 */
 export class PushEnableError extends Error {
   constructor(
-    readonly step: "service-worker" | "subscribe",
+    readonly step: "service-worker" | "subscribe"
     cause: unknown,
   ) {
-    const label = step === "service-worker" ? "서비스 워커" : "구독 생성";
+    const label = {
+      "service-worker": "서비스 워커",
+      subscribe: "구독 생성",
+    }[step];
     const detail =
       cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
     super(`알림을 켜지 못했어요 (${label} · ${detail})`);
@@ -237,21 +239,33 @@ export class PushEnableError extends Error {
  * 권한을 받은 뒤 이 기기 구독을 만들어 서버에 등록한다. 등록이 실패하면 구독도 되돌려 스위치가 꺼진 채로 남게 한다
  */
 export const enablePushOnThisDevice = async (publicKey: string) => {
+  // 네트워크 오류는 감싸지 않고 그대로 던져 호출부가 다시 시도 안내를 띄우게 한다
+  const wrap = (step: PushEnableError["step"], error: unknown) =>
+    isNetworkError(error) ? error : new PushEnableError(step, error);
+
+  let registration: ServiceWorkerRegistration | null;
+  try {
+    registration = await getServiceWorkerRegistration();
+  } catch (error) {
+    throw wrap("service-worker", error);
+  }
+  if (!registration) {
+    throw new PushEnableError(
+      "service-worker",
+      new Error("서비스 워커가 준비되지 않았습니다"),
+    );
+  }
   let subscription: PushSubscription;
   try {
-    subscription = await subscribeThisDevice(publicKey);
+    subscription = await subscribeThisDevice(registration, publicKey);
   } catch (error) {
-    throw new PushEnableError(
-      error instanceof Error && error.message.includes("서비스 워커")
-        ? "service-worker"
-        : "subscribe",
-      error,
-    );
+    throw wrap("subscribe", error);
   }
   try {
     await registerSubscription(subscription);
   } catch (error) {
     await subscription.unsubscribe().catch(() => false);
+    // 서버 등록 실패는 서버가 준 문구(RequestError)를 그대로 보여 준다
     throw error;
   }
 };
