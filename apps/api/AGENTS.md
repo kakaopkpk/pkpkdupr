@@ -24,6 +24,8 @@
   - payload는 `PushNotificationPayload` `{ title, tag }`(`packages/shared/src/push.ts`, tag는 세션·종류마다 같다)이고, TTL은 하루 전 알림이 그날 자정(KST), 당일 알림이 세션 시작까지다.
   - 발송은 fetch·Web Crypto로 직접 한다(`services/WebPushClient.ts`, RFC 8291 aes128gcm·RFC 8292 VAPID).
   - 발송을 다 마친 뒤 응답한다. 응답은 `SessionRemindersCronResponse`(종류마다 날짜 키·세션 id·`skipped`·알림 보낸 회원 수·성공·실패 전송 수·지운 구독 수).
+  - 두 종류는 따로 돈다. 한쪽이 오류로 끝나도 다른 쪽은 보내고, 오류가 있으면 둘 다 돈 뒤 500이다.
+  - 구독 endpoint의 리다이렉트는 따라가지 않는다(실패로 센다).
   - Supabase Cron 작업 `session-reminders`가 매일 KST 10:00에 부른다.
 
 ## 인증·프로필

@@ -248,6 +248,19 @@ describe("readVapidConfig", () => {
       }),
     ).toBeNull();
   });
+
+  it("표준 base64·패딩으로 넣은 키도 패딩 없는 base64url로 맞춘다", () => {
+    const toStandardBase64 = (value: string) =>
+      Buffer.from(fromBase64Url(value)!).toString("base64");
+
+    expect(
+      readVapidConfig({
+        VAPID_PUBLIC_KEY: toStandardBase64(vapid.publicKey),
+        VAPID_PRIVATE_KEY: toStandardBase64(vapid.privateKey),
+        VAPID_SUBJECT: VAPID_SUBJECT,
+      }),
+    ).toEqual({ ...vapid, subject: VAPID_SUBJECT });
+  });
 });
 
 describe("WebPushClient", () => {
@@ -612,6 +625,31 @@ describe("POST /api/cron/session-reminders", () => {
       title: "오늘 정기운동이 있어요",
       tag: `session-reminder:${session.id}:same_day`,
     });
+  });
+
+  it("하루 전 알림이 실패해도 당일 알림은 보내고 500으로 답한다", async () => {
+    setNow("2026-11-16T10:00:00+09:00");
+    store.subscribe(dave);
+    const today = makeSession("2026-11-16", "regular");
+    store.sessionsByDateKey.set("2026-11-16", [today]);
+    store.sessionsByDateKey.set("2026-11-17", [makeSession("2026-11-17", "regular")]);
+    const claimOnce = store.claim.getMockImplementation()!;
+    store.claim.mockImplementation(async (sessionId, kind, playerIds, now) => {
+      if (kind === "day_before") throw new Error("claim failed");
+      return await claimOnce(sessionId, kind, playerIds, now);
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await runCron();
+
+    expect(response.status).toBe(500);
+    expect(store.claim).toHaveBeenCalledWith(
+      today.id,
+      "same_day",
+      [dave.id],
+      expect.any(Date),
+    );
+    expect(pushedEndpoints()).toEqual([endpointOf(dave)]);
   });
 
   it("당일 알림은 세션 시작(18:00 KST) 뒤에는 보내지 않는다", async () => {

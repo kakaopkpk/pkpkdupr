@@ -3,7 +3,7 @@ import { buttonPressClassName } from "./Button";
 import { cx } from "./cx";
 
 /**
- * 켜기·끄기 스위치. 켜면 블루, 끄면 회색 바탕이고, 끌 수 없을 때(disabled)는 흐린 회색이다.
+ * 켜기·끄기 스위치. 켜면 블루, 끄면 회색 바탕이고, 누를 수 없을 때(disabled)는 켜짐·꺼짐 색 그대로 흐려진다.
  * 이름은 `aria-label` 또는 바깥 `<label>`로 붙인다.
  */
 export const Switch: React.FC<{
@@ -22,7 +22,7 @@ export const Switch: React.FC<{
     onClick={() => onChange(!checked)}
     className={cx(
       "relative inline-flex h-[30px] w-[50px] shrink-0 items-center rounded-full p-[3px] transition-colors duration-200 ease-pk-move motion-reduce:transition-none",
-      checked && !disabled ? "bg-pk-primary" : "bg-pk-neutral",
+      checked ? "bg-pk-primary" : "bg-pk-neutral",
       disabled && "opacity-60",
       buttonPressClassName,
       className,

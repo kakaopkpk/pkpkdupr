@@ -21,6 +21,11 @@ export const PUSH_KEY_MAX_LENGTH = 512;
 const UNCOMPRESSED_P256_POINT_LENGTH = 65;
 const P256_PRIVATE_KEY_LENGTH = 32;
 const AUTH_SECRET_LENGTH = 16;
+/** aes128gcm 헤더 필드 길이(RFC 8188 2.1) */
+const SALT_LENGTH = 16;
+const RECORD_SIZE_FIELD_LENGTH = 4;
+const KEY_ID_LENGTH_FIELD_LENGTH = 1;
+const AES_GCM_TAG_LENGTH = 16;
 
 export interface VapidConfig {
   /** base64url, 비압축 P-256 공개키(65바이트) */
@@ -129,13 +134,15 @@ export const readVapidConfig = (
   if (!publicKey || !privateKey || !subject) {
     return null;
   }
-  if (!isUncompressedP256Point(fromBase64Url(publicKey))) {
+  const publicKeyBytes = fromBase64Url(publicKey);
+  const privateKeyBytes = fromBase64Url(privateKey);
+  if (!isUncompressedP256Point(publicKeyBytes)) {
     console.error(
       "[PUSH] VAPID_PUBLIC_KEY가 base64url 비압축 P-256 공개키가 아니라 알림을 끕니다.",
     );
     return null;
   }
-  if (fromBase64Url(privateKey)?.length !== P256_PRIVATE_KEY_LENGTH) {
+  if (privateKeyBytes?.length !== P256_PRIVATE_KEY_LENGTH) {
     console.error(
       "[PUSH] VAPID_PRIVATE_KEY가 base64url P-256 비밀키가 아니라 알림을 끕니다.",
     );
@@ -147,7 +154,12 @@ export const readVapidConfig = (
     );
     return null;
   }
-  return { publicKey, privateKey, subject };
+  // 표준 base64·패딩으로 넣은 키도 JWK d·Authorization k=가 쓰는 패딩 없는 base64url로 맞춘다
+  return {
+    publicKey: toBase64Url(publicKeyBytes),
+    privateKey: toBase64Url(privateKeyBytes),
+    subject,
+  };
 };
 
 const importVapidSigningKey = async (config: VapidConfig): Promise<CryptoKey> => {
@@ -162,7 +174,7 @@ const importVapidSigningKey = async (config: VapidConfig): Promise<CryptoKey> =>
       crv: "P-256",
       x: toBase64Url(publicKey.slice(1, 33)),
       y: toBase64Url(publicKey.slice(33, 65)),
-      d: config.privateKey.replace(/=+$/, ""),
+      d: config.privateKey,
       ext: false,
     },
     { name: "ECDSA", namedCurve: "P-256" },
@@ -258,7 +270,7 @@ export const encryptWebPushPayload = async (
     localPublicKey,
   );
   const inputKeyMaterial = await hkdf(authSecret, sharedSecret, keyInfo, 32);
-  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
   const contentEncryptionKey = await hkdf(
     salt,
     inputKeyMaterial,
@@ -274,7 +286,7 @@ export const encryptWebPushPayload = async (
 
   // 마지막(유일한) 레코드라 구분 바이트 0x02를 붙인다
   const plaintext = concatBytes(payload, new Uint8Array([0x02]));
-  if (plaintext.length + 16 > RECORD_SIZE) {
+  if (plaintext.length + AES_GCM_TAG_LENGTH > RECORD_SIZE) {
     throw new Error("push payload가 너무 깁니다.");
   }
   const aesKey = await crypto.subtle.importKey(
@@ -288,11 +300,14 @@ export const encryptWebPushPayload = async (
     await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, plaintext),
   );
 
-  const header = new Uint8Array(16 + 4 + 1 + localPublicKey.length);
+  const recordSizeOffset = SALT_LENGTH;
+  const keyIdLengthOffset = recordSizeOffset + RECORD_SIZE_FIELD_LENGTH;
+  const keyIdOffset = keyIdLengthOffset + KEY_ID_LENGTH_FIELD_LENGTH;
+  const header = new Uint8Array(keyIdOffset + localPublicKey.length);
   header.set(salt, 0);
-  new DataView(header.buffer).setUint32(16, RECORD_SIZE);
-  header[20] = localPublicKey.length;
-  header.set(localPublicKey, 21);
+  new DataView(header.buffer).setUint32(recordSizeOffset, RECORD_SIZE);
+  header[keyIdLengthOffset] = localPublicKey.length;
+  header.set(localPublicKey, keyIdOffset);
   return concatBytes(header, ciphertext);
 };
 
@@ -384,6 +399,8 @@ export const createWebPushSender = (
             Urgency: "normal",
           },
           body,
+          // push 서비스는 리다이렉트하지 않는다. 등록된 endpoint 밖으로 요청이 나가지 않게 따라가지 않는다
+          redirect: "error",
           signal: controller.signal,
         });
         if (response.ok) {

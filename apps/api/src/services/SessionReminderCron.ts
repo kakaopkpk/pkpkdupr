@@ -157,10 +157,25 @@ const runReminder = async (
 export const runSessionReminderCron = async (
   deps: SessionReminderCronDeps,
 ): Promise<SessionRemindersCronResponse> => {
-  // 두 종류가 같은 회원 목록을 쓰므로 처음 필요할 때 한 번만 읽는다
+  // 두 종류가 같은 회원 목록을 쓰므로 처음 필요할 때 한 번만 읽는다. 읽기에 실패하면 다음 종류가 다시 읽는다
   let activePlayers: Promise<Player[]> | null = null;
-  const loadActivePlayers = () => (activePlayers ??= deps.getActivePlayers());
-  const dayBefore = await runReminder("day_before", deps, loadActivePlayers);
-  const sameDay = await runReminder("same_day", deps, loadActivePlayers);
-  return { dayBefore, sameDay };
+  const loadActivePlayers = () =>
+    (activePlayers ??= deps.getActivePlayers().catch((error: unknown) => {
+      activePlayers = null;
+      throw error;
+    }));
+  // 두 종류는 서로 독립이라 한쪽이 실패해도 다른 쪽은 보낸다. 실패가 있으면 둘 다 돈 뒤 첫 오류를 던진다
+  const settle = async (kind: SessionReminderKind) => {
+    try {
+      return { ok: true as const, result: await runReminder(kind, deps, loadActivePlayers) };
+    } catch (error) {
+      console.error(`[CRON] 세션 알림 실패 kind=${kind}`, error);
+      return { ok: false as const, error };
+    }
+  };
+  const dayBefore = await settle("day_before");
+  const sameDay = await settle("same_day");
+  if (!dayBefore.ok) throw dayBefore.error;
+  if (!sameDay.ok) throw sameDay.error;
+  return { dayBefore: dayBefore.result, sameDay: sameDay.result };
 };
