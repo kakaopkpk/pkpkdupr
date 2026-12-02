@@ -416,7 +416,7 @@ describe("buildNewsFeedPage 세션 항목", () => {
         kind: "achievement",
         playerId: earned.playerId,
         achievementId: earned.achievementId,
-        earnedMatchId: earned.earnedMatchId,
+        earnedSource: earned.earnedSource,
         earnedAt: earned.earnedAt,
       }));
     expect(report().achievements.some((earned) => earned.playerId === xavier.id))
@@ -428,7 +428,7 @@ describe("buildNewsFeedPage 세션 항목", () => {
               kind: line.kind,
               playerId: line.player.id,
               achievementId: line.achievementId,
-              earnedMatchId: line.earnedMatchId,
+              earnedSource: line.earnedSource,
               earnedAt: line.earnedAt,
             },
           ]

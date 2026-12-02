@@ -294,10 +294,14 @@ describe("랭킹·세션 리포트 API", () => {
       ratingDelta: 0.2,
     });
     // 받은 시각이 같으면 업적 정의 순서 → 회원 id 순이다.
-    const earned = (playerId: string, achievementId: string) => ({
+    const earned = (
+      playerId: string,
+      achievementId: string,
+      earnedSource: object = { kind: "match", matchId: match.id },
+    ) => ({
       playerId,
       achievementId,
-      earnedMatchId: match.id,
+      earnedSource,
       earnedAt: completedAt.toISOString(),
     });
     expect(response.body.achievements).toEqual([
@@ -305,8 +309,8 @@ describe("랭킹·세션 리포트 API", () => {
       earned(bob.id, "matches-1"),
       earned(alice.id, "wins-1"),
       // 복식 10경기 전이라 평점 업적은 없다
-      // 끝난 세션의 topRiser
-      earned(alice.id, "dominator-1"),
+      // 끝난 세션의 topRiser는 그 세션이 출처다
+      earned(alice.id, "dominator-1", { kind: "session", sessionId: session.id }),
     ]);
   });
 
@@ -338,14 +342,14 @@ describe("랭킹·세션 리포트 API", () => {
     expect(response.body.counts["matches-1"]).toBe(1);
   });
 
-  it("GET /api/me/achievements/unseen은 받은 업적 중 확인하지 않았거나 다른 경기로 다시 받은 것만 돌려준다", async () => {
+  it("GET /api/me/achievements/unseen은 받은 업적 중 확인하지 않았거나 다른 출처로 다시 받은 것만 돌려준다", async () => {
     vi.spyOn(
       PlayerSeenAchievementRepository.prototype,
       "findByPlayerId",
     ).mockResolvedValue([
-      { achievementId: "matches-1", earnedMatchId: match.id },
+      { achievementId: "matches-1", earnedSource: { kind: "match", matchId: match.id } },
       // 예전 경기로 받았다가 잃은 뒤 이번 경기로 다시 받았다
-      { achievementId: "wins-1", earnedMatchId: "Mold0001" },
+      { achievementId: "wins-1", earnedSource: { kind: "match", matchId: "Mold0001" } },
     ]);
 
     const response = await authorized("/api/me/achievements/unseen");
@@ -355,13 +359,13 @@ describe("랭킹·세션 리포트 API", () => {
       {
         playerId: alice.id,
         achievementId: "wins-1",
-        earnedMatchId: match.id,
+        earnedSource: { kind: "match", matchId: match.id },
         earnedAt: completedAt.toISOString(),
       },
       {
         playerId: alice.id,
         achievementId: "dominator-1",
-        earnedMatchId: match.id,
+        earnedSource: { kind: "session", sessionId: session.id },
         earnedAt: completedAt.toISOString(),
       },
     ]);
@@ -369,7 +373,7 @@ describe("랭킹·세션 리포트 API", () => {
     expect(response.body.points).toBe(45);
   });
 
-  it("모범생은 규칙 안내 완독 시각에 받은 경기 없이 받고, 받은 경기 null로 확인한 뒤에는 미확인이 아니다", async () => {
+  it("모범생은 규칙 안내 완독 시각에 출처 없이 받고, 출처 없음으로 확인한 뒤에는 미확인이 아니다", async () => {
     const rulesGuideCompletedAt = new Date("2026-11-11T12:00:00.000Z");
     vi.spyOn(AuthService.prototype, "getAllPlayers").mockResolvedValue([
       { ...alice, rulesGuideCompletedAt },
@@ -378,9 +382,12 @@ describe("랭킹·세션 리포트 API", () => {
     const findSeen = vi
       .spyOn(PlayerSeenAchievementRepository.prototype, "findByPlayerId")
       .mockResolvedValue([
-        { achievementId: "matches-1", earnedMatchId: match.id },
-        { achievementId: "wins-1", earnedMatchId: match.id },
-        { achievementId: "dominator-1", earnedMatchId: match.id },
+        { achievementId: "matches-1", earnedSource: { kind: "match", matchId: match.id } },
+        { achievementId: "wins-1", earnedSource: { kind: "match", matchId: match.id } },
+        {
+          achievementId: "dominator-1",
+          earnedSource: { kind: "session", sessionId: session.id },
+        },
       ]);
 
     const unseen = await authorized("/api/me/achievements/unseen");
@@ -390,7 +397,7 @@ describe("랭킹·세션 리포트 API", () => {
       {
         playerId: alice.id,
         achievementId: "rules-guide",
-        earnedMatchId: null,
+        earnedSource: { kind: "none" },
         earnedAt: rulesGuideCompletedAt.toISOString(),
       },
     ]);
@@ -401,7 +408,7 @@ describe("랭킹·세션 리포트 API", () => {
     expect(holders.body.counts["rules-guide"]).toBe(1);
 
     findSeen.mockResolvedValue([
-      { achievementId: "rules-guide", earnedMatchId: null },
+      { achievementId: "rules-guide", earnedSource: { kind: "none" } },
     ]);
     const afterSeen = await authorized("/api/me/achievements/unseen");
     expect(
@@ -438,11 +445,17 @@ describe("랭킹·세션 리포트 API", () => {
     expect(response.body).toEqual({ achievements: [], points: 0 });
   });
 
-  it("POST /api/me/achievements/seen은 모범생을 받은 경기 null로 확인한다", async () => {
+  it("POST /api/me/achievements/seen은 모범생을 출처 없음으로, 세션 업적을 세션으로 확인한다", async () => {
     const markSeen = vi
       .spyOn(PlayerSeenAchievementRepository.prototype, "markSeen")
       .mockResolvedValue();
-    const achievements = [{ achievementId: "rules-guide", earnedMatchId: null }];
+    const achievements = [
+      { achievementId: "rules-guide", earnedSource: { kind: "none" } },
+      {
+        achievementId: "praised-1",
+        earnedSource: { kind: "session", sessionId: session.id },
+      },
+    ];
 
     const response = await request(app)
       .post("/api/me/achievements/seen")
@@ -462,7 +475,7 @@ describe("랭킹·세션 리포트 API", () => {
       .spyOn(PlayerSeenAchievementRepository.prototype, "markSeen")
       .mockResolvedValue();
     const achievements = [
-      { achievementId: "wins-1", earnedMatchId: match.id },
+      { achievementId: "wins-1", earnedSource: { kind: "match", matchId: match.id } },
     ];
 
     const response = await request(app)
@@ -479,10 +492,15 @@ describe("랭킹·세션 리포트 API", () => {
   });
 
   it.each([
-    { achievements: [{ achievementId: "unknown", earnedMatchId: match.id }] },
-    { achievements: [{ achievementId: "wins-1", earnedMatchId: "" }] },
-    { achievements: [{ achievementId: "wins-1", earnedMatchId: null }] },
-    { achievements: [{ achievementId: "rules-guide", earnedMatchId: match.id }] },
+    { achievements: [{ achievementId: "unknown", earnedSource: { kind: "match", matchId: match.id } }] },
+    { achievements: [{ achievementId: "wins-1", earnedSource: { kind: "match", matchId: "" } }] },
+    { achievements: [{ achievementId: "wins-1", earnedSource: null }] },
+    { achievements: [{ achievementId: "rules-guide", earnedSource: { kind: "match", matchId: match.id } }] },
+    { achievements: [{ achievementId: "rules-guide", earnedSource: null }] },
+    // 세션 업적을 경기로, 경기 업적을 세션으로 확인할 수 없다
+    { achievements: [{ achievementId: "dominator-1", earnedSource: { kind: "match", matchId: match.id } }] },
+    { achievements: [{ achievementId: "wins-1", earnedSource: { kind: "session", sessionId: session.id } }] },
+    { achievements: [{ achievementId: "praised-1", earnedSource: { kind: "session", sessionId: "" } }] },
     { achievements: "wins-1" },
     {},
   ])("POST /api/me/achievements/seen은 형식이 틀리면 400이다 (%j)", async (body) => {

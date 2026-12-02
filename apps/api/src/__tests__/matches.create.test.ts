@@ -605,12 +605,12 @@ describe("POST /api/matches", () => {
         expect.objectContaining({
           playerId: creator.id,
           achievementId: "streak-3",
-          earnedMatchId: "match-test-001",
+          earnedSource: { kind: "match", matchId: "match-test-001" },
         }),
         expect.objectContaining({
           playerId: "player-f-1",
           achievementId: "streak-3",
-          earnedMatchId: "match-test-001",
+          earnedSource: { kind: "match", matchId: "match-test-001" },
         }),
       ]);
       // 새 업적을 받은 참가자만: 첫 경기 10 + 첫 승 10 + 3연승 10
@@ -680,20 +680,20 @@ describe("POST /api/matches", () => {
           response.body.newAchievements as {
             playerId: string;
             achievementId: string;
-            earnedMatchId: string;
+            earnedSource: { kind: "match"; matchId: string };
           }[]
         )
           .filter((item) => item.achievementId.startsWith("rating-"))
-          .map(({ playerId, achievementId, earnedMatchId }) => ({
+          .map(({ playerId, achievementId, earnedSource }) => ({
             playerId,
             achievementId,
-            earnedMatchId,
+            earnedSource,
           })),
       ).toEqual([
         {
           playerId: "player-f-1",
           achievementId: "rating-3.5",
-          earnedMatchId: "match-test-001",
+          earnedSource: { kind: "match", matchId: "match-test-001" },
         },
       ]);
     });

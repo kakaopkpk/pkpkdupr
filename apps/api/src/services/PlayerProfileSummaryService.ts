@@ -377,7 +377,7 @@ const toUnearnedProgress = (item: AchievementProgress): AchievementProgress => (
   current: 0,
   earned: false,
   earnedAt: null,
-  earnedMatchId: null,
+  earnedSource: null,
 });
 
 /** 경기에 붙은 평점 변경 로그로 경기 직후 선수별 복식 평점(평점 업적 입력)을 붙인다 */

@@ -16,6 +16,7 @@ import {
   toEarnedAchievements,
   type AchievementMatch,
   type AchievementProgress,
+  type AchievementSource,
   type EarnedAchievement,
   type EndedSessions,
 } from "../achievements";
@@ -254,7 +255,7 @@ describe("computeAchievements", () => {
       expect(item).toMatchObject({
         earned: false,
         earnedAt: null,
-        earnedMatchId: null,
+        earnedSource: null,
         current: 0,
       });
       expect(item.target).toBe(
@@ -271,12 +272,12 @@ describe("computeAchievements", () => {
     const progress = compute(matches);
     expect(progressOf(progress, "matches-1")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[0].id,
+      earnedSource: { kind: "match", matchId: matches[0].id },
     });
     expect(progressOf(progress, "wins-1").earned).toBe(true);
     expect(progressOf(progress, "streak-3")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[2].id,
+      earnedSource: { kind: "match", matchId: matches[2].id },
     });
   });
 
@@ -309,7 +310,7 @@ describe("computeAchievements", () => {
       id,
       earned: true,
       earnedAt: last.completedAt,
-      earnedMatchId: last.id,
+      earnedSource: { kind: "match", matchId: last.id },
       current: target,
       target,
     });
@@ -338,7 +339,7 @@ describe("computeAchievements", () => {
     const reached = build(target);
     expect(progressOf(compute(reached), id)).toMatchObject({
       earned: true,
-      earnedMatchId: reached.at(-1)?.id,
+      earnedSource: { kind: "match", matchId: reached.at(-1)?.id },
       current: target,
     });
   });
@@ -362,7 +363,7 @@ describe("computeAchievements", () => {
     const reached = repeat(target, () => makeMatch({ won: true }));
     expect(progressOf(compute(reached), id)).toMatchObject({
       earned: true,
-      earnedMatchId: reached.at(-1)?.id,
+      earnedSource: { kind: "match", matchId: reached.at(-1)?.id },
       current: target,
     });
   });
@@ -379,12 +380,12 @@ describe("computeAchievements", () => {
     expect(progressOf(progress, "streak-3")).toMatchObject({
       earned: true,
       // 첫 두 연승 뒤 끊겼으므로 두 번째 연승의 세 번째 경기(index 5)에서 받는다.
-      earnedMatchId: matches[5].id,
+      earnedSource: { kind: "match", matchId: matches[5].id },
       current: 5,
     });
     expect(progressOf(progress, "streak-5")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[7].id,
+      earnedSource: { kind: "match", matchId: matches[7].id },
       current: 5,
     });
     expect(progressOf(progress, "streak-10")).toMatchObject({
@@ -420,7 +421,7 @@ describe("computeAchievements", () => {
       progressOf(compute([...notPerfect, perfect]), "perfect-win"),
     ).toMatchObject({
       earned: true,
-      earnedMatchId: perfect.id,
+      earnedSource: { kind: "match", matchId: perfect.id },
       current: 1,
     });
   });
@@ -445,7 +446,7 @@ describe("computeAchievements", () => {
       progressOf(compute([...below, tenth]), "deuce-master"),
     ).toMatchObject({
       earned: true,
-      earnedMatchId: tenth.id,
+      earnedSource: { kind: "match", matchId: tenth.id },
       current: 10,
     });
   });
@@ -469,7 +470,7 @@ describe("computeAchievements", () => {
     const hardWon = makeMatch({ won: true, scoreA: 15, scoreB: 14 });
     expect(
       progressOf(compute([...notHardWon, hardWon]), "hard-won"),
-    ).toMatchObject({ earned: true, earnedMatchId: hardWon.id, current: 1 });
+    ).toMatchObject({ earned: true, earnedSource: { kind: "match", matchId: hardWon.id }, current: 1 });
   });
 
   it("단짝은 같은 파트너와 복식 20경기에서 받고 진행도는 한 파트너 최대 경기 수다", () => {
@@ -491,7 +492,7 @@ describe("computeAchievements", () => {
       progressOf(compute([...below, twentieth]), "partner-20"),
     ).toMatchObject({
       earned: true,
-      earnedMatchId: twentieth.id,
+      earnedSource: { kind: "match", matchId: twentieth.id },
       current: 20,
     });
   });
@@ -518,7 +519,7 @@ describe("computeAchievements", () => {
     expect(progressOf(compute([...outside, ...reached]), id)).toMatchObject({
       earned: true,
       // 마지막 세션의 첫 경기에서 받는다.
-      earnedMatchId: reached.at(-2)?.id,
+      earnedSource: { kind: "match", matchId: reached.at(-2)?.id },
       current: target,
     });
   });
@@ -536,7 +537,7 @@ describe("computeAchievements", () => {
     const eighth = makeMatch({ sessionId: "session-b" });
     expect(progressOf(compute([...below, eighth]), "iron-8")).toMatchObject({
       earned: true,
-      earnedMatchId: eighth.id,
+      earnedSource: { kind: "match", matchId: eighth.id },
       current: 8,
     });
   });
@@ -559,7 +560,7 @@ describe("computeAchievements", () => {
     const last = makeMatch();
     expect(progressOf(compute([...below, last]), id)).toMatchObject({
       earned: true,
-      earnedMatchId: last.id,
+      earnedSource: { kind: "match", matchId: last.id },
       current: target,
     });
   });
@@ -574,7 +575,7 @@ describe("computeAchievements", () => {
     const fiftieth = makeMatch({ won: false, partnerId: "partner-a" });
     expect(
       progressOf(compute([...below, fiftieth]), "partner-50"),
-    ).toMatchObject({ earned: true, earnedMatchId: fiftieth.id, current: 50 });
+    ).toMatchObject({ earned: true, earnedSource: { kind: "match", matchId: fiftieth.id }, current: 50 });
   });
 
   it("환상의 콤비는 같은 파트너와 함께한 경기끼리 5연승이면 받는다", () => {
@@ -594,7 +595,7 @@ describe("computeAchievements", () => {
     const fifth = withA(true);
     expect(progressOf(compute([...matches, fifth]), "combo-5")).toMatchObject({
       earned: true,
-      earnedMatchId: fifth.id,
+      earnedSource: { kind: "match", matchId: fifth.id },
       current: 5,
     });
 
@@ -621,7 +622,7 @@ describe("computeAchievements", () => {
     const tenth = makeMatch({ partnerId: "partner-9" });
     expect(progressOf(compute([...below, tenth]), "social-10")).toMatchObject({
       earned: true,
-      earnedMatchId: tenth.id,
+      earnedSource: { kind: "match", matchId: tenth.id },
       current: 10,
     });
   });
@@ -645,7 +646,7 @@ describe("computeAchievements", () => {
     const reached = build(20);
     expect(progressOf(compute(reached), "rival-20")).toMatchObject({
       earned: true,
-      earnedMatchId: reached.at(-1)?.id,
+      earnedSource: { kind: "match", matchId: reached.at(-1)?.id },
       current: 20,
     });
   });
@@ -670,7 +671,7 @@ describe("computeAchievements", () => {
 
     const fifteenth = makeMatch({ opponentIds: ["opp-14"] });
     expect(progressOf(compute([...below, fifteenth]), "dojo-15")).toMatchObject(
-      { earned: true, earnedMatchId: fifteenth.id, current: 15 },
+      { earned: true, earnedSource: { kind: "match", matchId: fifteenth.id }, current: 15 },
     );
   });
 
@@ -690,7 +691,7 @@ describe("computeAchievements", () => {
       const win = lineup(true, kst("19:20"), ["opp-2", "opp-1"]);
       expect(revengeOf([lineup(false, kst("19:00")), win])).toMatchObject({
         earned: true,
-        earnedMatchId: win.id,
+        earnedSource: { kind: "match", matchId: win.id },
         current: 1,
       });
     });
@@ -703,7 +704,7 @@ describe("computeAchievements", () => {
       ];
       expect(revengeOf(matches)).toMatchObject({
         earned: true,
-        earnedMatchId: matches[2].id,
+        earnedSource: { kind: "match", matchId: matches[2].id },
       });
     });
 
@@ -728,7 +729,7 @@ describe("computeAchievements", () => {
       };
       expect(revengeOf([lineup(false, kst("19:00")), win])).toMatchObject({
         earned: true,
-        earnedMatchId: win.id,
+        earnedSource: { kind: "match", matchId: win.id },
       });
     });
 
@@ -797,7 +798,7 @@ describe("computeAchievements", () => {
       ];
       expect(revengeOf(matches)).toMatchObject({
         earned: true,
-        earnedMatchId: matches[1].id,
+        earnedSource: { kind: "match", matchId: matches[1].id },
       });
     });
 
@@ -820,7 +821,7 @@ describe("computeAchievements", () => {
       const ten = revenges(10);
       expect(progressOf(compute(ten), "revenge-10")).toMatchObject({
         earned: true,
-        earnedMatchId: ten[19].id,
+        earnedSource: { kind: "match", matchId: ten[19].id },
         current: 10,
       });
     });
@@ -844,7 +845,7 @@ describe("computeAchievements", () => {
       const win = lineup(true, kst("19:40"), "revenge_success");
       expect(
         revengeOf([lineup(false, kst("19:00")), lineup(true, kst("19:20")), win]),
-      ).toMatchObject({ earned: true, earnedMatchId: win.id, current: 1 });
+      ).toMatchObject({ earned: true, earnedSource: { kind: "match", matchId: win.id }, current: 1 });
     });
 
     it("리벤지 매치가 아니면 진 조합 그대로 바로 다음 경기에서 이겨도 받지 않는다", () => {
@@ -888,8 +889,8 @@ describe("computeAchievements", () => {
     });
     expect(progressOf(computeEnded(unbeaten), "unbeaten-session")).toMatchObject({
       earned: true,
-      // 네 번째 경기에서 조건을 채운다.
-      earnedMatchId: fourth.id,
+      // 출처는 그 세션이고, 받은 시각은 조건을 채운 네 번째 경기다.
+      earnedSource: { kind: "session", sessionId: "session-a" },
       earnedAt: fourth.completedAt,
       current: 1,
     });
@@ -903,7 +904,7 @@ describe("computeAchievements", () => {
     ).toMatchObject({
       earned: false,
       earnedAt: null,
-      earnedMatchId: null,
+      earnedSource: null,
       current: 0,
     });
 
@@ -913,7 +914,10 @@ describe("computeAchievements", () => {
         computeEnded([...unbeaten, inSession(false, "session-b")]),
         "unbeaten-session",
       ),
-    ).toMatchObject({ earned: true, earnedMatchId: fourth.id });
+    ).toMatchObject({
+      earned: true,
+      earnedSource: { kind: "session", sessionId: "session-a" },
+    });
   });
 
   it("업적 기준 시각(2026-11-17 00:00 KST) 전 경기는 경기 수·승 수·출석에만 센다", () => {
@@ -940,13 +944,13 @@ describe("computeAchievements", () => {
     // 경기 수·승 수·출석은 기준 시각 전 경기도 세고, 받은 경기도 그 경기다
     expect(progressOf(progress, "matches-1")).toMatchObject({
       earned: true,
-      earnedMatchId: before[0].id,
+      earnedSource: { kind: "match", matchId: before[0].id },
       earnedAt: before[0].completedAt,
       current: 4,
     });
     expect(progressOf(progress, "wins-1")).toMatchObject({
       earned: true,
-      earnedMatchId: before[0].id,
+      earnedSource: { kind: "match", matchId: before[0].id },
       current: 4,
     });
     expect(progressOf(progress, "attendance-10")).toMatchObject({ current: 2 });
@@ -960,7 +964,8 @@ describe("computeAchievements", () => {
     expect(progressOf(progress, "rival-20")).toMatchObject({ current: 1 });
     expect(progressOf(progress, "iron-8")).toMatchObject({ current: 1 });
     expect(progressOf(progress, "dominator-1")).toMatchObject({
-      earnedMatchId: atStart.id,
+      earnedSource: { kind: "session", sessionId: "session-new" },
+      earnedAt: atStart.completedAt,
       current: 1,
     });
 
@@ -968,7 +973,7 @@ describe("computeAchievements", () => {
     const onlyBefore = computeAchievements(ME, before);
     expect(progressOf(onlyBefore, "matches-1")).toMatchObject({
       earned: true,
-      earnedMatchId: before[0].id,
+      earnedSource: { kind: "match", matchId: before[0].id },
       current: 3,
     });
     expect(progressOf(onlyBefore, "streak-3")).toMatchObject({
@@ -1011,8 +1016,8 @@ describe("computeAchievements", () => {
     );
     expect(progressOf(progress, "dominator-1")).toMatchObject({
       earned: true,
-      // 시간순으로 먼저인 session-a의 내 마지막 경기
-      earnedMatchId: sessionA[1].id,
+      // 시간순으로 먼저인 session-a(받은 시각은 그 세션 내 마지막 경기)
+      earnedSource: { kind: "session", sessionId: "session-a" },
       earnedAt: sessionA[1].completedAt,
       current: 2,
     });
@@ -1036,7 +1041,7 @@ describe("computeAchievements", () => {
 
     expect(progressAt(10, "dominator-10")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[9].id,
+      earnedSource: { kind: "session", sessionId: "session-9" },
       current: 10,
     });
     expect(progressAt(24, "dominator-25")).toMatchObject({
@@ -1046,12 +1051,12 @@ describe("computeAchievements", () => {
     });
     expect(progressAt(25, "dominator-25")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[24].id,
+      earnedSource: { kind: "session", sessionId: "session-24" },
     });
     expect(progressAt(49, "dominator-50").earned).toBe(false);
     expect(progressAt(50, "dominator-50")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[49].id,
+      earnedSource: { kind: "session", sessionId: "session-49" },
       current: 50,
     });
   });
@@ -1079,7 +1084,7 @@ describe("computeAchievements", () => {
     expect(progressOf(compute(matches.slice(1)), "matches-10")).toMatchObject({
       earned: false,
       earnedAt: null,
-      earnedMatchId: null,
+      earnedSource: null,
       current: 9,
     });
   });
@@ -1100,13 +1105,13 @@ describe("findNewAchievements", () => {
       {
         playerId: ME,
         achievementId: "streak-3",
-        earnedMatchId: saved.id,
+        earnedSource: { kind: "match", matchId: saved.id },
         earnedAt: saved.completedAt,
       },
       {
         playerId: "mate",
         achievementId: "streak-3",
-        earnedMatchId: saved.id,
+        earnedSource: { kind: "match", matchId: saved.id },
         earnedAt: saved.completedAt,
       },
     ]);
@@ -1146,19 +1151,19 @@ describe("findNewAchievements", () => {
 describe("findUnseenAchievements", () => {
   const earned = (
     achievementId: string,
-    earnedMatchId: string,
+    earnedSource: AchievementSource,
     earnedAtMs: number,
   ): EarnedAchievement => ({
     playerId: ME,
     achievementId,
-    earnedMatchId,
+    earnedSource,
     earnedAt: new Date(BASE_MS + earnedAtMs),
   });
 
   it("확인 기록이 없는 업적을 받은 시각 → 업적 정의 순서로 돌려준다", () => {
-    const wins = earned("wins-1", "m1", 0);
-    const matches = earned("matches-1", "m1", 0);
-    const streak = earned("streak-3", "m3", -1);
+    const wins = earned("wins-1", { kind: "match", matchId: "m1" }, 0);
+    const matches = earned("matches-1", { kind: "match", matchId: "m1" }, 0);
+    const streak = earned("streak-3", { kind: "match", matchId: "m3" }, -1);
 
     expect(findUnseenAchievements([wins, matches, streak], [])).toEqual([
       streak,
@@ -1167,16 +1172,35 @@ describe("findUnseenAchievements", () => {
     ]);
   });
 
-  it("같은 획득 경기로 확인한 업적은 빼고, 다른 경기로 다시 받은 업적은 다시 돌려준다", () => {
-    const first = earned("matches-1", "m1", 0);
-    const regained = earned("unbeaten-session", "m9", 1);
+  it("같은 출처로 확인한 업적은 빼고, 다른 경기·세션으로 다시 받은 업적은 다시 돌려준다", () => {
+    const first = earned("matches-1", { kind: "match", matchId: "m1" }, 0);
+    const sameSession = earned(
+      "dominator-1",
+      { kind: "session", sessionId: "s1" },
+      0,
+    );
+    const regained = earned(
+      "unbeaten-session",
+      { kind: "session", sessionId: "s9" },
+      1,
+    );
 
     expect(
       findUnseenAchievements(
-        [first, regained],
+        [first, sameSession, regained],
         [
-          { achievementId: "matches-1", earnedMatchId: "m1" },
-          { achievementId: "unbeaten-session", earnedMatchId: "m4" },
+          {
+            achievementId: "matches-1",
+            earnedSource: { kind: "match", matchId: "m1" },
+          },
+          {
+            achievementId: "dominator-1",
+            earnedSource: { kind: "session", sessionId: "s1" },
+          },
+          {
+            achievementId: "unbeaten-session",
+            earnedSource: { kind: "session", sessionId: "s4" },
+          },
         ],
       ),
     ).toEqual([regained]);
@@ -1246,13 +1270,13 @@ describe("평점 업적", () => {
     const progress = compute(matches);
     expect(progressOf(progress, "rating-3.0")).toMatchObject({
       earned: true,
-      earnedMatchId: tenth.id,
+      earnedSource: { kind: "match", matchId: tenth.id },
     });
     expect(progressOf(progress, "rating-3.5")).toEqual({
       id: "rating-3.5",
       earned: true,
       earnedAt: matches[MIN].completedAt,
-      earnedMatchId: matches[MIN].id,
+      earnedSource: { kind: "match", matchId: matches[MIN].id },
       current: 3.7,
       target: 3.5,
       ratedDoublesMatches: MIN + 2,
@@ -1288,12 +1312,12 @@ describe("평점 업적", () => {
     const progress = compute(matches);
     expect(progressOf(progress, "rating-4.0")).toMatchObject({
       earned: true,
-      earnedMatchId: peak.id,
+      earnedSource: { kind: "match", matchId: peak.id },
       current: 4.05,
     });
     expect(progressOf(progress, "rating-3.5")).toMatchObject({
       earned: true,
-      earnedMatchId: peak.id,
+      earnedSource: { kind: "match", matchId: peak.id },
     });
   });
 
@@ -1310,7 +1334,7 @@ describe("평점 업적", () => {
       id: "rating-low-2.5",
       earned: true,
       earnedAt: low.completedAt,
-      earnedMatchId: low.id,
+      earnedSource: { kind: "match", matchId: low.id },
       current: 2.45,
       target: 2.5,
       ratedDoublesMatches: MIN + 2,
@@ -1351,7 +1375,7 @@ describe("평점 업적", () => {
       id: "rating-3.5",
       earned: true,
       earnedAt: last.completedAt,
-      earnedMatchId: last.id,
+      earnedSource: { kind: "match", matchId: last.id },
       current: 3.8,
       target: 3.5,
       ratedDoublesMatches: MIN,
@@ -1371,7 +1395,7 @@ describe("평점 업적", () => {
     const last = ratedDoubles(2.4, { completedAt: beforeStart(1_000) });
     expect(
       progressOf(compute([...warmUpBeforeStart(MIN - 1), last]), "rating-low-2.5"),
-    ).toMatchObject({ earned: true, earnedMatchId: last.id, current: 2.4 });
+    ).toMatchObject({ earned: true, earnedSource: { kind: "match", matchId: last.id }, current: 2.4 });
   });
 
   it("업적 기준 시각 전 최고치는 세지 않고, 기준 시각 이후 경기로 넘으면 그 경기로 받는다", () => {
@@ -1382,11 +1406,11 @@ describe("평점 업적", () => {
     const progress = compute([...before, afterStart]);
     expect(progressOf(progress, "rating-3.5")).toMatchObject({
       earned: true,
-      earnedMatchId: last.id,
+      earnedSource: { kind: "match", matchId: last.id },
     });
     expect(progressOf(progress, "rating-4.0")).toMatchObject({
       earned: true,
-      earnedMatchId: afterStart.id,
+      earnedSource: { kind: "match", matchId: afterStart.id },
       current: 4.02,
     });
     expect(progressOf(compute(before), "rating-4.0")).toMatchObject({
@@ -1407,7 +1431,7 @@ describe("평점 업적", () => {
     const progress = compute(matches);
     expect(progressOf(progress, "rating-3.5")).toMatchObject({
       earned: true,
-      earnedMatchId: tenth.id,
+      earnedSource: { kind: "match", matchId: tenth.id },
       current: 3.6,
       ratedDoublesMatches: MIN,
     });
@@ -1437,7 +1461,7 @@ describe("평점 업적", () => {
       ),
     ).toMatchObject({
       earned: true,
-      earnedMatchId: counted.id,
+      earnedSource: { kind: "match", matchId: counted.id },
       current: 3.55,
       // 평점이 없는 복식 경기도 경기 수에는 든다
       ratedDoublesMatches: MIN,
@@ -1470,8 +1494,8 @@ describe("평점 업적", () => {
         after: [...earlier, saved],
       })
         .filter((item) => isRatingAchievement(item.achievementId))
-        .map((item) => [item.achievementId, item.earnedMatchId]),
-    ).toEqual([["rating-3.5", saved.id]]);
+        .map((item) => [item.achievementId, item.earnedSource]),
+    ).toEqual([["rating-3.5", { kind: "match", matchId: saved.id }]]);
   });
 });
 
@@ -1511,7 +1535,7 @@ describe("도전자", () => {
     const match = makeMatch({ partnerId: "partner", ratingBefore: RATED });
     expect(progressOf(compute([match]), "underdog")).toMatchObject({
       earned: true,
-      earnedMatchId: match.id,
+      earnedSource: { kind: "match", matchId: match.id },
       current: 1,
     });
   });
@@ -1582,7 +1606,7 @@ describe("연승 저지", () => {
     const progress = compute([...streak, breaker]);
     expect(progressOf(progress, "streak-breaker")).toMatchObject({
       earned: true,
-      earnedMatchId: breaker.id,
+      earnedSource: { kind: "match", matchId: breaker.id },
     });
   });
 
@@ -1613,7 +1637,7 @@ describe("연승 저지", () => {
     const breaker = { ...makeMatch({ opponentIds: ["hot"] }), ratingExcluded: true };
     expect(progressOf(compute([...streak, breaker]), "streak-breaker")).toMatchObject({
       earned: true,
-      earnedMatchId: breaker.id,
+      earnedSource: { kind: "match", matchId: breaker.id },
     });
   });
 
@@ -1643,7 +1667,7 @@ describe("연승 저지", () => {
     const ten = breaks(10);
     expect(progressOf(compute(ten), "streak-breaker-10")).toMatchObject({
       earned: true,
-      earnedMatchId: ten[ten.length - 1].id,
+      earnedSource: { kind: "match", matchId: ten[ten.length - 1].id },
       current: 10,
     });
   });
@@ -1654,7 +1678,7 @@ describe("환영 인사", () => {
     const match = makeMatch({ partnerId: "newbie", won: false });
     expect(progressOf(compute([match]), "welcome")).toMatchObject({
       earned: true,
-      earnedMatchId: match.id,
+      earnedSource: { kind: "match", matchId: match.id },
     });
   });
 
@@ -1683,7 +1707,7 @@ describe("환영 인사", () => {
     };
     expect(progressOf(compute([firstWithGuest]), "welcome")).toMatchObject({
       earned: true,
-      earnedMatchId: firstWithGuest.id,
+      earnedSource: { kind: "match", matchId: firstWithGuest.id },
     });
   });
 });
@@ -1699,7 +1723,7 @@ describe("개근상", () => {
     const progress = compute(matches);
     expect(progressOf(progress, "regular-streak-8")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[7].id,
+      earnedSource: { kind: "match", matchId: matches[7].id },
       current: 8,
     });
   });
@@ -1735,7 +1759,7 @@ describe("천적", () => {
     const matches = repeat(10, () => makeMatch({ opponentIds: ["prey"] }));
     expect(progressOf(compute(matches), "nemesis-10")).toMatchObject({
       earned: true,
-      earnedMatchId: matches[9].id,
+      earnedSource: { kind: "match", matchId: matches[9].id },
       current: 10,
     });
   });
@@ -1753,6 +1777,34 @@ describe("천적", () => {
   });
 });
 
+describe("업적 받은 출처 종류", () => {
+  it("세션 단위로 정해지는 업적만 세션, 모범생만 출처 없음이고 나머지는 경기다", () => {
+    const sessionIds = [
+      "unbeaten-session",
+      "dominator-1",
+      "dominator-10",
+      "dominator-25",
+      "dominator-50",
+      "praised-1",
+      "praised-10",
+      "tournament-podium",
+      "tournament-champion-1",
+      "tournament-champion-3",
+    ];
+    for (const definition of ACHIEVEMENTS) {
+      const expected = sessionIds.includes(definition.id)
+        ? "session"
+        : definition.id === RULES_GUIDE_ACHIEVEMENT_ID
+          ? "none"
+          : "match";
+      expect([definition.id, definition.sourceKind]).toEqual([
+        definition.id,
+        expected,
+      ]);
+    }
+  });
+});
+
 describe("업적 이름", () => {
   it("개근 업적은 출석 N회로 부른다", () => {
     expect(
@@ -1765,7 +1817,7 @@ describe("업적 이름", () => {
 
 describe("칭찬 업적", () => {
   const praisedEndedSessions = (
-    sessions: { sessionId: string; matchId: string; reachedAt: Date }[],
+    sessions: { sessionId: string; reachedAt: Date }[],
   ): EndedSessions =>
     Object.assign(new Map<string, string | null>(), {
       praisedSessionsByPlayerId: new Map([[ME, sessions]]),
@@ -1778,14 +1830,14 @@ describe("칭찬 업적", () => {
     const reachedAt = new Date(BASE_MS + 60_000);
     const progress = progressOf(
       praisedEndedSessions([
-        { sessionId: "s-2", matchId: "m-2", reachedAt: new Date(BASE_MS + 120_000) },
-        { sessionId: "s-1", matchId: "m-1", reachedAt },
+        { sessionId: "s-2", reachedAt: new Date(BASE_MS + 120_000) },
+        { sessionId: "s-1", reachedAt },
       ]),
       "praised-1",
     );
     expect(progress).toMatchObject({
       earned: true,
-      earnedMatchId: "m-1",
+      earnedSource: { kind: "session", sessionId: "s-1" },
       earnedAt: reachedAt,
       current: 2,
     });
@@ -1794,7 +1846,6 @@ describe("칭찬 업적", () => {
   it("이 구역 사랑둥이는 10번째 세션으로 받고, 그 전에는 진행도만 쌓인다", () => {
     const sessions = Array.from({ length: 10 }, (_, index) => ({
       sessionId: `s-${index}`,
-      matchId: `m-${index}`,
       reachedAt: new Date(BASE_MS + index * 60_000),
     }));
     expect(
@@ -1802,7 +1853,7 @@ describe("칭찬 업적", () => {
     ).toMatchObject({ earned: false, current: 9 });
     expect(
       progressOf(praisedEndedSessions(sessions), "praised-10"),
-    ).toMatchObject({ earned: true, earnedMatchId: "m-9", current: 10 });
+    ).toMatchObject({ earned: true, earnedSource: { kind: "session", sessionId: "s-9" }, current: 10 });
   });
 
   it("칭찬 기록이 없으면 받지 않은 상태다", () => {
@@ -1815,7 +1866,7 @@ describe("칭찬 업적", () => {
 
 describe("대회 업적", () => {
   const placedEndedSessions = (
-    sessions: { sessionId: string; place: number; matchId: string; completedAt: Date }[],
+    sessions: { sessionId: string; place: number; completedAt: Date }[],
   ): EndedSessions =>
     Object.assign(new Map<string, string | null>(), {
       placedSessionsByPlayerId: new Map([[ME, sessions]]),
@@ -1836,7 +1887,7 @@ describe("대회 업적", () => {
       progressOf(compute([regular, first, second]), "tournament-entry"),
     ).toMatchObject({
       earned: true,
-      earnedMatchId: first.id,
+      earnedSource: { kind: "match", matchId: first.id },
       earnedAt: first.completedAt,
       current: 1,
     });
@@ -1851,16 +1902,16 @@ describe("대회 업적", () => {
     ).toEqual(["tournament-entry"]);
   });
 
-  it("3위 이내에 든 첫 대회로 포디움을, 1위인 첫 대회로 우승을 받는다(받은 경기·시각은 그 대회 내 마지막 경기)", () => {
+  it("3위 이내에 든 첫 대회로 포디움을, 1위인 첫 대회로 우승을 받는다(출처는 그 대회, 받은 시각은 그 대회 내 마지막 경기)", () => {
     const thirdAt = new Date(BASE_MS + 60_000);
     const firstAt = new Date(BASE_MS + 120_000);
     const endedSessions = placedEndedSessions([
-      { sessionId: "s-2", place: 1, matchId: "m-2", completedAt: firstAt },
-      { sessionId: "s-1", place: 3, matchId: "m-1", completedAt: thirdAt },
+      { sessionId: "s-2", place: 1, completedAt: firstAt },
+      { sessionId: "s-1", place: 3, completedAt: thirdAt },
     ]);
     expect(placementProgressOf(endedSessions, "tournament-podium")).toMatchObject({
       earned: true,
-      earnedMatchId: "m-1",
+      earnedSource: { kind: "session", sessionId: "s-1" },
       earnedAt: thirdAt,
       current: 2,
     });
@@ -1868,7 +1919,7 @@ describe("대회 업적", () => {
       placementProgressOf(endedSessions, "tournament-champion-1"),
     ).toMatchObject({
       earned: true,
-      earnedMatchId: "m-2",
+      earnedSource: { kind: "session", sessionId: "s-2" },
       earnedAt: firstAt,
       current: 1,
     });
@@ -1878,7 +1929,6 @@ describe("대회 업적", () => {
     const wins = Array.from({ length: 3 }, (_, index) => ({
       sessionId: `s-${index}`,
       place: 1,
-      matchId: `m-${index}`,
       completedAt: new Date(BASE_MS + index * 60_000),
     }));
     expect(
@@ -1886,7 +1936,7 @@ describe("대회 업적", () => {
     ).toMatchObject({ earned: false, current: 2 });
     expect(
       placementProgressOf(placedEndedSessions(wins), "tournament-champion-3"),
-    ).toMatchObject({ earned: true, earnedMatchId: "m-2", current: 3 });
+    ).toMatchObject({ earned: true, earnedSource: { kind: "session", sessionId: "s-2" }, current: 3 });
   });
 
   it("집계 시작 전 경기로 든 순위는 세지 않는다", () => {
@@ -1896,7 +1946,6 @@ describe("대회 업적", () => {
           {
             sessionId: "s-old",
             place: 1,
-            matchId: "m-old",
             completedAt: new Date("2026-11-20T00:00:00.000Z"),
           },
         ]),
@@ -1939,7 +1988,7 @@ describe("모범생(규칙 안내 완독)", () => {
     });
   });
 
-  it("완독 시각이 있으면 경기 없이 그 시각에 받고 받은 경기는 없다", () => {
+  it("완독 시각이 있으면 경기 없이 그 시각에 받고 출처는 없다", () => {
     const progress = computeAchievements(
       ME,
       [],
@@ -1948,14 +1997,14 @@ describe("모범생(규칙 안내 완독)", () => {
     expect(progressOf(progress, RULES_GUIDE_ACHIEVEMENT_ID)).toMatchObject({
       earned: true,
       earnedAt: COMPLETED_AT,
-      earnedMatchId: null,
+      earnedSource: { kind: "none" },
       current: 15,
     });
     expect(toEarnedAchievements(ME, progress)).toEqual([
       {
         playerId: ME,
         achievementId: RULES_GUIDE_ACHIEVEMENT_ID,
-        earnedMatchId: null,
+        earnedSource: { kind: "none" },
         earnedAt: COMPLETED_AT,
       },
     ]);
@@ -1985,19 +2034,22 @@ describe("모범생(규칙 안내 완독)", () => {
     );
   });
 
-  it("받은 경기 없이(null) 확인하면 확인한 것이고, 확인 기록이 없으면 미확인이다", () => {
+  it("출처 없음으로 확인하면 확인한 것이고, 확인 기록이 없으면 미확인이다", () => {
     const earned: EarnedAchievement[] = [
       {
         playerId: ME,
         achievementId: RULES_GUIDE_ACHIEVEMENT_ID,
-        earnedMatchId: null,
+        earnedSource: { kind: "none" },
         earnedAt: COMPLETED_AT,
       },
     ];
     expect(findUnseenAchievements(earned, [])).toEqual(earned);
     expect(
       findUnseenAchievements(earned, [
-        { achievementId: RULES_GUIDE_ACHIEVEMENT_ID, earnedMatchId: null },
+        {
+          achievementId: RULES_GUIDE_ACHIEVEMENT_ID,
+          earnedSource: { kind: "none" },
+        },
       ]),
     ).toEqual([]);
   });

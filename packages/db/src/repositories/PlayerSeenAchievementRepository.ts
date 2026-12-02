@@ -1,11 +1,24 @@
-import type { SeenAchievementRef } from "@pkpkdupr/shared/achievements";
+import type {
+  AchievementSource,
+  SeenAchievementRef,
+} from "@pkpkdupr/shared/achievements";
 import { placeholders, type DbClient } from "../db/client";
 
-const COLUMNS_PER_ROW = 4;
+const COLUMNS_PER_ROW = 5;
+
+/** 저장한 출처 칸을 출처로 되돌린다. 세션 칸이 있으면 세션, 경기 칸이 있으면 경기, 둘 다 없으면 출처 없음이다 */
+const toSource = (
+  matchId: unknown,
+  sessionId: unknown,
+): AchievementSource => {
+  if (sessionId != null) return { kind: "session", sessionId: String(sessionId) };
+  if (matchId != null) return { kind: "match", matchId: String(matchId) };
+  return { kind: "none" };
+};
 
 /**
  * 회원이 축하 시트로 확인한 업적 기록. 업적은 저장하지 않고 조회 시 계산하므로,
- * 지금 받은 업적과 이 기록의 획득 경기가 다르면 미확인으로 본다.
+ * 지금 받은 업적과 이 기록의 받은 출처가 다르면 미확인으로 본다.
  */
 export class PlayerSeenAchievementRepository {
   constructor(private readonly client: DbClient) {}
@@ -13,19 +26,19 @@ export class PlayerSeenAchievementRepository {
   async findByPlayerId(playerId: string): Promise<SeenAchievementRef[]> {
     const result = await this.client.execute({
       sql: `SELECT achievement_id AS "achievementId",
-                   earned_match_id AS "earnedMatchId"
+                   earned_match_id AS "earnedMatchId",
+                   earned_session_id AS "earnedSessionId"
             FROM player_seen_achievements
             WHERE player_id = $1`,
       args: [playerId],
     });
     return result.rows.map((row) => ({
       achievementId: String(row.achievementId),
-      earnedMatchId:
-        row.earnedMatchId == null ? null : String(row.earnedMatchId),
+      earnedSource: toSource(row.earnedMatchId, row.earnedSessionId),
     }));
   }
 
-  /** 업적별로 확인한 획득 경기를 덮어쓴다. 같은 요청을 다시 보내도 결과가 같다 */
+  /** 업적별로 확인한 받은 출처를 덮어쓴다. 같은 요청을 다시 보내도 결과가 같다 */
   async markSeen(
     playerId: string,
     items: readonly SeenAchievementRef[],
@@ -48,7 +61,8 @@ export class PlayerSeenAchievementRepository {
     const args = rows.flatMap((item) => [
       playerId,
       item.achievementId,
-      item.earnedMatchId,
+      item.earnedSource.kind === "match" ? item.earnedSource.matchId : null,
+      item.earnedSource.kind === "session" ? item.earnedSource.sessionId : null,
       seenAtSeconds,
     ]);
     await this.client.execute({
@@ -56,11 +70,13 @@ export class PlayerSeenAchievementRepository {
               player_id,
               achievement_id,
               earned_match_id,
+              earned_session_id,
               seen_at
             )
             VALUES ${values}
             ON CONFLICT (player_id, achievement_id) DO UPDATE
               SET earned_match_id = EXCLUDED.earned_match_id,
+                  earned_session_id = EXCLUDED.earned_session_id,
                   seen_at = EXCLUDED.seen_at`,
       args,
     });

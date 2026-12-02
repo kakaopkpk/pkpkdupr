@@ -45,7 +45,34 @@ export interface AchievementDefinition {
   target: number;
   /** 업적 점수. 난이도에 따라 10·25·50·100점이다 */
   points: number;
+  /** 받은 출처 종류(AchievementSource의 kind) */
+  sourceKind: AchievementSourceKind;
 }
+
+/**
+ * 업적을 받은 출처.
+ * - match: 그 경기를 마치는 순간 정해지는 업적(경기·승리·연승·평점·특수, 출석·개근상·출사표)
+ * - session: 세션 전체나 경기 밖 기록으로 정해지는 업적(무패 세션·세션 지배자·칭찬·대회 순위). 목표 수째 세션이 출처다
+ * - none: 경기·세션과 무관한 업적(모범생)
+ */
+export type AchievementSource =
+  | { kind: "match"; matchId: string }
+  | { kind: "session"; sessionId: string }
+  | { kind: "none" };
+
+export type AchievementSourceKind = AchievementSource["kind"];
+
+/** 출처를 비교·저장할 때 쓰는 키. 출처가 같으면 키도 같다 */
+export const getAchievementSourceKey = (source: AchievementSource): string => {
+  switch (source.kind) {
+    case "match":
+      return `match:${source.matchId}`;
+    case "session":
+      return `session:${source.sessionId}`;
+    case "none":
+      return "none";
+  }
+};
 
 /** 진행도를 세는 지표. 업적마다 하나를 쓴다 */
 type AchievementMetric =
@@ -79,13 +106,13 @@ type AchievementMetric =
   | "podiumPlacements"
   | "championships";
 
-/** 모범생(규칙 안내 완독) 업적 id. 받은 경기가 없는 유일한 업적이다 */
+/** 모범생(규칙 안내 완독) 업적 id. 출처가 없는 유일한 업적이다 */
 export const RULES_GUIDE_ACHIEVEMENT_ID = "rules-guide";
 
 /** 업적 정의와 진행도 지표를 한 행에 함께 둔 표(표 순서) */
 const ACHIEVEMENT_TABLE: readonly {
   metric: AchievementMetric;
-  definition: AchievementDefinition;
+  definition: Omit<AchievementDefinition, "sourceKind">;
 }[] = [
   {
     metric: "rulesGuide",
@@ -773,8 +800,44 @@ const ACHIEVEMENT_TABLE: readonly {
   },
 ];
 
+/** 지표별 받은 출처 종류. 세션 단위로 정해지는 지표만 session이다 */
+const SOURCE_KIND_BY_METRIC: Record<AchievementMetric, AchievementSourceKind> = {
+  rulesGuide: "none",
+  matches: "match",
+  wins: "match",
+  bestStreak: "match",
+  perfectWins: "match",
+  hardWonWins: "match",
+  deuceWins: "match",
+  bestPartnerMatches: "match",
+  attendedSessions: "match",
+  bestSessionMatches: "match",
+  singlesWins: "match",
+  revenges: "match",
+  distinctPartners: "match",
+  distinctBeatenOpponents: "match",
+  bestOpponentMatches: "match",
+  bestPartnerStreak: "match",
+  unbeatenSessions: "session",
+  dominatedSessions: "session",
+  praisedSessions: "session",
+  peakDoublesRating: "match",
+  lowestDoublesRating: "match",
+  underdogWins: "match",
+  streakBreaks: "match",
+  welcomes: "match",
+  bestRegularSessionStreak: "match",
+  bestOpponentWins: "match",
+  tournamentSessions: "match",
+  podiumPlacements: "session",
+  championships: "session",
+};
+
 export const ACHIEVEMENTS: readonly AchievementDefinition[] =
-  ACHIEVEMENT_TABLE.map((row) => row.definition);
+  ACHIEVEMENT_TABLE.map((row) => ({
+    ...row.definition,
+    sourceKind: SOURCE_KIND_BY_METRIC[row.metric],
+  }));
 
 /** 칭찬 업적(이쁨받기·이 구역 사랑둥이) id */
 export const PRAISE_ACHIEVEMENT_IDS: ReadonlySet<string> = new Set(
@@ -860,7 +923,7 @@ const METRIC_COUNT_START: Record<AchievementMetric, Date | null> = {
   bestRegularSessionStreak: SECOND_ACHIEVEMENT_SET_COUNT_START,
   bestOpponentWins: SECOND_ACHIEVEMENT_SET_COUNT_START,
   tournamentSessions: TOURNAMENT_ACHIEVEMENT_COUNT_START,
-  // 순위 지표는 받은 경기(그 대회에서 이 회원의 마지막 완료 경기) 완료 시각으로 시작 시각을 본다
+  // 순위 지표는 받은 시각(그 대회에서 이 회원의 마지막 완료 경기 시각)으로 시작 시각을 본다
   podiumPlacements: TOURNAMENT_ACHIEVEMENT_COUNT_START,
   championships: TOURNAMENT_ACHIEVEMENT_COUNT_START,
 };
@@ -909,7 +972,8 @@ export interface AchievementProgress {
   id: string;
   earned: boolean;
   earnedAt: Date | null;
-  earnedMatchId: string | null;
+  /** 받은 출처. 받지 않았으면 null */
+  earnedSource: AchievementSource | null;
   /**
    * 지금까지 진행도. 연승은 최고 연승, 단짝은 한 파트너와의 최대 복식 경기 수,
    * 환상의 콤비는 한 파트너와의 최고 연승, 라이벌은 한 상대와의 최대 맞대결 수, 천적은 한 상대에게 이긴 최대 수,
@@ -925,15 +989,15 @@ export interface AchievementProgress {
 export interface EarnedAchievement {
   playerId: string;
   achievementId: string;
-  /** 받은 경기. 경기와 무관한 업적(모범생)만 null이다 */
-  earnedMatchId: string | null;
+  /** 받은 출처. 종류는 정의의 sourceKind와 같다 */
+  earnedSource: AchievementSource;
   earnedAt: Date;
 }
 
-/** 회원이 확인한 업적 한 건. earnedMatchId는 확인할 때의 획득 경기다(모범생은 null) */
+/** 회원이 확인한 업적 한 건. earnedSource는 확인할 때의 받은 출처다 */
 export interface SeenAchievementRef {
   achievementId: string;
-  earnedMatchId: string | null;
+  earnedSource: AchievementSource;
 }
 
 /** GET /api/me/achievements/unseen 응답. 받은 업적 중 확인하지 않은 것(받은 시각 → 업적 정의 순서) */
@@ -1251,13 +1315,13 @@ const isSessionEventMetric = (
 export type EndedSessions = ReadonlyMap<string, string | null> & {
   /**
    * 회원 id → 칭찬을 SESSION_PRAISE_HIGHLIGHT_MIN개 이상 받은 세션(칭찬 업적). 서버가 칭찬 기록으로 붙인다.
-   * matchId는 그 세션에서 그 회원의 마지막 완료 경기(받은 경기), reachedAt은 그 수에 닿은 칭찬 시각(받은 시각)이다.
+   * reachedAt은 그 수에 닿은 칭찬 시각(받은 시각)이다. 그 세션에서 경기를 하지 않은 회원은 넣지 않는다.
    * 없으면 칭찬 업적은 받지 않은 상태다
    */
   readonly praisedSessionsByPlayerId?: ReadonlyMap<string, readonly PraisedSession[]>;
   /**
    * 회원 id → 대회 최종 순위에 든 대회(포디움·우승·3관왕). 서버가 대회 세션의 순위로 붙인다.
-   * matchId는 그 대회에서 그 회원의 마지막 완료 경기(받은 경기), completedAt은 그 경기 완료 시각(받은 시각)이다.
+   * completedAt은 그 대회에서 그 회원의 마지막 완료 경기 시각(받은 시각)이다. 그 대회에서 경기를 하지 않은 회원은 넣지 않는다.
    * 없으면 순위 업적은 받지 않은 상태다
    */
   readonly placedSessionsByPlayerId?: ReadonlyMap<string, readonly PlacedSession[]>;
@@ -1271,7 +1335,6 @@ export type EndedSessions = ReadonlyMap<string, string | null> & {
 /** 칭찬 업적 입력: 칭찬을 기준 수 이상 받은 세션 하나 */
 export interface PraisedSession {
   sessionId: string;
-  matchId: string;
   reachedAt: Date;
 }
 
@@ -1279,7 +1342,6 @@ export interface PraisedSession {
 export interface PlacedSession {
   sessionId: string;
   place: number;
-  matchId: string;
   completedAt: Date;
 }
 
@@ -1341,7 +1403,7 @@ const markReachedAchievements = (
     if (isTargetReached(metric, metrics[metric], item.target)) {
       item.earned = true;
       item.earnedAt = match.completedAt;
-      item.earnedMatchId = match.id;
+      item.earnedSource = { kind: "match", matchId: match.id };
     }
   }
 };
@@ -1396,7 +1458,7 @@ const computeProgressSince = (
     id: definition.id,
     earned: false,
     earnedAt: null,
-    earnedMatchId: null,
+    earnedSource: null,
     current: 0,
     target: definition.target,
   }));
@@ -1570,9 +1632,12 @@ const computeProgressSince = (
     markReachedAchievements(progress, metrics, match);
   }
 
-  // 세션 단위 지표는 해당 세션마다 조건을 채운 경기를 모아, 시간순 target번째 경기를 받은 경기로 정한다.
-  // 무패 세션: 만료 세션 중 끝까지 전승인 세션의 전승 4번째 경기. 세션 지배자: 지배 세션의 내 마지막 경기.
-  const sessionEventMatches: Record<SessionEventMetric, CountedMatch[]> = {
+  // 세션 단위 지표는 조건을 채운 세션을 기준 경기 시간순으로 세어, target번째 세션으로 받는다(받은 시각은 그 기준 경기 완료 시각).
+  // 무패 세션: 만료 세션 중 끝까지 전승인 세션, 기준 경기는 전승 4번째 경기. 세션 지배자: 지배 세션, 기준 경기는 내 마지막 경기.
+  const sessionEvents: Record<
+    SessionEventMetric,
+    { sessionId: string; match: CountedMatch }[]
+  > = {
     unbeatenSessions: [],
     dominatedSessions: [],
   };
@@ -1582,22 +1647,30 @@ const computeProgressSince = (
       session.qualifiedMatch &&
       endedSessions.has(sessionId)
     ) {
-      sessionEventMatches.unbeatenSessions.push(session.qualifiedMatch);
+      sessionEvents.unbeatenSessions.push({
+        sessionId,
+        match: session.qualifiedMatch,
+      });
     }
     if (endedSessions.get(sessionId) === playerId) {
-      sessionEventMatches.dominatedSessions.push(session.lastMatch);
+      sessionEvents.dominatedSessions.push({
+        sessionId,
+        match: session.lastMatch,
+      });
     }
   }
   for (const metric of SESSION_EVENT_METRICS) {
-    sessionEventMatches[metric].sort(compareCountedMatches);
-    metrics[metric] = sessionEventMatches[metric].length;
+    sessionEvents[metric].sort((left, right) =>
+      compareCountedMatches(left.match, right.match),
+    );
+    metrics[metric] = sessionEvents[metric].length;
   }
   // 칭찬 업적: 칭찬을 기준 수 이상 받은 세션을 닿은 시각 순으로 세어, target번째 세션으로 받는다
   const praisedSessions = [
     ...(endedSessions.praisedSessionsByPlayerId?.get(playerId) ?? []),
   ].sort(compareSessionEventsBy((session) => session.reachedAt));
   metrics.praisedSessions = praisedSessions.length;
-  // 순위 업적: 시작 시각 이후 받은 경기로 든 순위를 받은 경기 순으로 세어, target번째 대회로 받는다
+  // 순위 업적: 받은 시각이 시작 시각 이후인 순위를 받은 시각 순으로 세어, target번째 대회로 받는다
   const placedSessions = [
     ...(endedSessions.placedSessionsByPlayerId?.get(playerId) ?? []),
   ]
@@ -1624,28 +1697,29 @@ const computeProgressSince = (
       item.ratedDoublesMatches = ratedDoublesMatches;
     }
     if (isSessionEventMetric(metric) && item.current >= item.target) {
-      const earnedMatch = sessionEventMatches[metric][item.target - 1];
+      const event = sessionEvents[metric][item.target - 1];
       item.earned = true;
-      item.earnedAt = earnedMatch.completedAt;
-      item.earnedMatchId = earnedMatch.id;
+      item.earnedAt = event.match.completedAt;
+      item.earnedSource = { kind: "session", sessionId: event.sessionId };
     }
     if (isPlacementMetric(metric) && item.current >= item.target) {
       const earnedSession = placementSessions[metric][item.target - 1];
       item.earned = true;
       item.earnedAt = earnedSession.completedAt;
-      item.earnedMatchId = earnedSession.matchId;
+      item.earnedSource = { kind: "session", sessionId: earnedSession.sessionId };
     }
     if (metric === "praisedSessions" && item.current >= item.target) {
       const earnedSession = praisedSessions[item.target - 1];
       item.earned = true;
       item.earnedAt = earnedSession.reachedAt;
-      item.earnedMatchId = earnedSession.matchId;
+      item.earnedSource = { kind: "session", sessionId: earnedSession.sessionId };
     }
-    // 서버는 장 수를 모르므로 완독했으면 목표만큼, 아니면 0이다(받은 경기 없음)
+    // 서버는 장 수를 모르므로 완독했으면 목표만큼, 아니면 0이다(출처 없음)
     if (metric === "rulesGuide" && rulesGuideCompletedAt) {
       item.current = item.target;
       item.earned = true;
       item.earnedAt = rulesGuideCompletedAt;
+      item.earnedSource = { kind: "none" };
     }
   }
   return progress;
@@ -1654,19 +1728,19 @@ const computeProgressSince = (
 /**
  * 한 회원의 업적 진행 상태(ACHIEVEMENTS 순서).
  * 완료 경기만(진행 중·취소 제외) 완료 시각 순으로 훑어, 진행도가 목표에 처음 닿은
- * 경기를 받게 된 경기로, 그 경기 완료 시각을 받은 날로 정한다.
+ * 경기를 받은 출처로, 그 경기 완료 시각을 받은 날로 정한다(경기 출처 업적).
  * 게스트가 낀 경기(ratingExcluded)도 세고, 평점 값에 묶인 평점 업적(복식 경기 수·평점)과 도전자만 평점 반영 경기로 센다.
  * 각 업적은 자기 지표의 집계 시작 시각(METRIC_COUNT_START) 이후 경기만 센다. 시작 시각마다
  * computeProgressSince를 따로 돌려, 지표를 추가할 때 시작 시각만 적으면 되게 한다.
  * 승패가 갈리지 않은 경기는 승리에는 세지 않고 연승·콤비 연승·무패 세션·리벤지는 끊는다.
  * 경기 수·단짝·라이벌·세션 진행도에는 센다.
  * 무패 세션·세션 지배자는 서버가 정한 endedSessions의 만료 세션만 센다.
- * 무패 세션은 만료 세션의 모든 경기가 전승이고 4경기 이상일 때, 전승 4번째 경기를 받은 경기로 정한다.
- * 세션 지배자는 이 회원이 지배자인 만료 세션에서 이 회원의 마지막 경기를 받은 경기로 정한다.
+ * 무패 세션은 만료 세션의 모든 경기가 전승이고 4경기 이상일 때 그 세션으로 받고, 받은 시각은 전승 4번째 경기 완료 시각이다.
+ * 세션 지배자는 이 회원이 지배자인 만료 세션으로 받고, 받은 시각은 그 세션에서 이 회원의 마지막 경기 완료 시각이다.
  * endedSessions를 넘기지 않으면 둘 다 받지 않은 상태다.
  * 출사표는 대회 세션(session.tournament)에서 한 첫 경기로 받는다. 포디움·우승·3관왕은 endedSessions의
- * 대회 순위(placedSessionsByPlayerId)로 세고, 그 대회에서 이 회원의 마지막 경기를 받은 경기로 정한다.
- * 모범생은 endedSessions의 규칙 안내 완독 시각(rulesGuideCompletedAtByPlayerId)에 받고, 받은 경기는 없다.
+ * 대회 순위(placedSessionsByPlayerId)로 세어 그 대회 세션으로 받는다. 칭찬 업적도 칭찬을 받은 세션으로 받는다.
+ * 모범생은 endedSessions의 규칙 안내 완독 시각(rulesGuideCompletedAtByPlayerId)에 받고, 출처는 없다.
  * 평점 업적은 평점 반영 복식 경기가 RATING_ACHIEVEMENT_MIN_DOUBLES_MATCHES개 이상인 뒤의 복식 경기 직후
  * 복식 평점(doublesRatingAfter)의 최고치(낮은 평점 업적은 최저치)로 세므로, 받은 뒤 평점이 바뀌어도 유지된다.
  * 복식 경기 수는 집계 시작 시각 전 경기도 센다. 평점은 집계 시작 시각 시점 평점(그 전 마지막
@@ -1711,12 +1785,12 @@ export const toEarnedAchievements = (
   progress: readonly AchievementProgress[],
 ): EarnedAchievement[] =>
   progress.flatMap((item) =>
-    item.earned && item.earnedAt
+    item.earned && item.earnedAt && item.earnedSource
       ? [
           {
             playerId,
             achievementId: item.id,
-            earnedMatchId: item.earnedMatchId,
+            earnedSource: item.earnedSource,
             earnedAt: item.earnedAt,
           },
         ]
@@ -1768,21 +1842,24 @@ export const compareEarnedAchievements = (
     (ACHIEVEMENT_ORDER.get(right.achievementId) ?? 0);
 
 /**
- * 받은 업적 중 확인하지 않은 것. 확인 기록이 없거나 기록의 획득 경기가 지금과 다르면
- * (잃었다가 다른 경기로 다시 받았으면) 미확인이다. 받은 시각 → 업적 정의 순서로 정렬한다.
+ * 받은 업적 중 확인하지 않은 것. 확인 기록이 없거나 기록의 받은 출처가 지금과 다르면
+ * (잃었다가 다른 경기·세션으로 다시 받았으면) 미확인이다. 받은 시각 → 업적 정의 순서로 정렬한다.
  */
 export const findUnseenAchievements = (
   earned: readonly EarnedAchievement[],
   seen: readonly SeenAchievementRef[],
 ): EarnedAchievement[] => {
-  const seenMatchIdByAchievementId = new Map(
-    seen.map((item) => [item.achievementId, item.earnedMatchId]),
+  const seenSourceKeyByAchievementId = new Map(
+    seen.map((item) => [
+      item.achievementId,
+      getAchievementSourceKey(item.earnedSource),
+    ]),
   );
   return earned
     .filter(
       (item) =>
-        seenMatchIdByAchievementId.get(item.achievementId) !==
-        item.earnedMatchId,
+        seenSourceKeyByAchievementId.get(item.achievementId) !==
+        getAchievementSourceKey(item.earnedSource),
     )
     .sort(compareEarnedAchievements);
 };

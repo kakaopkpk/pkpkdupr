@@ -1,3 +1,4 @@
+import type { AchievementSource } from "./achievements.js";
 import type {
   MatchSessionHistoryItem,
   RankingPlayer,
@@ -12,7 +13,8 @@ export type NewsFeedLine =
       kind: "achievement";
       player: RankingPlayer;
       achievementId: string;
-      earnedMatchId: string;
+      /** 그 세션 경기 또는 그 세션 */
+      earnedSource: AchievementSource;
       earnedAt: Date;
     }
   /**

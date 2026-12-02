@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "@/lib/api";
-import { ACHIEVEMENTS } from "@pkpkdupr/shared/achievements";
+import {
+  ACHIEVEMENTS,
+  type SeenAchievementRef,
+} from "@pkpkdupr/shared/achievements";
 import {
   fetchUnseenAchievements,
   formatAchievementProgress,
@@ -14,7 +17,10 @@ import {
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
-const seen = { achievementId: "wins-1", earnedMatchId: "Mmatch01" };
+const seen: SeenAchievementRef = {
+  achievementId: "wins-1",
+  earnedSource: { kind: "match", matchId: "Mmatch01" },
+};
 
 describe("업적 확인 처리와 미확인 조회", () => {
   beforeEach(() => {
@@ -83,7 +89,7 @@ describe("업적 진행 표시", () => {
     id,
     earned: false,
     earnedAt: null,
-    earnedMatchId: null,
+    earnedSource: null,
     current,
     target: definition(id).target,
     ratedDoublesMatches,
@@ -206,7 +212,7 @@ describe("모범생 진행 표시", () => {
     id: "rules-guide",
     earned: false,
     earnedAt: null,
-    earnedMatchId: null,
+    earnedSource: null,
     current: 0,
     target: 15,
   };
