@@ -82,13 +82,11 @@ curl -si -X POST "https://<project-ref>.supabase.co/realtime/v1/api/broadcast" \
 | --- | --- | --- |
 | secret | `SUPABASE_ACCESS_TOKEN` | Supabase access token |
 | secret | `SUPABASE_DB_PASSWORD` | 프로젝트 DB 비밀번호 (`supabase db push`가 사용) |
-| secret | `CRON_SECRET` | 정기 세션 예약 작업 호출용 secret. 함수 secret `CRON_SECRET`과 같은 값(아래 3-2) |
 | variable | `SUPABASE_PROJECT_REF` | Project ref |
 
 ```bash
 gh secret set SUPABASE_ACCESS_TOKEN
 gh secret set SUPABASE_DB_PASSWORD
-gh secret set CRON_SECRET
 gh variable set SUPABASE_PROJECT_REF --body <project-ref>
 ```
 
@@ -103,7 +101,7 @@ gh variable set SUPABASE_PROJECT_REF --body <project-ref>
 | `STORAGE_PUBLIC_URL` | 아니오 | 아바타 공개 URL의 base. 없으면 `SUPABASE_URL`을 씁니다. 운영에서는 비워 두고, 로컬 `functions serve`에서만 `http://127.0.0.1:54321`로 넣습니다(함수 안의 `SUPABASE_URL`은 브라우저가 접근할 수 없는 `http://kong:8000`이기 때문). |
 | `GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON` | 아니오 | 동호회 구글 캘린더에 세션 일정을 쓰는 서비스 계정의 JSON 키 파일 내용 전체(아래 3-1). `GOOGLE_CALENDAR_ID`와 둘 다 있어야 연동이 켜지고, 하나라도 없거나 `ENABLE_DEV_MOCK_DATA=true`(로컬 `pnpm dev`)면 캘린더를 호출하지 않습니다. |
 | `GOOGLE_CALENDAR_ID` | 아니오 | 일정을 쓸 동호회 캘린더 ID(아래 3-1). 예 `abcd…@group.calendar.google.com` |
-| `CRON_SECRET` | 예 | 정기 세션 예약 작업(`POST /api/cron/regular-sessions`)이 헤더 `x-cron-secret`과 비교하는 값(아래 3-2). 없으면 예약 작업이 503으로 실패합니다. |
+| `CRON_SECRET` | 예 | 예약 작업(`POST /api/cron/*`)이 헤더 `x-cron-secret`과 비교하는 값. Supabase Cron이 Vault `cron_secret`에서 읽어 보내므로 두 값이 같아야 합니다(아래 3-2). 없으면 예약 작업이 503으로 실패합니다. |
 | `WEB_APP_URL` | 아니오 | 일정 설명에 넣는 웹 앱 주소. 운영값 `https://kakaopkpk.github.io/pkpkdupr/`. 없으면 설명에서 앱 링크 두 줄을 뺍니다. |
 
 `SUPABASE_URL`·`SUPABASE_ANON_KEY`·`SUPABASE_SERVICE_ROLE_KEY`·`SUPABASE_JWKS`는 Supabase가 함수에 자동으로 넣으므로 직접 설정하지 않습니다(예약 이름이라 설정할 수도 없습니다). 토큰 확인에는 `SUPABASE_JWKS`(프로젝트 JWT 서명 공개키, 토큰 서명 검증용)와 `SUPABASE_URL`·`SUPABASE_ANON_KEY`를, 계정 발급·비밀번호 초기화·아이디 변경(Auth admin API)에는 service role key를 씁니다.
@@ -140,24 +138,60 @@ secret을 바꾼 뒤에는 함수를 다시 배포하지 않아도 새 요청부
 
 로컬 dev에서는 이 값들을 넣지 않으면 연동이 꺼진 채로 동작합니다.
 
-### 3-2. 정기 세션 예약 작업 (최초 1회)
+### 3-2. 예약 작업 (Supabase Cron, 최초 1회)
 
-`.github/workflows/regular-sessions-cron.yml`이 매일 KST 04:00(UTC 19:00)에 `POST https://<project-ref>.supabase.co/functions/v1/api/cron/regular-sessions`를 부릅니다. Actions 탭에서 `workflow_dispatch`로 바로 실행할 수도 있습니다.
+예약 작업은 Supabase Cron(pg_cron + pg_net)이 Edge Function `api`를 부릅니다. 작업은 마이그레이션이 등록하고, 호출 주소와 시크릿은 Vault에서 읽습니다. Vault 값이 하나라도 없으면 요청을 보내지 않습니다.
+
+| 작업 | 일정(UTC) | 하는 일 |
+| --- | --- | --- |
+| `regular-sessions` | `0 19 * * *`(KST 04:00) | `POST /functions/v1/api/cron/regular-sessions` |
+| `cron-history-cleanup` | `0 18 * * *`(KST 03:00) | 모든 작업의 실행 기록(`cron.job_run_details`) 중 30일 지난 것을 지웁니다. |
+
+`regular-sessions`가 하는 일
 
 - 오늘(KST)부터 28일 안의 정기 회차(월·목, 오늘은 22시 전만)를 공휴일·정기 쉬는 날을 빼고 만듭니다. 이미 있는 회차는 그대로라 여러 번 실행해도 날짜당 하나입니다. 새로 만든 회차는 구글 캘린더 일정도 생깁니다.
-- 공휴일은 구글 "대한민국 공휴일" 캘린더(`ko.south_korea#holiday@group.v.calendar.google.com`)를 3-1의 서비스 계정으로 읽어 확인하고 DB(`regular_session_skips`)에 남깁니다. 공개 캘린더라 공유 설정은 필요 없지만 **3-1 연동이 켜져 있어야 합니다.** 연동 설정이 없거나 조회가 실패하면 그날은 아무것도 만들지 않고 5xx로 끝나며(워크플로 실패), 다음 날 실행이 메웁니다.
+- 공휴일은 구글 "대한민국 공휴일" 캘린더(`ko.south_korea#holiday@group.v.calendar.google.com`)를 3-1의 서비스 계정으로 읽어 확인하고 DB(`regular_session_skips`)에 남깁니다. 공개 캘린더라 공유 설정은 필요 없지만 **3-1 연동이 켜져 있어야 합니다.** 연동 설정이 없거나 조회가 실패하면 그날은 아무것도 만들지 않고 5xx로 끝나며, 다음 날 실행이 메웁니다.
 - 이미 만든 회차가 공휴일로 확인되면 참여자·경기가 모두 없을 때만 지웁니다.
 - 관리자가 오늘·미래 자동 정기 세션을 지우거나 그날을 정기 쉬는 날로 지정하면 그 날짜는 다시 만들어지지 않습니다.
 - 끝나기 전에 다가오는 세션(만료 전 오늘·미래 세션) 전부의 구글 캘린더 일정을 현재 DB 상태로 다시 씁니다. 세션 변경 때 반영이 빠진 일정(캘린더 오류, 워커 중단 등)이 하루 안에 맞춰집니다. 정기 회차 생성이 실패한 날에도 하고, 일정 쓰기가 실패해도 응답 상태는 바뀌지 않습니다(함수 로그 `[CALENDAR] 세션 일정 반영 실패`). DB에 남은 세션만 다시 쓰므로, 세션을 지울 때 일정 지우기가 빠졌으면 그 일정은 남습니다(캘린더에서 직접 지웁니다).
-- 응답 JSON(`created`·`skipped`·`deleted`)은 워크플로 로그에 그대로 찍힙니다.
+- 응답 JSON(`created`·`skipped`·`deleted`)은 함수 로그 `[CRON]`과 `net._http_response`에 남습니다.
 
-같은 임의 값을 함수 secret과 GitHub secret 두 곳에 넣습니다.
+설정
 
-```bash
-CRON_SECRET="$(openssl rand -hex 32)"
-pnpm exec supabase secrets set --project-ref <project-ref> CRON_SECRET="$CRON_SECRET"
-gh secret set CRON_SECRET --body "$CRON_SECRET"
+1. 임의 값을 만들어 함수 secret `CRON_SECRET`에 넣습니다.
+
+   ```bash
+   CRON_SECRET="$(openssl rand -hex 32)"
+   pnpm exec supabase secrets set --project-ref <project-ref> CRON_SECRET="$CRON_SECRET"
+   echo "$CRON_SECRET"
+   ```
+
+2. 이 마이그레이션이 들어간 릴리즈를 발행하기 전에, 대시보드 SQL Editor에서 Vault 값 두 개를 한 번 넣습니다. `cron_secret`은 1번과 같은 값입니다.
+
+   ```sql
+   SELECT vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+   SELECT vault.create_secret('<CRON_SECRET 값>', 'cron_secret');
+   ```
+
+   - 이미 있으면(`duplicate key`) 값을 갱신합니다.
+
+     ```sql
+     SELECT vault.update_secret(id, '<새 값>') FROM vault.secrets WHERE name = 'cron_secret';
+     ```
+
+   - `CRON_SECRET`을 바꿀 때는 함수 secret과 Vault `cron_secret`을 함께 바꿉니다.
+
+수동 실행: SQL Editor에서 작업에 등록된 명령을 그대로 실행합니다.
+
+```sql
+DO $$ BEGIN EXECUTE (SELECT command FROM cron.job WHERE jobname = 'regular-sessions'); END $$;
 ```
+
+확인
+
+- 실행 기록: `SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;` 여기서 성공은 요청을 큐에 넣은 것까지입니다.
+- HTTP 응답: `SELECT id, status_code, content, error_msg, created FROM net._http_response ORDER BY created DESC LIMIT 10;` pg_net이 응답을 몇 시간만 보관하므로 실행 직후에 봅니다.
+- 함수 로그: 대시보드 Edge Functions → `api` → Logs에서 `[CRON]`을 찾습니다.
 
 ## 4. 로그인 설정 (최초 1회)
 
@@ -310,16 +344,10 @@ curl -si https://<project-ref>.supabase.co/functions/v1/api/me
 경기 합의 단계·자동 합의 cron·QR 기능이 있던 운영 프로젝트에 이 변경을 처음 배포한 뒤 한 번만 하는 정리입니다.
 
 1. 배포 직후 admin-web에서 "평점 재계산"을 1회 실행합니다. 합의 대기 경기를 completed로 바꾸는 마이그레이션은 평점을 계산하지 못하므로, 재계산해야 이 경기가 평점에 반영됩니다.
-2. 더 이상 쓰지 않는 함수 secret을 지웁니다.
+2. 더 이상 쓰지 않는 함수 secret을 지웁니다. `CRON_SECRET`과 Vault `project_url`·`cron_secret`은 예약 작업(3-2)이 쓰므로 지우지 않습니다. cron 작업 `auto-approvals`는 마이그레이션이 해제합니다.
 
    ```bash
-   pnpm exec supabase secrets unset --project-ref <project-ref> CRON_SECRET QR_TOTP_SECRET
-   ```
-
-3. SQL Editor에서 자동 합의 cron이 쓰던 Vault 값 `project_url`·`cron_secret`을 지웁니다. cron 작업 `auto-approvals`는 마이그레이션이 해제합니다.
-
-   ```sql
-   DELETE FROM vault.secrets WHERE name IN ('project_url', 'cron_secret');
+   pnpm exec supabase secrets unset --project-ref <project-ref> QR_TOTP_SECRET
    ```
 
 ## 로컬에서 함수 실행

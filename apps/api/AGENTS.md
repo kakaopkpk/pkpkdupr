@@ -12,7 +12,7 @@
 - `POST /api/cron/regular-sessions`
   - 헤더 `x-cron-secret`을 함수 secret `CRON_SECRET`과 비교한다. 없거나 틀리면 401, `CRON_SECRET` 미설정이면 503.
   - 응답은 `RegularSessionsCronResponse`이고, 응답 전에 다가오는 세션 전부의 구글 캘린더 일정을 다시 쓴다.
-  - GitHub Actions `regular-sessions-cron.yml`이 매일 KST 04:00에 부른다.
+  - Supabase Cron 작업 `regular-sessions`가 매일 KST 04:00에 부른다.
 
 ## 인증·프로필
 
