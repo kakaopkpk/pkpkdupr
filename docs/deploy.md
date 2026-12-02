@@ -190,6 +190,7 @@ DO $$ BEGIN EXECUTE (SELECT command FROM cron.job WHERE jobname = 'regular-sessi
 확인
 
 - 실행 기록: `SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;` 여기서 성공은 요청을 큐에 넣은 것까지입니다.
+  - `regular-sessions`의 `return_message`가 `SELECT 0`이면 Vault 값이 빠져 요청을 보내지 않은 것입니다(작업은 성공으로 남습니다). 릴리즈 뒤 첫 실행에서 `SELECT 1`인지 확인합니다.
 - HTTP 응답: `SELECT id, status_code, content, error_msg, created FROM net._http_response ORDER BY created DESC LIMIT 10;` pg_net이 응답을 몇 시간만 보관하므로 실행 직후에 봅니다.
 - 함수 로그: 대시보드 Edge Functions → `api` → Logs에서 `[CRON]`을 찾습니다.
 
