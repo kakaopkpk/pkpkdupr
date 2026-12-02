@@ -131,6 +131,8 @@ export const LiveMatchDetail: React.FC<LiveMatchDetailProps> = ({
   // 대진 예정 경기는 시각이 정해져 있지 않아 시각·시작한 사람을 보이지 않는다
   const isBracketScheduled = match.status === "scheduled";
   const showStartRows = !isBracketScheduled;
+  // 대진 경기는 시작한 회원을 저장하지 않아 creatorPlayerId가 대진을 만든 관리자다. 시작한 뒤에도 시작한 사람을 보이지 않는다
+  const showCreatorRow = showStartRows && match.round == null;
   // 보일 행이 하나도 없으면 빈 카드를 그리지 않는다
   const showInfoCard = !!match.session || showStartRows;
   const getPillLabel = () => {
@@ -181,7 +183,9 @@ export const LiveMatchDetail: React.FC<LiveMatchDetailProps> = ({
           {showStartRows ? (
             <>
               <InfoRow label="시작">{formatKstTime(match.matchStartsAt)}</InfoRow>
-              <InfoRow label="시작한 사람">{creatorUsername ?? "–"}</InfoRow>
+              {showCreatorRow ? (
+                <InfoRow label="시작한 사람">{creatorUsername ?? "–"}</InfoRow>
+              ) : null}
             </>
           ) : null}
         </Card>

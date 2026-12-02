@@ -115,6 +115,24 @@ describe("LiveMatchDetail 랠리 연출", () => {
     expect(markup).not.toContain("21:15");
     expect(markup).not.toContain("시작한 사람");
   });
+
+  it("회원이 시작한 대진 경기는 시작 시각만 보이고 시작한 사람(대진을 만든 관리자)은 없다", () => {
+    const match: MatchInfo = {
+      ...makeLiveMatch(new Date(Date.now() - 5 * 60_000).toISOString()),
+      source: "admin_created",
+      creatorPlayerId: "admin",
+      round: 1,
+    };
+    const markup = render(match);
+    expect(markup).toContain(">시작<");
+    expect(markup).not.toContain("시작한 사람");
+    expect(markup).not.toContain("admin");
+  });
+
+  it("라운드 없는 진행 중 경기는 시작한 사람을 보인다", () => {
+    const markup = render(makeLiveMatch(new Date(Date.now() - 5 * 60_000).toISOString()));
+    expect(markup).toContain("시작한 사람");
+  });
 });
 
 const countRings = (markup: string) =>
