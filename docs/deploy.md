@@ -101,7 +101,10 @@ gh variable set SUPABASE_PROJECT_REF --body <project-ref>
 | `STORAGE_PUBLIC_URL` | 아니오 | 아바타 공개 URL의 base. 없으면 `SUPABASE_URL`을 씁니다. 운영에서는 비워 두고, 로컬 `functions serve`에서만 `http://127.0.0.1:54321`로 넣습니다(함수 안의 `SUPABASE_URL`은 브라우저가 접근할 수 없는 `http://kong:8000`이기 때문). |
 | `GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON` | 아니오 | 동호회 구글 캘린더에 세션 일정을 쓰는 서비스 계정의 JSON 키 파일 내용 전체(아래 3-1). `GOOGLE_CALENDAR_ID`와 둘 다 있어야 연동이 켜지고, 하나라도 없거나 `ENABLE_DEV_MOCK_DATA=true`(로컬 `pnpm dev`)면 캘린더를 호출하지 않습니다. |
 | `GOOGLE_CALENDAR_ID` | 아니오 | 일정을 쓸 동호회 캘린더 ID(아래 3-1). 예 `abcd…@group.calendar.google.com` |
-| `CRON_SECRET` | 예 | 예약 작업(`POST /api/cron/*`)이 헤더 `x-cron-secret`과 비교하는 값. Supabase Cron이 Vault `cron_secret`에서 읽어 보내므로 두 값이 같아야 합니다(아래 3-2). 없으면 예약 작업이 503으로 실패합니다. |
+| `CRON_SECRET` | 예 | 예약 작업 전체(`POST /api/cron/*`, 정기 회차·세션 알림)가 헤더 `x-cron-secret`과 비교하는 값. Supabase Cron이 Vault `cron_secret`에서 읽어 보내므로 두 값이 같아야 합니다(아래 3-2). 없으면 모든 예약 작업이 503으로 실패합니다. |
+| `VAPID_PUBLIC_KEY` | 아니오 | 정기 세션 알림(Web Push)의 VAPID 공개키(base64url, 아래 3-3). 웹은 `GET /api/push/public-key`로 이 값을 받아 구독을 만듭니다. |
+| `VAPID_PRIVATE_KEY` | 아니오 | VAPID 비밀키(base64url, 아래 3-3). 함수 secret에만 두고 다른 곳에 옮기지 않습니다. |
+| `VAPID_SUBJECT` | 아니오 | VAPID 연락처(`https:` 또는 `mailto:` URL). 개인 메일 대신 웹 앱 주소 `https://kakaopkpk.github.io/pkpkdupr/`를 씁니다. VAPID 세 값이 모두 있어야 알림이 켜지고, 하나라도 없거나 형식이 틀리면 공개키가 null이라 웹 설정에 알림 묶음이 보이지 않고 `session-reminders` 작업이 503입니다. |
 | `WEB_APP_URL` | 아니오 | 일정 설명에 넣는 웹 앱 주소. 운영값 `https://kakaopkpk.github.io/pkpkdupr/`. 없으면 설명에서 앱 링크 두 줄을 뺍니다. |
 
 `SUPABASE_URL`·`SUPABASE_ANON_KEY`·`SUPABASE_SERVICE_ROLE_KEY`·`SUPABASE_JWKS`는 Supabase가 함수에 자동으로 넣으므로 직접 설정하지 않습니다(예약 이름이라 설정할 수도 없습니다). 토큰 확인에는 `SUPABASE_JWKS`(프로젝트 JWT 서명 공개키, 토큰 서명 검증용)와 `SUPABASE_URL`·`SUPABASE_ANON_KEY`를, 계정 발급·비밀번호 초기화·아이디 변경(Auth admin API)에는 service role key를 씁니다.
@@ -145,6 +148,7 @@ secret을 바꾼 뒤에는 함수를 다시 배포하지 않아도 새 요청부
 | 작업 | 일정(UTC) | 하는 일 |
 | --- | --- | --- |
 | `regular-sessions` | `0 19 * * *`(KST 04:00) | `POST /functions/v1/api/cron/regular-sessions` |
+| `session-reminders` | `0 1 * * *`(KST 10:00) | `POST /functions/v1/api/cron/session-reminders` |
 | `cron-history-cleanup` | `0 18 * * *`(KST 03:00) | 모든 작업의 실행 기록(`cron.job_run_details`) 중 30일 지난 것을 지웁니다. |
 
 `regular-sessions`가 하는 일
@@ -155,6 +159,14 @@ secret을 바꾼 뒤에는 함수를 다시 배포하지 않아도 새 요청부
 - 관리자가 오늘·미래 자동 정기 세션을 지우거나 그날을 정기 쉬는 날로 지정하면 그 날짜는 다시 만들어지지 않습니다.
 - 끝나기 전에 다가오는 세션(만료 전 오늘·미래 세션) 전부의 구글 캘린더 일정을 현재 DB 상태로 다시 씁니다. 세션 변경 때 반영이 빠진 일정(캘린더 오류, 워커 중단 등)이 하루 안에 맞춰집니다. 정기 회차 생성이 실패한 날에도 하고, 일정 쓰기가 실패해도 응답 상태는 바뀌지 않습니다(함수 로그 `[CALENDAR] 세션 일정 반영 실패`). DB에 남은 세션만 다시 쓰므로, 세션을 지울 때 일정 지우기가 빠졌으면 그 일정은 남습니다(캘린더에서 직접 지웁니다).
 - 응답 JSON(`created`·`skipped`·`deleted`)은 함수 로그 `[CRON]`과 `net._http_response`에 남습니다.
+
+`session-reminders`가 하는 일(규칙은 `docs/product.md` "알림")
+
+- 내일(KST) 정기 세션에는 하루 전 알림, 오늘(KST) 정기 세션에는 당일 알림(세션 시작 전만)을 그 세션에 참여하지 않은 활성 정회원의 푸시 구독으로 보냅니다.
+- 그날 정기 세션이 없으면 그 종류는 보내지 않고, 정기 세션을 만들지도 않습니다. 정기 회차는 `regular-sessions`(KST 04:00)가 먼저 만들어 둡니다.
+- 회원·종류마다 한 번만 보내므로 같은 날 다시 실행해도 이미 받은 회원은 받지 않습니다. 전송이 실패한 회원에게도 다시 보내지 않습니다.
+- **3-3 VAPID secret이 있어야 합니다.** 없으면 503으로 끝나고 아무것도 보내지 않습니다.
+- 응답 JSON(종류별 `sessionId`·`notifiedPlayers`·`sent`·`failed`·`removedSubscriptions`)은 함수 로그 `[CRON]`과 `net._http_response`에 남습니다.
 
 설정
 
@@ -187,12 +199,39 @@ secret을 바꾼 뒤에는 함수를 다시 배포하지 않아도 새 요청부
 DO $$ BEGIN EXECUTE (SELECT command FROM cron.job WHERE jobname = 'regular-sessions'); END $$;
 ```
 
+- 세션 알림은 `jobname = 'session-reminders'`로 바꿔 실행합니다. 이미 받은 회원에게는 다시 보내지 않습니다.
+
 확인
 
 - 실행 기록: `SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;` 여기서 성공은 요청을 큐에 넣은 것까지입니다.
-  - `regular-sessions`의 `return_message`가 `SELECT 0`이면 Vault 값이 빠져 요청을 보내지 않은 것입니다(작업은 성공으로 남습니다). 릴리즈 뒤 첫 실행에서 `SELECT 1`인지 확인합니다.
+  - `regular-sessions`·`session-reminders`의 `return_message`가 `SELECT 0`이면 Vault 값이 빠져 요청을 보내지 않은 것입니다(작업은 성공으로 남습니다). 릴리즈 뒤 첫 실행에서 `SELECT 1`인지 확인합니다.
 - HTTP 응답: `SELECT id, status_code, content, error_msg, created FROM net._http_response ORDER BY created DESC LIMIT 10;` pg_net이 응답을 몇 시간만 보관하므로 실행 직후에 봅니다.
 - 함수 로그: 대시보드 Edge Functions → `api` → Logs에서 `[CRON]`을 찾습니다.
+
+### 3-3. 정기 세션 알림 (Web Push VAPID, 최초 1회)
+
+정기 세션 알림은 서버가 Web Push로 보냅니다. 발신자 인증 키(VAPID) 한 쌍을 만들어 함수 secret에 넣습니다. 공개키는 웹이 API로 받으므로 Pages 변수에는 넣지 않습니다.
+
+1. 키를 만듭니다. P-256 키를 만들어 공개키(비압축 65바이트)와 비밀키(32바이트)를 base64url로 꺼냅니다.
+
+   ```bash
+   openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+   VAPID_PUBLIC_KEY="$(openssl ec -in vapid.pem -pubout -outform DER | tail -c 65 | base64 | tr '/+' '_-' | tr -d '=\n')"
+   VAPID_PRIVATE_KEY="$(openssl ec -in vapid.pem -outform DER | tail -c +8 | head -c 32 | base64 | tr '/+' '_-' | tr -d '=\n')"
+   ```
+
+2. secret을 넣고 키 파일을 지웁니다.
+
+   ```bash
+   pnpm exec supabase secrets set --project-ref <project-ref> \
+     VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
+     VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
+     VAPID_SUBJECT='https://kakaopkpk.github.io/pkpkdupr/'
+   rm vapid.pem
+   ```
+
+- 키를 바꾸면 이미 만든 기기 구독으로는 보낼 수 없습니다. 회원이 앱 설정에서 알림을 껐다가 다시 켜야 하므로 키는 한 번 만든 뒤 바꾸지 않습니다.
+- 로컬 dev에서는 넣지 않으면 알림 기능이 꺼진 채로 동작합니다(설정에 알림 묶음이 보이지 않음).
 
 ## 4. 로그인 설정 (최초 1회)
 
