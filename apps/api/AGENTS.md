@@ -81,6 +81,7 @@
   - 정해진 세션(없으면 같은 날)으로 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치"). 한 판 더도 같고, 옛 요청의 `rematchOfMatchId`는 읽지 않는다.
 - 대진 예정 경기 시작 `POST /api/matches/:matchId/start`: 200 `Match`
   - 활성 회원 누구나. `status`를 created로, `matchStartsAt`을 시작 시각으로 바꾼다.
+  - 시작한 회원은 저장하지 않는다. `creatorPlayerId`는 대진을 만든 관리자 그대로라 웹 경기 상세는 대진 경기에 "시작한 사람"을 보이지 않는다.
   - 경기 없음 404, 예정 경기가 아니면 409, 세션이 오늘 세션이 아니면 409.
   - 선수가 이미 진행 중 경기에 있으면 409 "<아이디>님이 다른 경기 중이에요".
   - `POST /api/matches/start`와 같은 advisory 잠금으로 직렬화한다.
