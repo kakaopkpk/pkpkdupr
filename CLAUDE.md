@@ -16,4 +16,4 @@
 
 - 빌드: `pnpm build`
 - 테스트: `pnpm --filter @pkpkdupr/api --filter @pkpkdupr/shared --filter @pkpkdupr/web test`
-- `pnpm lint`는 현재 eslint 의존성이 설치되어 있지 않아 실패한다. 검증 명령으로 쓰지 않는다.
+- 린트: `pnpm lint`(CI에서도 돈다). 기존 위반은 `eslint-suppressions.json`에 기록되어 새 위반만 실패한다(규칙은 `AGENTS.md` "작업 및 커밋 규칙").
