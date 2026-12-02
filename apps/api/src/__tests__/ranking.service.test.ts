@@ -12,6 +12,7 @@ import {
   findEndedSessions,
   getRatingAt,
   rankPlayersAt,
+  selectAchievementsEarnedByMatches,
   selectBaselineSession,
   toAchievementMatches,
   type RankingMatch,
@@ -579,7 +580,7 @@ describe("buildSessionReport", () => {
     });
   };
 
-  it("끝난 세션의 topRiser는 세션 지배자 업적을 그 세션 마지막 경기로 받는다", () => {
+  it("끝난 세션의 topRiser는 세션 지배자 업적을 그 세션 출처로 받는다(받은 시각은 그 세션 마지막 경기)", () => {
     const report = reportAt(sessionEndsAt);
     expect(
       report?.achievements.filter((item) =>
@@ -589,7 +590,7 @@ describe("buildSessionReport", () => {
       {
         playerId: "Palice01",
         achievementId: "dominator-1",
-        earnedMatchId: "Mmatch02",
+        earnedSource: { kind: "session", sessionId: session.id },
         earnedAt: second,
       },
     ]);
@@ -667,7 +668,7 @@ describe("buildSessionReport", () => {
     ).toEqual(new Map([["Palice01", completedAt]]));
   });
 
-  it("무패 세션 업적은 세션이 만료된 뒤에만 전승 4번째 경기로 받는다", () => {
+  it("무패 세션 업적은 세션이 만료된 뒤에만 그 세션 출처로 받는다(받은 시각은 전승 4번째 경기)", () => {
     const wins = [0, 1, 2, 3].map((index) =>
       makeMatch(
         `Mwin000${index}`,
@@ -694,7 +695,7 @@ describe("buildSessionReport", () => {
       ["Palice01", "Pbob0001"].map((playerId) => ({
         playerId,
         achievementId: "unbeaten-session",
-        earnedMatchId: wins[3].id,
+        earnedSource: { kind: "session", sessionId: session.id },
         earnedAt: wins[3].completedAt,
       })),
     );
@@ -852,14 +853,14 @@ describe("대회 업적 입력", () => {
     });
   });
 
-  it("순위에 든 회원마다 그 대회 마지막 경기를 받은 경기로 모은다", () => {
+  it("순위에 든 회원마다 그 대회 마지막 경기 시각을 받은 시각으로 모은다", () => {
     const context = createRankingContext(players, [], cupMatches);
     const placed = findEndedSessions(context, [cup], now).placedSessionsByPlayerId;
     expect(placed?.get("Palice01")).toEqual([
-      { sessionId: "Scup0001", place: 1, matchId: "Mcup0002", completedAt: last },
+      { sessionId: "Scup0001", place: 1, completedAt: last },
     ]);
     expect(placed?.get("Pbob0001")).toEqual([
-      { sessionId: "Scup0001", place: 1, matchId: "Mcup0001", completedAt: first },
+      { sessionId: "Scup0001", place: 1, completedAt: first },
     ]);
     expect(placed?.get("Pdave001")?.[0]).toMatchObject({ place: 3 });
     expect(placed?.has("Pcarol01")).toBe(false);
@@ -1000,6 +1001,51 @@ describe("buildAchievementRankingResponse", () => {
   });
 });
 
+describe("selectAchievementsEarnedByMatches", () => {
+  const at0 = at("2026-11-20T10:00:00Z");
+  const earned = [
+    {
+      playerId: "Pa",
+      achievementId: "wins-1",
+      earnedSource: { kind: "match" as const, matchId: "M1" },
+      earnedAt: at0,
+    },
+    {
+      playerId: "Pa",
+      achievementId: "praised-1",
+      earnedSource: { kind: "session" as const, sessionId: "S1" },
+      earnedAt: at0,
+    },
+    {
+      playerId: "Pa",
+      achievementId: "rules-guide",
+      earnedSource: { kind: "none" as const },
+      earnedAt: at0,
+    },
+  ];
+
+  it("세션 없이 고르면(경기 상세) 그 경기가 출처인 업적만 고른다", () => {
+    expect(
+      selectAchievementsEarnedByMatches(earned, new Set(["M1"]), null).map(
+        (item) => item.achievementId,
+      ),
+    ).toEqual(["wins-1"]);
+  });
+
+  it("세션과 함께 고르면(세션 리포트) 그 세션 출처 업적도 고르고, 출처 없는 업적은 빠진다", () => {
+    expect(
+      selectAchievementsEarnedByMatches(earned, new Set(["M1"]), "S1").map(
+        (item) => item.achievementId,
+      ),
+    ).toEqual(["wins-1", "praised-1"]);
+    expect(
+      selectAchievementsEarnedByMatches(earned, new Set(["M1"]), "S2").map(
+        (item) => item.achievementId,
+      ),
+    ).toEqual(["wins-1"]);
+  });
+});
+
 describe("findAchievementsEarnedByMatches", () => {
   const players = [
     makePlayer("Pa", "a", 3),
@@ -1018,22 +1064,24 @@ describe("findAchievementsEarnedByMatches", () => {
 
   it("그 경기로 받은 업적만 받은 시각 → 업적 정의 → 회원 id 순으로 돌려준다", () => {
     expect(
-      findAchievementsEarnedByMatches(context, new Map(), new Set(["M1"]), allPlayerIds).map(
-        (item) => [item.playerId, item.achievementId, item.earnedMatchId],
+      findAchievementsEarnedByMatches(context, new Map(), new Set(["M1"]), allPlayerIds, null).map(
+        (item) => [item.playerId, item.achievementId, item.earnedSource],
       ),
-    ).toEqual([
-      ["Pa", "matches-1", "M1"],
-      ["Pb", "matches-1", "M1"],
-      ["Pc", "matches-1", "M1"],
-      ["Pd", "matches-1", "M1"],
-      ["Pa", "wins-1", "M1"],
-      ["Pb", "wins-1", "M1"],
-    ]);
+    ).toEqual(
+      [
+        ["Pa", "matches-1"],
+        ["Pb", "matches-1"],
+        ["Pc", "matches-1"],
+        ["Pd", "matches-1"],
+        ["Pa", "wins-1"],
+        ["Pb", "wins-1"],
+      ].map((row) => [...row, { kind: "match", matchId: "M1" }]),
+    );
   });
 
   it("앞 경기에서 이미 받은 업적은 다음 경기에 나오지 않는다", () => {
     expect(
-      findAchievementsEarnedByMatches(context, new Map(), new Set(["M2"]), allPlayerIds).filter(
+      findAchievementsEarnedByMatches(context, new Map(), new Set(["M2"]), allPlayerIds, null).filter(
         (item) =>
           item.achievementId === "matches-1" || item.achievementId === "wins-1",
       ),
@@ -1042,7 +1090,7 @@ describe("findAchievementsEarnedByMatches", () => {
 
   it("넘긴 회원의 업적만 센다", () => {
     expect(
-      findAchievementsEarnedByMatches(context, new Map(), new Set(["M1"]), ["Pc"]).map(
+      findAchievementsEarnedByMatches(context, new Map(), new Set(["M1"]), ["Pc"], null).map(
         (item) => item.achievementId,
       ),
     ).toEqual(["matches-1"]);

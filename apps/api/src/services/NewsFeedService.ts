@@ -145,6 +145,7 @@ const buildSessionItem = ({
   const achievementCandidates = selectAchievementsEarnedByMatches(
     players.flatMap((report) => earnedByPlayerId(report.player.id)),
     new Set(sessionMatches.map((match) => match.id)),
+    session.id,
   ).flatMap((earned) => {
     if (
       earned.achievementId === FIRST_DOMINATOR_ACHIEVEMENT_ID &&
@@ -170,7 +171,7 @@ const buildSessionItem = ({
       kind: "achievement" as const,
       player: toRankingPlayer(player),
       achievementId: earned.achievementId,
-      earnedMatchId: earned.earnedMatchId,
+      earnedSource: earned.earnedSource,
       earnedAt: earned.earnedAt,
     }));
 

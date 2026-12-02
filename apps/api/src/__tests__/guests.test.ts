@@ -949,6 +949,7 @@ describe("게스트가 낀 경기 집계(평점에만 빼고 연승·업적·통
         endedSessions,
         new Set(guestMatches.map((match) => match.id)),
         [requester.id, guest.id],
+        session.id,
       );
 
       expect(
@@ -960,7 +961,10 @@ describe("게스트가 낀 경기 집계(평점에만 빼고 연승·업적·통
             item.playerId === requester.id &&
             item.achievementId === "unbeaten-session",
         ),
-      ).toMatchObject({ earnedMatchId: guestMatches[3]!.id });
+      ).toMatchObject({
+        earnedSource: { kind: "session", sessionId: session.id },
+        earnedAt: guestMatches[3]!.completedAt,
+      });
       expect(
         earned.some(
           (item) =>
