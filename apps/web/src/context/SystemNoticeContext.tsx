@@ -66,6 +66,40 @@ const SystemNoticeContext = createContext<SystemNoticeContextValue | null>(
 /** 하단 토스트 우선순위(저장 실패·일반 토스트 > 업데이트 > 홈 화면 추가) 판단용 */
 const SystemNoticeVisibleContext = createContext(false);
 
+const ToastActions: React.FC<{
+  shown: ShownToast;
+  onAction: (shown: ShownToast) => void;
+  onDismiss: (shown: ShownToast) => void;
+}> = ({ shown, onAction, onDismiss }) => (
+  <>
+    {shown.actionLabel ? (
+      <button
+        type="button"
+        onClick={() => onAction(shown)}
+        className={cx(
+          "h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary",
+          buttonPressClassName,
+        )}
+      >
+        {shown.actionLabel}
+      </button>
+    ) : null}
+    {shown.persistent ? (
+      <button
+        type="button"
+        aria-label="닫기"
+        onClick={() => onDismiss(shown)}
+        className={cx(
+          "flex size-11 shrink-0 items-center justify-center text-xl text-pk-muted touch-manipulation",
+          buttonPressClassName,
+        )}
+      >
+        ×
+      </button>
+    ) : null}
+  </>
+);
+
 export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -121,17 +155,17 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
 
+  const closePersistentToast = (shown: ShownToast) =>
+    setPersistentToast((current) => (current?.id === shown.id ? null : current));
+
   const handleToastAction = (shown: ShownToast) => {
-    if (shown.persistent) {
-      setPersistentToast((current) => (current?.id === shown.id ? null : current));
-    } else {
-      setToast(null);
-    }
+    setToast(null);
+    closePersistentToast(shown);
     shown.onAction?.();
   };
 
   const handlePersistentDismiss = (shown: ShownToast) => {
-    setPersistentToast((current) => (current?.id === shown.id ? null : current));
+    closePersistentToast(shown);
     shown.persistent?.onDismiss?.();
   };
 
@@ -215,32 +249,13 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
             variant="pill"
             className="z-[1000]"
             isExiting={notice.isExiting}
-            actions={(() => {
-              const shown = notice.item.toast;
-              return (
-                <>
-                  {shown.actionLabel ? (
-                    <button
-                      type="button"
-                      onClick={() => handleToastAction(shown)}
-                      className={cx("h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary", buttonPressClassName)}
-                    >
-                      {shown.actionLabel}
-                    </button>
-                  ) : null}
-                  {shown.persistent ? (
-                    <button
-                      type="button"
-                      aria-label="닫기"
-                      onClick={() => handlePersistentDismiss(shown)}
-                      className={cx("flex size-11 shrink-0 items-center justify-center text-xl text-pk-muted touch-manipulation", buttonPressClassName)}
-                    >
-                      ×
-                    </button>
-                  ) : null}
-                </>
-              );
-            })()}
+            actions={
+              <ToastActions
+                shown={notice.item.toast}
+                onAction={handleToastAction}
+                onDismiss={handlePersistentDismiss}
+              />
+            }
           >
             {notice.item.toast.message}
           </SystemToast>

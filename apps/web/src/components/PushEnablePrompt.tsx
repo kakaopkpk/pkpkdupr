@@ -4,6 +4,7 @@ import { useIsGuest } from "@/context/AuthContext";
 import { useSystemNotice } from "@/context/SystemNoticeContext";
 import { isNetworkError } from "@/lib/errors";
 import {
+  isPushPromptSnoozed,
   readPushPromptDismissedAt,
   shouldShowPushPrompt,
   writePushPromptDismissedAt,
@@ -15,15 +16,13 @@ import {
   getPushAvailability,
   requestNotificationPermission,
 } from "@/lib/pushSubscription";
-import { isIosLike, isStandaloneDisplay } from "@/lib/pwaDisplay";
+import { isMobileInstallTarget, isStandaloneDisplay } from "@/lib/pwaDisplay";
 
 const TOAST_KEY = "push-enable-prompt";
 const PROMPT_MESSAGE = "정기운동 알림을 켜면 세션 전날과 당일에 알려 드려요";
 
 /** 홈 화면 추가 안내(PwaInstallPrompt)가 먼저 떠야 하는 모바일 설치 전 상태 */
-const isInstallPending = () =>
-  (isIosLike() || /android/i.test(window.navigator.userAgent)) &&
-  !isStandaloneDisplay();
+const isInstallPending = () => isMobileInstallTarget() && !isStandaloneDisplay();
 
 /**
  * 알림이 꺼져 있는 정회원에게 앱 진입(콜드 스타트·포그라운드 복귀)마다 켜기 토스트를 띄운다.
@@ -54,7 +53,12 @@ export default function PushEnablePrompt({
       return;
     }
     const availability = getPushAvailability();
-    if (availability !== "available") {
+    // 동기 조건으로 이미 결과가 정해지면 서비스 워커 구독 조회를 건너뛴다
+    if (
+      availability !== "available" ||
+      isInstallPending() ||
+      isPushPromptSnoozed(readPushPromptDismissedAt(), new Date())
+    ) {
       setIsEligible(false);
       return;
     }

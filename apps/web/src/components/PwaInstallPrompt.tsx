@@ -6,7 +6,11 @@ import SystemToast from "@/components/SystemToast";
 import { PkButton, buttonPressClassName } from "@/components/ui/Button";
 import { useIsSystemNoticeVisible } from "@/context/SystemNoticeContext";
 import { usePresence } from "@/hooks/usePresence";
-import { isIosLike, isStandaloneDisplay } from "@/lib/pwaDisplay";
+import {
+  isIosLike,
+  isMobileInstallTarget,
+  isStandaloneDisplay,
+} from "@/lib/pwaDisplay";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -26,10 +30,6 @@ const isSafari = () => {
 };
 
 const isIosSafari = () => isIosLike() && isSafari();
-
-const isAndroidLike = () => /android/i.test(window.navigator.userAgent);
-
-const isMobileInstallTarget = () => isIosLike() || isAndroidLike();
 
 // 닫거나 추가한 KST 날짜를 기억해 그날은 다시 띄우지 않는다
 const INSTALL_PROMPT_DISMISSED_DATE_STORAGE_KEY =
