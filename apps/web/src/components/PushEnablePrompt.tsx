@@ -19,7 +19,7 @@ import {
 import { isMobileInstallTarget, isStandaloneDisplay } from "@/lib/pwaDisplay";
 
 const TOAST_KEY = "push-enable-prompt";
-const PROMPT_MESSAGE = "알림을 켜면 정기운동을 놓치지 않아요";
+const PROMPT_MESSAGE = "정기운동 알림을 켜 보세요";
 
 /** 홈 화면 추가 안내(PwaInstallPrompt)가 먼저 떠야 하는 모바일 설치 전 상태 */
 const isInstallPending = () => isMobileInstallTarget() && !isStandaloneDisplay();
