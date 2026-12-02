@@ -16,13 +16,9 @@ import type {
   Player,
   PlayerAffiliation,
 } from "@pkpkdupr/shared/player";
-import {
-  type MeResponse,
-} from "@pkpkdupr/shared/auth";
+import { type MeResponse } from "@pkpkdupr/shared/auth";
 import { db } from "../db";
-import {
-  type AuthenticatedSession,
-} from "../services/AuthService";
+import { type AuthenticatedSession } from "../services/AuthService";
 import {
   canEarnAchievements,
   findEndedSessions,
@@ -40,17 +36,13 @@ import {
   uploadAvatarObject,
 } from "../services/AvatarStorage";
 import { getRuntimeWaitUntil } from "../runtime";
-import {
-  authService,
-} from "../appContext";
+import { authService } from "../appContext";
 import {
   getAuthPayload,
   getAuthSession,
   sendAccountRequestFailure,
 } from "../http/auth";
-import {
-  hasOwnProperty,
-} from "../http/matchTeams";
+import { hasOwnProperty } from "../http/matchTeams";
 import {
   loadRankingSource,
   sendRankingFailure,

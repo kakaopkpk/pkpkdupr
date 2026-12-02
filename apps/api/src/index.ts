@@ -10,12 +10,8 @@ import { sensitiveResponseHeaders } from "./middleware/sensitiveResponseHeaders"
 import { createDataChangeSignalMiddleware } from "./middleware/dataChangeSignal";
 import { dataChangeSignal } from "./services/DataChangeSignal";
 import { isEdgeRuntime } from "./runtime";
-import {
-  authService,
-} from "./appContext";
-import {
-  loadCompletedMatches,
-} from "./http/ratingRecalculation";
+import { authService } from "./appContext";
+import { loadCompletedMatches } from "./http/ratingRecalculation";
 import { matchesRouter } from "./routes/matches";
 import { matchSessionsRouter } from "./routes/matchSessions";
 import { sessionPraiseRouter } from "./routes/sessionPraise";

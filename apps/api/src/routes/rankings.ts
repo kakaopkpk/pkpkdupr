@@ -4,9 +4,7 @@ import {
   kstDateKeyToDate,
 } from "@pkpkdupr/shared/session";
 import { isEntityId } from "@pkpkdupr/shared/entityId";
-import {
-  type AchievementHoldersResponse,
-} from "@pkpkdupr/shared/achievements";
+import { type AchievementHoldersResponse } from "@pkpkdupr/shared/achievements";
 import type {
   AchievementRankingResponse,
   MatchSessionHistoryResponse,
@@ -47,9 +45,7 @@ import {
   matchRepository,
   toMatchSessionDetail,
 } from "../appContext";
-import {
-  getAuthPayload,
-} from "../http/auth";
+import { getAuthPayload } from "../http/auth";
 import {
   loadRankingSource,
   RankingRequestError,

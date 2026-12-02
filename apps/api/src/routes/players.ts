@@ -1,7 +1,5 @@
 import express from "express";
-import type {
-  MemberListPlayer,
-} from "@pkpkdupr/shared/player";
+import type { MemberListPlayer } from "@pkpkdupr/shared/player";
 import {
   attachMatchRatingChanges,
   groupRatingChangeLogsByMatchId,
@@ -21,12 +19,8 @@ import {
   matchRepository,
   playerRatingChartProjectionService,
 } from "../appContext";
-import {
-  getAuthPayload,
-} from "../http/auth";
-import {
-  loadRankingSource,
-} from "../http/rankingRequests";
+import { getAuthPayload } from "../http/auth";
+import { loadRankingSource } from "../http/rankingRequests";
 
 export const playersRouter: express.Router = express.Router();
 
