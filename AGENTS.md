@@ -148,7 +148,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 ### 특수 매치
 
 - 회원이 기록·시작하는 경기(직접 기록 `POST /api/matches`, 직접 시작·한 판 더 `POST /api/matches/start`, 세션 시작 `POST /api/match-sessions/:sessionId/matches`, 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches`)는 서버가 `judgeSpecialMatch`로 판정해 `Match.specialMatch`(`matches.special_match` jsonb)에 저장한다. 판정 기준은 `docs/product.md` "특수 매치", 판정 함수는 `packages/shared/src/specialMatch.ts`다.
-  - 판정 입력은 지금(이 경기 평점 반영 전) 그 경기 종류 랭킹·연승과, 리벤지용으로 새 경기가 들어갈 세션(세션이 없으면 같은 KST 날의 세션 없는 경기)의 완료 경기다(`apps/api/src/index.ts` `judgeSpecialMatchForLineup`).
+  - 판정 입력은 지금(이 경기 평점 반영 전) 그 경기 종류 랭킹·연승과, 리벤지용으로 새 경기가 들어갈 세션(세션이 없으면 같은 KST 날의 세션 없는 경기)의 완료 경기다(`apps/api/src/http/matchLineup.ts` `judgeSpecialMatchForLineup`).
   - 우선순위는 리벤지(`judgeRevengeMatch`) > 연승 > 라이벌전 > 도전 매치 > 남복·여복이다. 리벤지가 아니면 `judgeRecommendedSpecialMatch`와 같다.
   - 리벤지는 같은 두 팀(팀·팀 안 순서 무관)의 가장 최근 완료 경기가 있으면이고, 그 경기에서 이긴 팀이 `defendingTeamIndex`다. 승패가 없으면 리벤지가 아니다.
   - 요청의 카드 유형·원래 경기 id는 받지 않는다. 판정 실패면 null로 저장하고 요청은 실패하지 않는다.
