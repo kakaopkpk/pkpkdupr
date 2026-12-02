@@ -1805,6 +1805,47 @@ describe("업적 받은 출처 종류", () => {
   });
 });
 
+describe("업적 받은 출처", () => {
+  it("계산한 출처 종류는 업적 정의의 sourceKind와 같다", () => {
+    // 세션 경기 출처(출석·경기 수·승리), 세션 출처(무패 세션·세션 지배자·칭찬·순위), 출처 없음(모범생)을 함께 받는 기록
+    const matches = repeat(4, () =>
+      makeMatch({ sessionId: "Sended01", tournament: true }),
+    );
+    const ended = Object.assign(endedSessions([], ["Sended01"]), {
+      praisedSessionsByPlayerId: new Map([
+        [ME, [{ sessionId: "Sended01", reachedAt: matches[3].completedAt! }]],
+      ]),
+      placedSessionsByPlayerId: new Map([
+        [
+          ME,
+          [
+            {
+              sessionId: "Sended01",
+              place: 1,
+              completedAt: matches[3].completedAt!,
+            },
+          ],
+        ],
+      ]),
+      rulesGuideCompletedAtByPlayerId: new Map([
+        [ME, matches[0].completedAt!],
+      ]),
+    });
+    const earned = computeAchievements(ME, matches, ended).filter(
+      (item) => item.earned,
+    );
+    const earnedKinds = new Set(earned.map((item) => item.earnedSource?.kind));
+    expect(earnedKinds).toEqual(new Set(["match", "session", "none"]));
+    for (const item of earned) {
+      expect([item.id, item.earnedSource?.kind]).toEqual([
+        item.id,
+        ACHIEVEMENTS.find((definition) => definition.id === item.id)
+          ?.sourceKind,
+      ]);
+    }
+  });
+});
+
 describe("업적 이름", () => {
   it("개근 업적은 출석 N회로 부른다", () => {
     expect(

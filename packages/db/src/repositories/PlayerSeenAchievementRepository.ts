@@ -16,6 +16,14 @@ const toSource = (
   return { kind: "none" };
 };
 
+/** 출처를 저장 칸(earned_match_id, earned_session_id)으로 나눈다. toSource의 반대다 */
+const toColumns = (
+  source: AchievementSource,
+): [matchId: string | null, sessionId: string | null] => [
+  source.kind === "match" ? source.matchId : null,
+  source.kind === "session" ? source.sessionId : null,
+];
+
 /**
  * 회원이 축하 시트로 확인한 업적 기록. 업적은 저장하지 않고 조회 시 계산하므로,
  * 지금 받은 업적과 이 기록의 받은 출처가 다르면 미확인으로 본다.
@@ -61,8 +69,7 @@ export class PlayerSeenAchievementRepository {
     const args = rows.flatMap((item) => [
       playerId,
       item.achievementId,
-      item.earnedSource.kind === "match" ? item.earnedSource.matchId : null,
-      item.earnedSource.kind === "session" ? item.earnedSource.sessionId : null,
+      ...toColumns(item.earnedSource),
       seenAtSeconds,
     ]);
     await this.client.execute({

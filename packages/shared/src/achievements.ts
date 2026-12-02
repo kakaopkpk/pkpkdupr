@@ -63,7 +63,7 @@ export type AchievementSource =
 export type AchievementSourceKind = AchievementSource["kind"];
 
 /** 출처를 비교·저장할 때 쓰는 키. 출처가 같으면 키도 같다 */
-export const getAchievementSourceKey = (source: AchievementSource): string => {
+const getAchievementSourceKey = (source: AchievementSource): string => {
   switch (source.kind) {
     case "match":
       return `match:${source.matchId}`;
@@ -1383,7 +1383,7 @@ const isTargetReached = (
   target: number,
 ) => (metric === "lowestDoublesRating" ? value <= target : value >= target);
 
-/** 아직 받지 않은 경기 단위 업적 중 진행도가 목표에 닿은 것을 이 경기로 받은 것으로 정한다 */
+/** 아직 받지 않은 경기 출처 업적 중 진행도가 목표에 닿은 것을 이 경기로 받은 것으로 정한다 */
 const markReachedAchievements = (
   progress: AchievementProgress[],
   metrics: Readonly<Record<AchievementMetric, number>>,
@@ -1392,14 +1392,7 @@ const markReachedAchievements = (
   for (const item of progress) {
     if (item.earned) continue;
     const metric = ACHIEVEMENT_METRIC_BY_ID.get(item.id)!;
-    if (
-      isSessionEventMetric(metric) ||
-      isPlacementMetric(metric) ||
-      metric === "praisedSessions" ||
-      metric === "rulesGuide"
-    ) {
-      continue;
-    }
+    if (SOURCE_KIND_BY_METRIC[metric] !== "match") continue;
     if (isTargetReached(metric, metrics[metric], item.target)) {
       item.earned = true;
       item.earnedAt = match.completedAt;

@@ -1157,6 +1157,8 @@ const findAchievementsEarnedByMatch = async (
       findEndedSessions(context, sessions, new Date()),
       new Set([match.id]),
       getTeamPlayerIds(match.teams),
+      // 경기 상세는 경기 출처 업적만 보인다
+      null,
     );
   } catch (err) {
     console.error("[MATCH] 경기 업적 계산 실패", err);
@@ -4367,10 +4369,10 @@ app.get("/api/achievements/holders", async (req, res) => {
   }
 });
 
-// player_seen_achievements.earned_match_id·earned_session_id 길이
+// player_seen_achievements.earned_match_id 길이. 경기 id는 이관 데이터에 형식이 다른 id가 있어 길이만 본다
 const MAX_ID_LENGTH = 255;
 
-const isSourceId = (value: unknown): value is string =>
+const isSourceMatchId = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
 
 /** 확인 요청의 받은 출처. 형식이 틀리거나 업적의 출처 종류와 다르면 null */
@@ -4382,11 +4384,11 @@ const parseSeenAchievementSource = (
   if (source.kind !== sourceKind) return null;
   switch (sourceKind) {
     case "match":
-      return isSourceId(source.matchId)
+      return isSourceMatchId(source.matchId)
         ? { kind: "match", matchId: source.matchId }
         : null;
     case "session":
-      return isSourceId(source.sessionId)
+      return isEntityId(source.sessionId, "session")
         ? { kind: "session", sessionId: source.sessionId }
         : null;
     case "none":

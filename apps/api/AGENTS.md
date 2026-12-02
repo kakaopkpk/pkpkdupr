@@ -267,7 +267,7 @@
   - 확인 여부만 `player_seen_achievements`에 업적별 확인 당시 받은 출처로 저장한다(경기 출처 `earned_match_id`, 세션 출처 `earned_session_id`, 출처 없음은 둘 다 null).
   - 미확인 업적 `GET /api/me/achievements/unseen`: 응답에 요청자 업적 점수 합 `points`, 확인 기록이 없거나 기록의 받은 출처가 지금과 다르면 미확인, 받은 시각 → 업적 정의 순서.
   - 확인 처리 `POST /api/me/achievements/seen` `{ achievements: [{ achievementId, earnedSource }] }`: 멱등, 204.
-    - `earnedSource`의 `kind`가 그 업적의 `sourceKind`와 다르거나 id가 비었으면 400.
+    - `earnedSource`의 `kind`가 그 업적의 `sourceKind`와 다르거나, 경기 id가 비었거나, 세션 id가 세션 id 형식(`isEntityId`)이 아니면 400.
   - 업적을 잃었다가 다른 경기·세션으로 다시 받으면 다시 미확인이 된다.
 - 무패 세션·세션 지배자는 만료된 세션(종료 시각이 아니라 빈 세션 만료 시각이 지난 세션, 회원이 세션을 완료했으면 완료 시각, `findEndedSessions`)에서만 받는다.
   - 진행 중이거나 아직 만료되지 않은 세션은 이후 경기로 결과가 바뀔 수 있어 세지 않는다.

@@ -22,3 +22,8 @@ WHERE seen.earned_match_id = matches.id
     'tournament-champion-1',
     'tournament-champion-3'
   );
+
+-- 출처는 하나라 두 칸이 함께 채워질 수 없다
+ALTER TABLE player_seen_achievements
+  ADD CONSTRAINT player_seen_achievements_single_source_check
+  CHECK (num_nonnulls(earned_match_id, earned_session_id) <= 1);
