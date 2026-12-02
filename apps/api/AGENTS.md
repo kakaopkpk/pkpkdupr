@@ -2,6 +2,19 @@
 
 루트 `AGENTS.md`의 아키텍처·도메인 규칙과 함께 따릅니다. API 경로·요청·응답·상태 코드를 바꾸면 이 문서의 해당 엔드포인트 항목을 같은 PR에서 고칩니다. 엔드포인트 하나를 항목 하나로 쓰고, 조건·예외는 하위 항목으로 나눕니다.
 
+## 코드 구성
+
+- `src/index.ts`는 앱 생성, 공통 미들웨어(cors·json·`sensitiveResponseHeaders`·데이터 변경 신호), `GET /api/health`·`GET /api/ping`, 라우터 장착, `export { app }`, Node 기동(`recalculateDevMockRatings`·`startServer`)만 둔다.
+- 라우트는 경로 접두사별 도메인 라우터 `src/routes/*.ts`(관리자는 `src/routes/admin/*.ts`)에 두고, 새 라우트는 그 경로 접두사를 맡은 라우터에 추가한다.
+  - 파일과 경로 접두사가 대응한다: `me.ts` `/api/me`, `players.ts` `/api/players`, `matches.ts` `/api/matches`(`/api/match-feed`·`/api/special-match-preview` 포함), `matchSessions.ts` `/api/match-sessions`, `cron.ts` `/api/cron`.
+  - 관리자 라우터는 `/api/admin/` 아래를 도메인별로 나눈다: `admin/players.ts` 회원·평점(`/api/admin/players`·`register`·`player-*-logs`·`ratings`), `admin/matches.ts` 경기(`/api/admin/matches`·`match-*-logs`·`diagnostics`), `admin/matchSessions.ts` 세션(`/api/admin/match-sessions`·`regular-session-skips`).
+  - 예외로 랭킹·세션 리포트·기록·소식·일정·업적 보유자 조회(RankingService 계열 읽기 전용)는 `rankings.ts`, 세션 칭찬(`/api/match-sessions/:sessionId/praise`·`/api/me/session-praises/pending`)은 `sessionPraise.ts`에 모은다.
+  - 한 라우터만 쓰는 헬퍼는 그 라우터 파일에 둔다.
+- 여러 라우터가 쓰는 요청 처리 헬퍼는 `src/http/`, 서비스 인스턴스와 세션 상세 조립은 `src/appContext.ts`에 둔다.
+- 라우터는 `export const <이름>Router: express.Router`로 내보내고 `index.ts`에서 접두사 없이 `app.use(<이름>Router)`로 장착한다.
+  - 라우트 경로는 `/api/...` 전체 경로로 쓴다.
+  - 같은 메서드에서 고정 경로(`/api/matches/in-progress`)를 `:param` 경로(`/api/matches/:matchId`)보다 먼저 등록한다.
+
 ## 상태
 
 - `GET /api/health`
