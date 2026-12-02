@@ -1536,8 +1536,17 @@ export class MatchRepository {
       return [];
     }
 
-    const allMatches = await this.loadAllMatches();
-    return allMatches.filter((match) => match.session?.id === sessionId);
+    // 세션 하나의 경기(대진 예정 포함)만 인덱스로 고른 뒤 그 경기만 조립한다.
+    const sessionMatches = await this.db
+      .select()
+      .from(matches)
+      .where(eq(matches.sessionId, sessionId))
+      .orderBy(
+        matchRecordedAtDesc,
+        desc(matches.createdAt),
+        desc(matches.id),
+      );
+    return await this.hydrateMatches(sessionMatches);
   }
 
   /**
