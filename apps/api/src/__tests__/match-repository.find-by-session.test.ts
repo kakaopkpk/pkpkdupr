@@ -56,7 +56,8 @@ const createRepository = (rows: StoredRow[]) => {
 };
 
 describe("MatchRepository.findBySession", () => {
-  it("동호회 전체 경기를 읽지 않고 matches를 세션 조건으로 조회해 그 행만 같은 순서로 조립한다", async () => {
+  // 정렬 키 자체는 DB가 적용하므로 여기서는 orderBy가 걸렸는지와 조회 순서를 유지하는지만 본다.
+  it("동호회 전체 경기를 읽지 않고 matches를 세션 조건·정렬로 조회해 그 행만 조회 순서대로 조립한다", async () => {
     const rows: StoredRow[] = [
       { id: "Mscheduled", sessionId: SESSION_ID },
       { id: "Mcompleted2", sessionId: SESSION_ID },
