@@ -21,6 +21,7 @@ import {
   getTabPanelId,
   TAB_ITEMS,
 } from "@/components/BottomDock";
+import PushEnablePrompt from "@/components/PushEnablePrompt";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import UnseenAchievementCelebration from "@/components/profile/UnseenAchievementCelebration";
 import PendingSessionPraisePopup from "@/components/praise/PendingSessionPraisePopup";
@@ -1507,6 +1508,7 @@ const BottomNavShell: React.FC = () => {
             </div>
 
             <PwaInstallPrompt isActive={isHomeTabUncovered} />
+            <PushEnablePrompt isActive={isHomeTabUncovered} />
             <CompleteSessionConfirmDialog
               // 확인할 세션이 완료할 수 없게 되면(자동 완료·남이 완료) 함께 닫힌다
               isOpen={

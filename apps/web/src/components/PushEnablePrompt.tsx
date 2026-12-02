@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useIsGuest } from "@/context/AuthContext";
+import { useSystemNotice } from "@/context/SystemNoticeContext";
+import { isNetworkError } from "@/lib/errors";
+import {
+  readPushPromptDismissedAt,
+  shouldShowPushPrompt,
+  writePushPromptDismissedAt,
+} from "@/lib/pushPrompt";
+import {
+  enablePushOnThisDevice,
+  fetchPushPublicKey,
+  getCurrentPushSubscription,
+  getPushAvailability,
+  requestNotificationPermission,
+} from "@/lib/pushSubscription";
+import { isIosLike, isStandaloneDisplay } from "@/lib/pwaDisplay";
+
+const TOAST_KEY = "push-enable-prompt";
+const PROMPT_MESSAGE = "정기운동 알림을 켜면 세션 전날과 당일에 알려 드려요";
+
+/** 홈 화면 추가 안내(PwaInstallPrompt)가 먼저 떠야 하는 모바일 설치 전 상태 */
+const isInstallPending = () =>
+  (isIosLike() || /android/i.test(window.navigator.userAgent)) &&
+  !isStandaloneDisplay();
+
+/**
+ * 알림이 꺼져 있는 정회원에게 앱 진입(콜드 스타트·포그라운드 복귀)마다 켜기 토스트를 띄운다.
+ * 닫기 버튼으로 닫으면 7일간 숨기고, 닫지 않으면 다음 앱 진입 때 다시 뜬다.
+ */
+export default function PushEnablePrompt({
+  isActive,
+}: {
+  /** 홈 탭이 보이고 그 위를 덮는 화면·메뉴가 없을 때 true */
+  isActive: boolean;
+}): null {
+  const isGuest = useIsGuest();
+  const { showToast, hideToast, showSaveFailure } = useSystemNotice();
+  const [isEligible, setIsEligible] = useState(false);
+  const [serverKey, setServerKey] = useState<string | null>(null);
+  // 진입 판정이 늦게 끝난 결과가 더 새로운 판정을 덮지 않게 한다
+  const checkIdRef = useRef(0);
+
+  const checkEligibility = useCallback(async () => {
+    checkIdRef.current += 1;
+    const checkId = checkIdRef.current;
+    if (isGuest) {
+      setIsEligible(false);
+      return;
+    }
+    const availability = getPushAvailability();
+    if (availability !== "available") {
+      setIsEligible(false);
+      return;
+    }
+    try {
+      const [key, subscription] = await Promise.all([
+        fetchPushPublicKey(),
+        getCurrentPushSubscription(),
+      ]);
+      if (checkId !== checkIdRef.current) return;
+      setServerKey(key);
+      setIsEligible(
+        shouldShowPushPrompt({
+          availability,
+          isGuest,
+          hasServerKey: key !== null,
+          isSubscribed: subscription !== null,
+          isInstallPending: isInstallPending(),
+          dismissedAt: readPushPromptDismissedAt(),
+          now: new Date(),
+        }),
+      );
+    } catch {
+      // 판정하지 못하면 이번 진입에는 띄우지 않는다
+      if (checkId === checkIdRef.current) setIsEligible(false);
+    }
+  }, [isGuest]);
+
+  useEffect(() => {
+    void checkEligibility();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void checkEligibility();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [checkEligibility]);
+
+  useEffect(() => {
+    if (!isActive || !isEligible || !serverKey) {
+      hideToast(TOAST_KEY);
+      return;
+    }
+
+    const key = serverKey;
+    const turnOn = () => {
+      // iOS는 사용자 동작 안에서만 권한을 물을 수 있어 다른 await보다 먼저 부른다
+      const permissionRequest = requestNotificationPermission();
+      setIsEligible(false);
+      void (async () => {
+        try {
+          const permission = await permissionRequest;
+          if (permission === "denied") {
+            writePushPromptDismissedAt(new Date());
+            return;
+          }
+          if (permission !== "granted") return;
+          await enablePushOnThisDevice(key);
+        } catch (err) {
+          if (isNetworkError(err)) {
+            showSaveFailure({ onRetry: () => enablePushOnThisDevice(key) });
+          } else {
+            showToast({ message: "알림을 켜지 못했어요" });
+          }
+        }
+      })();
+    };
+
+    showToast({
+      message: PROMPT_MESSAGE,
+      actionLabel: "켜기",
+      onAction: turnOn,
+      persistent: {
+        key: TOAST_KEY,
+        onDismiss: () => {
+          writePushPromptDismissedAt(new Date());
+          setIsEligible(false);
+        },
+      },
+    });
+    return () => hideToast(TOAST_KEY);
+  }, [hideToast, isActive, isEligible, serverKey, showSaveFailure, showToast]);
+
+  return null;
+}

@@ -28,8 +28,13 @@ export interface ToastOptions {
   /** 오른쪽 파란 동작 글자. 누르면 토스트를 닫고 onAction을 부른다 */
   actionLabel?: string;
   onAction?: () => void;
-  /** 기본 5000 */
+  /** 기본 5000. persistent면 쓰지 않는다 */
   durationMs?: number;
+  /**
+   * 자동으로 사라지지 않고 닫기 버튼이 붙는 토스트. hideToast(key)나 닫기·동작 버튼으로만 사라진다.
+   * 저장 실패·일반 토스트가 뜨면 그동안 가려졌다가 그것이 사라지면 다시 보인다. 한 번에 하나만 둔다
+   */
+  persistent?: { key: string; onDismiss?: () => void };
 }
 
 export interface SystemNoticeContextValue {
@@ -40,6 +45,8 @@ export interface SystemNoticeContextValue {
   showSaveFailure: (options: SaveFailureNoticeOptions) => void;
   /** 하단 바 위 알약 토스트. 새로 띄우면 이전 토스트를 바꾼다. 저장 실패 알림이 떠 있는 동안은 가려진다 */
   showToast: (options: ToastOptions) => void;
+  /** key가 같은 persistent 토스트를 걷는다(닫기 콜백은 부르지 않는다) */
+  hideToast: (key: string) => void;
 }
 
 type ShownToast = ToastOptions & { id: number };
@@ -72,6 +79,10 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   // id는 같은 내용을 다시 띄워도 표시 시간을 새로 세기 위해 쓴다
   const [toast, setToast] = useState<ShownToast | null>(null);
   const toastIdRef = useRef(0);
+  // persistent 토스트는 저장 실패·일반 토스트에 가려질 뿐 따로 남는다
+  const [persistentToast, setPersistentToast] = useState<ShownToast | null>(
+    null,
+  );
 
   const showSaveFailure = useCallback((options: SaveFailureNoticeOptions) => {
     saveFailureRef.current = options;
@@ -81,7 +92,22 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const showToast = useCallback((options: ToastOptions) => {
     toastIdRef.current += 1;
-    setToast({ ...options, id: toastIdRef.current });
+    const shown = { ...options, id: toastIdRef.current };
+    if (options.persistent) {
+      setPersistentToast((current) =>
+        current?.persistent?.key === options.persistent?.key
+          ? current
+          : shown,
+      );
+    } else {
+      setToast(shown);
+    }
+  }, []);
+
+  const hideToast = useCallback((key: string) => {
+    setPersistentToast((current) =>
+      current?.persistent?.key === key ? null : current,
+    );
   }, []);
 
   useEffect(() => {
@@ -95,10 +121,18 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
 
-  const handleToastAction = () => {
-    const onAction = toast?.onAction;
-    setToast(null);
-    onAction?.();
+  const handleToastAction = (shown: ShownToast) => {
+    if (shown.persistent) {
+      setPersistentToast((current) => (current?.id === shown.id ? null : current));
+    } else {
+      setToast(null);
+    }
+    shown.onAction?.();
+  };
+
+  const handlePersistentDismiss = (shown: ShownToast) => {
+    setPersistentToast((current) => (current?.id === shown.id ? null : current));
+    shown.persistent?.onDismiss?.();
   };
 
   useEffect(() => {
@@ -135,9 +169,10 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const shownToast = toast ?? persistentToast;
   const toastNotice = useMemo<NoticeItem | null>(
-    () => (toast ? { kind: "toast", toast } : null),
-    [toast],
+    () => (shownToast ? { kind: "toast", toast: shownToast } : null),
+    [shownToast],
   );
   // 다른 알림으로 바뀌면(저장 실패 ↔ 일반, 일반 토스트 id 변경) 이전 것은 퇴장 없이 바로 바뀐다
   const activeNotice = saveFailure ? SAVE_FAILURE_NOTICE : toastNotice;
@@ -146,8 +181,8 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   const value = useMemo<SystemNoticeContextValue>(
-    () => ({ showSaveFailure, showToast }),
-    [showSaveFailure, showToast],
+    () => ({ showSaveFailure, showToast, hideToast }),
+    [showSaveFailure, showToast, hideToast],
   );
 
   return (
@@ -180,17 +215,32 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
             variant="pill"
             className="z-[1000]"
             isExiting={notice.isExiting}
-            actions={
-              notice.item.toast.actionLabel ? (
-                <button
-                  type="button"
-                  onClick={handleToastAction}
-                  className={cx("h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary", buttonPressClassName)}
-                >
-                  {notice.item.toast.actionLabel}
-                </button>
-              ) : null
-            }
+            actions={(() => {
+              const shown = notice.item.toast;
+              return (
+                <>
+                  {shown.actionLabel ? (
+                    <button
+                      type="button"
+                      onClick={() => handleToastAction(shown)}
+                      className={cx("h-11 shrink-0 rounded-full px-3 text-pk-15 font-extrabold text-pk-primary", buttonPressClassName)}
+                    >
+                      {shown.actionLabel}
+                    </button>
+                  ) : null}
+                  {shown.persistent ? (
+                    <button
+                      type="button"
+                      aria-label="닫기"
+                      onClick={() => handlePersistentDismiss(shown)}
+                      className={cx("flex size-11 shrink-0 items-center justify-center text-xl text-pk-muted touch-manipulation", buttonPressClassName)}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </>
+              );
+            })()}
           >
             {notice.item.toast.message}
           </SystemToast>
