@@ -1,20 +1,14 @@
 import js from "@eslint/js";
-import { defineConfig, globalIgnores } from "eslint/config";
+import { fileURLToPath } from "node:url";
+import { defineConfig, includeIgnoreFile } from "eslint/config";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+// TS 파일은 typescript-eslint가 no-undef를 끄므로 실행 환경 전역은 JS 파일에만 준다.
 export default defineConfig([
-    globalIgnores([
-        "**/dist/",
-        "**/dev-dist/",
-        "**/.pages-dist/",
-        "**/.design-snapshots/",
-        ".claude/",
-        ".playwright-mcp/",
-        "tmp/",
-    ]),
+    includeIgnoreFile(fileURLToPath(new URL(".gitignore", import.meta.url))),
     {
         files: ["**/*.{js,mjs,cjs,ts,tsx}"],
         extends: [js.configs.recommended, tseslint.configs.recommended],
@@ -35,14 +29,9 @@ export default defineConfig([
             ],
         },
     },
-    // api·db 서버 코드, 빌드·운영 스크립트, 설정 파일은 Node에서 돈다.
     {
-        files: [
-            "apps/api/**/*.{js,mjs,ts}",
-            "packages/db/**/*.ts",
-            "scripts/**/*.{js,mjs}",
-            "**/*.config.{js,mjs,ts}",
-        ],
+        files: ["**/*.{js,mjs,cjs}"],
+        ignores: ["apps/web/public/**"],
         languageOptions: {
             globals: globals.node,
         },
@@ -51,7 +40,7 @@ export default defineConfig([
     {
         files: ["scripts/design-snapshot/**/*.mjs"],
         languageOptions: {
-            globals: { ...globals.node, ...globals.browser },
+            globals: globals.browser,
         },
     },
     {
@@ -60,22 +49,11 @@ export default defineConfig([
             globals: globals.serviceworker,
         },
     },
-    // Edge Function 진입점은 Deno에서 돈다.
-    {
-        files: ["supabase/functions/**/*.ts"],
-        languageOptions: {
-            globals: { ...globals.node, Deno: "readonly", EdgeRuntime: "readonly" },
-        },
-    },
     {
         files: ["apps/web/**/*.{ts,tsx}", "apps/admin-web/**/*.{ts,tsx}"],
-        ignores: ["**/*.config.ts"],
         extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
-        languageOptions: {
-            globals: globals.browser,
-        },
         rules: {
-            // 경고도 lint 실패로 다룬다(--max-warnings 0). 기존 위반은 eslint-suppressions.json에 기록한다.
+            // bulk suppressions는 error만 기록하므로, 기존 위반을 기록하고 새 위반을 막도록 error로 둔다.
             "react-hooks/exhaustive-deps": "error",
         },
     },

@@ -16,4 +16,4 @@
 
 - 빌드: `pnpm build`
 - 테스트: `pnpm --filter @pkpkdupr/api --filter @pkpkdupr/shared --filter @pkpkdupr/web test`
-- 린트: `pnpm lint`(CI에서도 돈다). 기존 위반은 `eslint-suppressions.json`에 기록되어 새 위반만 실패한다(규칙은 `AGENTS.md` "작업 및 커밋 규칙").
+- 린트: `pnpm lint`

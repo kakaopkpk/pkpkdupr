@@ -47,7 +47,7 @@ pnpm build
 pnpm build:web
 pnpm build:api
 pnpm build:admin
-pnpm lint                        # 루트 eslint.config.mjs로 전체 검사, --prune-suppressions는 고친 위반 기록 정리
+pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스페이스 검사
 ```
 
 - 루트 `pnpm dev`는 `supabase start`와 미적용 마이그레이션 적용을 마친 뒤 `ENABLE_DEV_MOCK_DATA=true`와 로컬 `DATABASE_URL`로 실행합니다. 세부 내용과 RLS 확인 방법은 `docs/dev-environment.md`를 따릅니다.
