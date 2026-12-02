@@ -23,8 +23,7 @@ export const sendRankingFailure = (res: express.Response, error: unknown) => {
   res.status(status).json({ error: (error as Error).message });
 };
 
-/** 랭킹·세션 리포트 계산 원천. 회원 약 20명 규모라 로그·경기·세션을 모두 메모리로 읽는다 */
-/** 랭킹 계산 원천만(세션 없이). 세션 시작마다 부르는 특수 매치 판정이 쓴다 */
+/** 랭킹 계산 원천만(세션 없이). 경기 기록·시작의 특수 매치 판정이 쓴다 */
 export const loadRankingContext = async () => {
   const [players, logs, matches] = await Promise.all([
     authService.getAllPlayers(),
@@ -34,6 +33,7 @@ export const loadRankingContext = async () => {
   return createRankingContext(players, logs, matches);
 };
 
+/** 랭킹·세션 리포트 계산 원천. 회원 약 20명 규모라 로그·경기·세션을 모두 메모리로 읽는다 */
 export const loadRankingSource = async () => {
   const [players, logs, matches, sessions] = await Promise.all([
     authService.getAllPlayers(),
