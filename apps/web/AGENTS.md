@@ -156,15 +156,7 @@
       - 공유 이미지(업적·특수 매치·세션 리포트)의 틀(캔버스·빛줄기·후광·아래 줄)은 `lib/shareImageCanvas`, 아바타 원은 `lib/shareImageAvatar`, 미리 만들어 두는 훅은 `hooks/usePreparedShareImage`, 공유·내려받기는 `lib/shareImage`가 같이 맡는다.
       - 이미지 만들기는 effect가 끝난 뒤(마이크로태스크)에 시작한다. 아이콘·배지를 `flushSync`로 SVG 문자열로 그리는데, effect 안에서 바로 부르면 그리지 못한다.
     - `session/`: 세션 만들기(일정 탭과 같은 `MonthCalendar`로 고르는 날짜, `minDateKey`로 지난 날·오늘이 든 달 앞은 막음, 표시는 `schedule/useScheduleMonthMarks`·시작·종료 시각 칩 `SessionSchedulePicker`, 오늘 이후 어느 날이든)·참여자 시트 `ParticipantsSheet`(열면 참여자 보기, 오른쪽 위 "수정"으로 같은 시트에서 전체 회원 체크·게스트 추가 수정 모드, 완료·취소·뒤로가기는 보기로 돌아감. `isReadOnly`면 보기 모드만 있고 "수정"이 없음)
-    - `settings/`: 설정(프로필·계정·피클볼·알림·앱 묶음, 피클볼의 "기본 규칙"은 `openRulesGuide`)·비밀번호 변경·상태메시지 편집·프로필 사진 조정 `AvatarCropScreen`
-      - "알림" 묶음 `PushNotificationSettings`: "정기운동 알림" 스위치(`ui/Switch`) 하나이고, 상태는 이 기기에 푸시 구독이 있는지다(기기별). 규칙은 `docs/product.md` "알림".
-        - 게스트이거나 서버 공개키(`GET /api/push/public-key`)가 null이면 묶음을 그리지 않는다. 공개키는 설정을 열 때 미리 받는다(`lib/pushSubscription`의 `fetchPushPublicKey`).
-        - 켜기: 스위치 클릭 핸들러에서 다른 await보다 먼저 `Notification.requestPermission()`을 부른다(iOS는 사용자 동작 안에서만 권한을 물을 수 있다). 허용하면 구독을 만들어 `PUT /api/me/push-subscriptions`로 등록하고, 거부·실패면 스위치는 꺼진 채다. 네트워크 오류는 `showSaveFailure`, 4xx·5xx는 줄 아래 문구다.
-          - 권한이 허용이 아니면 이유를 줄 아래 문구(안내 토스트)로 보이고(`describePermissionFailure`), 30초 안에 권한 결과가 없으면 `no-prompt` 안내로 끝내 처리 중 상태가 굳지 않게 한다.
-          - 브라우저 구독 실패는 단계(서비스 워커·구독 생성)와 오류 이름을 문구에 포함한다(`PushEnableError`).
-        - 끄기: 이 기기 구독을 해제하고 `DELETE /api/me/push-subscriptions`. 서버 삭제가 실패해도 꺼진다.
-        - 켤 수 없으면 스위치를 비활성으로 두고 줄 아래에 이유(iOS 홈 화면 앱 아님·권한 거부·미지원, `getPushAvailability`)를 적는다. iOS·홈 화면 판정은 설치 안내와 같은 `lib/pwaDisplay`다.
-          - 예외로 이 기기 구독이 남아 있으면 끌 수 있게 스위치를 활성으로 둔다(이유 문구는 그대로).
+    - `settings/`: 설정(프로필·계정·피클볼·앱 묶음, 피클볼의 "기본 규칙"은 `openRulesGuide`)·비밀번호 변경·상태메시지 편집·프로필 사진 조정 `AvatarCropScreen`
       - 고른 사진을 끌어 옮기고 핀치로 1~4배, 두 번 탭 2배↔1배, 원 안을 512px JPEG로 잘라 저장. 좌표 계산은 `utils/avatarCrop.ts`
     - `rules/`: 피클볼 기본 규칙 안내 `RulesGuideScreen`(카드 15장 가로 넘기기, 넘기기는 일정 달력과 같은 `hooks/usePanelSwipe`. 트랙 `translate`가 지금 카드를 보이고, 지금 카드는 손가락을 뗄 때만 바뀐다). 모양·그림 규칙은 `docs/design.md` "피클볼 기본 규칙".
       - `BottomNav`가 `lazy`로 처음 열 때 받는다(그림 CSS를 첫 화면 CSS에서 빼려는 것). 홈 카드의 장 수는 이 모듈을 끌어오지 않도록 `lib/rulesGuide`의 `RULES_GUIDE_CARD_COUNT`를 쓴다.
@@ -190,7 +182,7 @@
       - 순위가 없으면 순위 줄, `mine`이 없으면 내 기록 줄을 그 위 구분선과 함께 뺀다. 카드 전체가 `onPress` 하나다.
     - 묶기·라운드 이름·내 다음 경기·팀 평균은 `lib/tournament.ts`.
   - `ui/`: 새 디자인 공통 컴포넌트. 새 화면은 여기 것을 먼저 씁니다.
-    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다), `Switch.tsx`(켜기·끄기 스위치, `role="switch"`)
+    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
     - `MatchRow.tsx`(`MatchRow`), `PlayerAvatar.tsx`(`PlayerAvatar`·`TeamAvatars`), `Delta.tsx`(`RatingDelta`·`RankChange`), `RankBadge.tsx`, `Badges.tsx`(`LivePill`·`HighlightBadge`), `StatusMessageChip.tsx`, `StateMessage.tsx`(빈 상태 `empty`·불러오기 실패 `error`(항상 "다시 시도") 문구, size `panel` 탭·화면 전체·`inline` 카드·목록·시트 안), `CountUpText.tsx`(카운트업 숫자의 자리 폭을 최종 내용으로 고정), `PraisedAvatarFrame.tsx`(한 세션 칭찬 3개 이상 아바타의 앰버 링·빛·엄지 배지, 세션 상세 칭찬 줄·홈 소식 칭찬 줄. 세션 요약 공유 이미지는 `sessionReportShareImage`가 같은 모양을 canvas로 그린다), `SheenOverlay.tsx`(한 번 지나가는 흰 빛, 부모 `relative`·`overflow-hidden` 필요), `Icons.tsx`, `cx.ts`
       - `MatchRow`는 특수 매치(`Match.specialMatch`)면 메타 줄 오른쪽 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음).
       - `SpecialMatchLabel.tsx`: 특수 매치 유형 아이콘 `SpecialMatchIcon`(currentColor)과 아이콘 + 굵은 블루 이름 `SpecialMatchLabel`.
@@ -207,11 +199,9 @@
   - 업적 전체 보기·업적 상세 시트의 못 받은 모범생 진행은 `lib/achievements`의 `getDisplayedAchievementProgress`로 정한다. 내 업적이면 이 기기에서 본 장 수, 남의 업적이면 진행 막대·줄이 없다. 내가 못 받은 모범생 상세 시트는 하단에 "규칙 읽기"(시트를 닫고 `openRulesGuide`)를 둔다.
   - `profile/UnseenAchievementCelebration.tsx`: `BottomNav`가 렌더. 전역 화면·바텀시트·+ 메뉴가 하나도 열려 있지 않을 때 앱 진입·업적 데이터 버전 변경(무효화·앱 복귀 TTL)·열린 화면이 모두 닫힐 때 `GET /api/me/achievements/unseen`을 조회해, 아직 보지 않은 내 업적(남이 입력한 경기·세션 지배자·관리자 정정 포함)을 `AchievementCelebration`으로 한 장씩 띄우고 닫으면 `POST /api/me/achievements/seen`. 미확인 조회(`fetchUnseenAchievements`)는 진행 중인 확인 처리 요청이 끝난 뒤 보내 방금 본 업적이 다시 뜨지 않는다
     - 칭찬 팝업이 조회·표시 중이면 기다리고, 축하 연출이 떠 있는 동안은 `onShowingChange`로 알려 칭찬 팝업이 기다린다.
-  - 공용 레이어·상태: `BottomSheet.tsx`, `PushScreen.tsx`, `SkeletonBlock.tsx`, `TabPanelStatus.tsx`, `HoldToConfirmButton.tsx`, `SystemToast.tsx`, `ToastCloseButton.tsx`, `OfflineBanner.tsx`, `PwaInstallPrompt.tsx`, `PushEnablePrompt.tsx`, `PwaUpdatePrompt.tsx`
+  - 공용 레이어·상태: `BottomSheet.tsx`, `PushScreen.tsx`, `SkeletonBlock.tsx`, `TabPanelStatus.tsx`, `HoldToConfirmButton.tsx`, `SystemToast.tsx`, `OfflineBanner.tsx`, `PwaInstallPrompt.tsx`, `PwaUpdatePrompt.tsx`
 - `src/context/`
   - `AuthContext.tsx`: Supabase 세션 구독, `/api/me` 검증, `status`·`player`, 비밀번호 변경, `logout`
-    - `logout`은 `signOut` 전에 이 기기 푸시 구독을 서버에서 지우고 해제한다(`releasePushSubscriptionOnLogout`, 실패하거나 3초가 지나도 로그아웃은 막지 않음).
-    - 로그인한 정회원으로 확인되면 이 기기 구독(권한 허용 상태)을 조용히 `PUT /api/me/push-subscriptions`로 다시 등록한다(`resyncPushSubscription`).
   - `TabNavigationContext.tsx`: 탭(`TabKey`: `home`·`schedule`·`ranking`·`me`)·깊이 스택(`pushDepth`/`closeDepth`, 브라우저 뒤로가기 연동)·스크롤 복원·당겨서 새로고침 등록
   - `AppNavigationContext.tsx`: `useAppNavigation()`으로 전역 화면 열기(`openMatchDetail`, `openMemberProfile`(내 id면 나 탭. `initialCategory`로 평점 카드·통계가 처음 보일 종목을 정하고 없으면 복식, 랭킹 탭 단식 줄은 단식으로 연다), `openRecordMatch`, `openCreateSession`(`dateKey`로 날짜를 골라 둔 채 열고, 만든 뒤 `onCreated`를 부름. + 메뉴는 홈 탭으로, 일정 탭은 만든 날로 옮김), `openSettings`, `openSessionReport`(지금 탭 위에 세션 상세 화면), `openAchievementDetail`(업적 상세 시트, 경기 기록 시트보다 위 레이어. 여는 곳이 받은 여부 `earned`를 넘겨 배지를 불러오기 전에 바로 그림), `openAchievements`(지금 탭 위에 업적 전체 보기 화면, 내 id여도 나 탭으로 바꾸지 않음. `focusAchievementId`를 주면 진행도 준비 뒤 그 업적 줄 위쪽 끝을 스크롤 영역 높이 40%에 두고 카드 폭 가득 `pk-primary-soft` 바탕을 한 번 반짝임, 움직임 줄이기면 스크롤만), `openRulesGuide`(지금 탭 위에 피클볼 기본 규칙 안내 화면)), 전역 화면 레이어 번호 `GLOBAL_LAYER`
   - `DataSyncContext.tsx`: 데이터 종류별 무효화와 재조회 신호. 셸(`BottomNav`)이 `DataSyncProvider`로 감싼다(아래 "데이터 재조회")
@@ -220,8 +210,7 @@
     - 경기 기록 시트는 `recordingSession`(진행 중 세션이 있으면 그 세션, 없으면 빈 세션 만료 시각 전 세션)으로 새 경기를 세션에 붙여, 끝난 회원·대회 세션도 만료 시각(다음 날 0시와 자동 완료 중 늦은 시각)까지 기록이 그 세션에 들어간다.
     - 완료할 수 있는 세션 `completableSession`(`isSessionCompletable`)이 있으면 셸이 세션 완료 바를 띄운다.
     - 다음 재조회 시각(`getNextLiveSessionBoundary`)은 세션 시작·끝·만료 시각과 완료 가능 시각(종료 10분 전) 중 가장 이른 것이다.
-  - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs?, persistent? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
-    - `persistent: { key, onDismiss? }`면 설치 안내와 같은 카드 토스트(동작은 `PkButton` md, 닫기는 공용 `ToastCloseButton`)로 그려지고 자동으로 사라지지 않는다. 저장 실패·일반 토스트가 뜨는 동안은 가려졌다가 복귀하며, `hideToast(key)`로 걷는다.
+  - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
   - `AppUpdateContext.tsx`: `useAppUpdate()`로 PWA 업데이트 확인·적용 상태
   - `ScreenVisibilityContext.tsx`: `useIsScreenVisible()`로 안쪽 화면이 지금 보이는지. 탭 패널(선택됨 && 탭 셸이 PushScreen에 덮이지 않음)과 PushScreen 본문(열림 && 활성 && 덮이지 않음)이 제공하고, 제공자 밖(바텀시트 등)은 언제나 보임
 - `src/hooks/`: `useSheetDrag.ts`(바텀시트 끌어 닫기·`prefersReducedMotion`), `usePanelSwipe.ts`(좌우로 밀어 판 한 칸씩 넘기기, 일정 달력·규칙 안내), `useCountUp.ts`(화면이 보일 때마다 숫자 카운트업), `usePlayOnShow.ts`(화면이 보일 때마다 CSS 애니메이션 한 번 재생), `useLayerDepth.ts`, `usePullToRefresh.ts`, `usePlayers.ts`, `useOnlineStatus.ts`, `useStartedMatchToast.ts`, `useRecommendedStartToast.ts`(남의 추천 매칭 시작 토스트), `useMinuteClock.ts`(1분마다 다시 그리는 현재 시각), `useIsMatchScheduled.ts`(예정 경기 판정. 관리자 예정 경기는 시작 시각에 바로 다시 판정)
@@ -244,9 +233,6 @@
   - 경기 상세·회원 프로필·세션 상세·업적 전체 보기(`profile/PlayerAchievementsDrawer`)·피클볼 기본 규칙(`rules/RulesGuideScreen`)은 화면 위에 계속 쌓을 수 있습니다(`BottomNav`의 화면 스택).
 - 짧은 입력은 바텀시트로 하며, 화면에서 연 시트는 `GLOBAL_LAYER.sheet` 이상 레이어로 그 화면 위에 뜹니다.
 - `?matchId=` 딥링크는 시작할 때 `openMatchDetail`로 경기 상세를 엽니다.
-- 서비스 워커는 vite-plugin-pwa `generateSW`가 만들고, 직접 쓰는 핸들러는 `public/`의 정적 스크립트를 `vite.config.ts`의 `workbox.importScripts`에 더해 넣습니다(`injectManifest`로 바꾸지 않음).
-  - `public/push-handler.js`: 정기 세션 알림 push(payload `{ title, tag }`로 앱 아이콘 알림)·notificationclick 핸들러.
-  - 알림을 누르면 열린 앱 창을 앞으로 가져와 `pkpkdupr:open-home` 메시지를 보내고 `BottomNav`가 홈 탭을 고릅니다. 열린 창이 없으면 서비스 워커 scope(앱 시작 주소)를 엽니다.
 
 ## 데이터 재조회
 
@@ -284,11 +270,6 @@
 - 진행 중 세션은 이와 별개로 세션 시작·끝·만료 시각에 다시 읽고, 숨은 동안 그 시각이 지났으면 다시 보일 때 읽습니다.
   - 다시 보일 때는 잠깐 기다려 숨은 동안의 무효화·TTL로 이미 다시 읽기 시작했으면 한 번 더 읽지 않습니다.
 - 홈 화면 추가 안내(`PwaInstallPrompt`)는 `BottomNav`가 렌더하며, 설치 안 된 모바일 브라우저에서 홈 탭이 보이고 전역 화면·메뉴가 하나도 열려 있지 않을 때만 뜹니다. 업데이트 감지와 무관하게 유지하고 저장 실패 알림이 떠 있는 동안만 숨깁니다. 닫으면 KST 날짜를 `pkpkdupr:install-prompt-dismissed-date`에 저장해 그날만 숨깁니다.
-- 알림 켜기 안내(`PushEnablePrompt`)는 `BottomNav`가 렌더하는 persistent 카드 토스트(문구 "정기운동 알림을 켜 보세요", 동작 "켜기")입니다.
-  - 앱 진입(마운트·포그라운드 복귀)마다 판정하며, 알림 가능 환경·정회원·이 기기 구독 없음·서버 공개키 있음·권한 denied 아님·모바일은 홈 화면 설치 후·`pkpkdupr:push-prompt-dismissed-at` 기준 7일 안에 닫지 않음을 모두 만족하고 홈 탭이 보일 때만 뜹니다(`lib/pushPrompt.ts`).
-  - "켜기" 탭 안에서 바로 권한 요청과 구독을 하고(설정 스위치와 같은 `pushSubscription` 경로), 닫기 버튼이나 권한 거부는 닫은 시각을 저장해 7일간 숨깁니다. 닫지 않고 나가면 다음 진입에 다시 뜹니다.
-  - 켜기 요청이 진행되는 동안에는 재판정을 건너뛰어 토스트가 다시 뜨지 않습니다.
-  - 새 버전 안내(`PwaUpdatePrompt`)가 뜰 수 있으면(`useAppUpdate().isUpdateAvailable`) 이 토스트는 자리를 내주고, 닫은 것으로 치지 않습니다.
 
 ## 라우팅 규칙
 

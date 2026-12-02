@@ -36,8 +36,6 @@ const SIGNAL_ROUTES: readonly SignalRoute[] = [
   // 본인에게만 영향이 있는 쓰기
   { method: "POST", pattern: /^\/api\/me\/password-changed$/i, kinds: [] },
   { method: "POST", pattern: /^\/api\/me\/achievements\/seen$/i, kinds: [] },
-  { method: "PUT", pattern: /^\/api\/me\/push-subscriptions$/i, kinds: [] },
-  { method: "DELETE", pattern: /^\/api\/me\/push-subscriptions$/i, kinds: [] },
   // 규칙 안내 완독은 모범생 업적(받은 회원 수·업적 랭킹)을 바꾼다
   {
     method: "POST",
@@ -84,12 +82,7 @@ const SIGNAL_ROUTES: readonly SignalRoute[] = [
     kinds: MATCH_START_KINDS,
   },
   { pattern: /^\/api\/matches(\/.*)?$/i, kinds: MATCH_KINDS },
-  // 예약 작업. 세션 알림은 알림만 보내고 화면 데이터를 바꾸지 않는다
-  {
-    method: "POST",
-    pattern: /^\/api\/cron\/session-reminders$/i,
-    kinds: [],
-  },
+  // 예약 작업
   { pattern: /^\/api\/cron\/.+$/i, kinds: ["sessions"] },
   // 관리자 경기
   { pattern: /^\/api\/admin\/matches(\/.*)?$/i, kinds: MATCH_KINDS },

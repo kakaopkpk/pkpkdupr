@@ -21,9 +21,9 @@ import {
   AuthService,
   type AuthenticatedSession,
 } from "../services/AuthService";
-import { isCronSecretMatch } from "../middleware/cronSecret";
 import {
   extractPublicHolidayDateKeys,
+  isCronSecretMatch,
   KOREAN_HOLIDAY_CALENDAR_ID,
 } from "../services/RegularSessionCron";
 import { toCalendarEventId } from "../services/SessionCalendarSync";
