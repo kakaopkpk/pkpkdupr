@@ -205,7 +205,7 @@
   - 업적 전체 보기·업적 상세 시트의 못 받은 모범생 진행은 `lib/achievements`의 `getDisplayedAchievementProgress`로 정한다. 내 업적이면 이 기기에서 본 장 수, 남의 업적이면 진행 막대·줄이 없다. 내가 못 받은 모범생 상세 시트는 하단에 "규칙 읽기"(시트를 닫고 `openRulesGuide`)를 둔다.
   - `profile/UnseenAchievementCelebration.tsx`: `BottomNav`가 렌더. 전역 화면·바텀시트·+ 메뉴가 하나도 열려 있지 않을 때 앱 진입·업적 데이터 버전 변경(무효화·앱 복귀 TTL)·열린 화면이 모두 닫힐 때 `GET /api/me/achievements/unseen`을 조회해, 아직 보지 않은 내 업적(남이 입력한 경기·세션 지배자·관리자 정정 포함)을 `AchievementCelebration`으로 한 장씩 띄우고 닫으면 `POST /api/me/achievements/seen`. 미확인 조회(`fetchUnseenAchievements`)는 진행 중인 확인 처리 요청이 끝난 뒤 보내 방금 본 업적이 다시 뜨지 않는다
     - 칭찬 팝업이 조회·표시 중이면 기다리고, 축하 연출이 떠 있는 동안은 `onShowingChange`로 알려 칭찬 팝업이 기다린다.
-  - 공용 레이어·상태: `BottomSheet.tsx`, `PushScreen.tsx`, `SkeletonBlock.tsx`, `TabPanelStatus.tsx`, `HoldToConfirmButton.tsx`, `SystemToast.tsx`, `OfflineBanner.tsx`, `PwaInstallPrompt.tsx`, `PwaUpdatePrompt.tsx`
+  - 공용 레이어·상태: `BottomSheet.tsx`, `PushScreen.tsx`, `SkeletonBlock.tsx`, `TabPanelStatus.tsx`, `HoldToConfirmButton.tsx`, `SystemToast.tsx`, `OfflineBanner.tsx`, `PwaInstallPrompt.tsx`, `PushEnablePrompt.tsx`, `PwaUpdatePrompt.tsx`
 - `src/context/`
   - `AuthContext.tsx`: Supabase 세션 구독, `/api/me` 검증, `status`·`player`, 비밀번호 변경, `logout`
     - `logout`은 `signOut` 전에 이 기기 푸시 구독을 서버에서 지우고 해제한다(`releasePushSubscriptionOnLogout`, 실패하거나 3초가 지나도 로그아웃은 막지 않음).
@@ -218,7 +218,8 @@
     - 경기 기록 시트는 `recordingSession`(진행 중 세션이 있으면 그 세션, 없으면 빈 세션 만료 시각 전 세션)으로 새 경기를 세션에 붙여, 끝난 회원·대회 세션도 만료 시각(다음 날 0시와 자동 완료 중 늦은 시각)까지 기록이 그 세션에 들어간다.
     - 완료할 수 있는 세션 `completableSession`(`isSessionCompletable`)이 있으면 셸이 세션 완료 바를 띄운다.
     - 다음 재조회 시각(`getNextLiveSessionBoundary`)은 세션 시작·끝·만료 시각과 완료 가능 시각(종료 10분 전) 중 가장 이른 것이다.
-  - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
+  - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs?, persistent? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
+    - `persistent: { key, onDismiss? }`면 자동으로 사라지지 않고 닫기 버튼이 붙는다. 저장 실패·일반 토스트가 뜨는 동안은 가려졌다가 복귀하며, `hideToast(key)`로 걷는다.
   - `AppUpdateContext.tsx`: `useAppUpdate()`로 PWA 업데이트 확인·적용 상태
   - `ScreenVisibilityContext.tsx`: `useIsScreenVisible()`로 안쪽 화면이 지금 보이는지. 탭 패널(선택됨 && 탭 셸이 PushScreen에 덮이지 않음)과 PushScreen 본문(열림 && 활성 && 덮이지 않음)이 제공하고, 제공자 밖(바텀시트 등)은 언제나 보임
 - `src/hooks/`: `useSheetDrag.ts`(바텀시트 끌어 닫기·`prefersReducedMotion`), `usePanelSwipe.ts`(좌우로 밀어 판 한 칸씩 넘기기, 일정 달력·규칙 안내), `useCountUp.ts`(화면이 보일 때마다 숫자 카운트업), `usePlayOnShow.ts`(화면이 보일 때마다 CSS 애니메이션 한 번 재생), `useLayerDepth.ts`, `usePullToRefresh.ts`, `usePlayers.ts`, `useOnlineStatus.ts`, `useStartedMatchToast.ts`, `useRecommendedStartToast.ts`(남의 추천 매칭 시작 토스트), `useMinuteClock.ts`(1분마다 다시 그리는 현재 시각), `useIsMatchScheduled.ts`(예정 경기 판정. 관리자 예정 경기는 시작 시각에 바로 다시 판정)
@@ -281,6 +282,11 @@
 - 진행 중 세션은 이와 별개로 세션 시작·끝·만료 시각에 다시 읽고, 숨은 동안 그 시각이 지났으면 다시 보일 때 읽습니다.
   - 다시 보일 때는 잠깐 기다려 숨은 동안의 무효화·TTL로 이미 다시 읽기 시작했으면 한 번 더 읽지 않습니다.
 - 홈 화면 추가 안내(`PwaInstallPrompt`)는 `BottomNav`가 렌더하며, 설치 안 된 모바일 브라우저에서 홈 탭이 보이고 전역 화면·메뉴가 하나도 열려 있지 않을 때만 뜹니다. 업데이트 감지와 무관하게 유지하고 저장 실패 알림이 떠 있는 동안만 숨깁니다. 닫으면 KST 날짜를 `pkpkdupr:install-prompt-dismissed-date`에 저장해 그날만 숨깁니다.
+- 알림 켜기 안내(`PushEnablePrompt`)는 `BottomNav`가 렌더하는 persistent 토스트(문구 "정기운동 알림을 켜면 세션 전날과 당일에 알려 드려요", 동작 "켜기")입니다.
+  - 앱 진입(마운트·포그라운드 복귀)마다 판정하며, 알림 가능 환경·정회원·이 기기 구독 없음·서버 공개키 있음·권한 denied 아님·모바일은 홈 화면 설치 후·`pkpkdupr:push-prompt-dismissed-at` 기준 7일 안에 닫지 않음을 모두 만족하고 홈 탭이 보일 때만 뜹니다(`lib/pushPrompt.ts`).
+  - "켜기" 탭 안에서 바로 권한 요청과 구독을 하고(설정 스위치와 같은 `pushSubscription` 경로), 닫기 버튼이나 권한 거부는 닫은 시각을 저장해 7일간 숨깁니다. 닫지 않고 나가면 다음 진입에 다시 뜹니다.
+  - 켜기 요청이 진행되는 동안에는 재판정을 건너뛰어 토스트가 다시 뜨지 않습니다.
+  - 새 버전 안내(`PwaUpdatePrompt`)가 뜰 수 있으면(`useAppUpdate().isUpdateAvailable`) 이 토스트는 자리를 내주고, 닫은 것으로 치지 않습니다.
 
 ## 라우팅 규칙
 
