@@ -178,18 +178,76 @@ const registerSubscription = (subscription: PushSubscription) =>
 const deleteSubscription = (endpoint: string) =>
   sendSubscriptionRequest("DELETE", { endpoint }, "알림을 끄지 못했어요.");
 
+export type PushPermissionResult = NotificationPermission | "no-prompt";
+
+const PERMISSION_PROMPT_TIMEOUT_MS = 15000;
+
 /**
  * 알림 권한을 묻는다. iOS는 사용자 동작(탭) 처리 안에서만 물을 수 있으므로
- * 클릭 핸들러에서 다른 await보다 먼저 부른다
+ * 클릭 핸들러에서 다른 await보다 먼저 부른다.
+ * 권한 창이 뜨지 않아 결과가 오지 않으면 "no-prompt"로 끝내 화면이 처리 중으로 굳지 않게 한다
  */
 export const requestNotificationPermission =
-  (): Promise<NotificationPermission> => Notification.requestPermission();
+  (): Promise<PushPermissionResult> =>
+    new Promise((resolve) => {
+      const timer = window.setTimeout(
+        () => resolve("no-prompt"),
+        PERMISSION_PROMPT_TIMEOUT_MS,
+      );
+      const settle = (permission: NotificationPermission) => {
+        window.clearTimeout(timer);
+        resolve(permission);
+      };
+      try {
+        // 오래된 Safari는 Promise 대신 콜백으로만 결과를 준다
+        const result = Notification.requestPermission(settle);
+        if (result) void result.then(settle, () => settle("default"));
+      } catch {
+        settle("default");
+      }
+    });
+
+/** 권한이 허용되지 않았을 때 사용자에게 보이는 이유. 허용이면 null */
+export const describePermissionFailure = (
+  permission: PushPermissionResult,
+): string | null => {
+  if (permission === "granted") return null;
+  if (permission === "denied") return PUSH_UNAVAILABLE_MESSAGE.denied;
+  if (permission === "no-prompt") {
+    return "알림 권한 창이 뜨지 않았어요. 앱을 완전히 종료한 뒤 다시 열어 보세요";
+  }
+  return "알림 권한을 허용해야 켤 수 있어요";
+};
+
+/** 켜기 실패 단계. 폰에서 어느 단계가 막혔는지 문구로 알 수 있게 한다 */
+export class PushEnableError extends Error {
+  constructor(
+    readonly step: "service-worker" | "subscribe",
+    cause: unknown,
+  ) {
+    const label = step === "service-worker" ? "서비스 워커" : "구독 생성";
+    const detail =
+      cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+    super(`알림을 켜지 못했어요 (${label} · ${detail})`);
+    this.name = "PushEnableError";
+  }
+}
 
 /**
  * 권한을 받은 뒤 이 기기 구독을 만들어 서버에 등록한다. 등록이 실패하면 구독도 되돌려 스위치가 꺼진 채로 남게 한다
  */
 export const enablePushOnThisDevice = async (publicKey: string) => {
-  const subscription = await subscribeThisDevice(publicKey);
+  let subscription: PushSubscription;
+  try {
+    subscription = await subscribeThisDevice(publicKey);
+  } catch (error) {
+    throw new PushEnableError(
+      error instanceof Error && error.message.includes("서비스 워커")
+        ? "service-worker"
+        : "subscribe",
+      error,
+    );
+  }
   try {
     await registerSubscription(subscription);
   } catch (error) {
