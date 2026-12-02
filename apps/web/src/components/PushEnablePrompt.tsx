@@ -10,7 +10,9 @@ import {
   writePushPromptDismissedAt,
 } from "@/lib/pushPrompt";
 import {
+  describePermissionFailure,
   enablePushOnThisDevice,
+  PushEnableError,
   fetchPushPublicKey,
   getCurrentPushSubscription,
   getPushAvailability,
@@ -113,17 +115,23 @@ export default function PushEnablePrompt({
       void (async () => {
         try {
           const permission = await permissionRequest;
-          if (permission === "denied") {
-            writePushPromptDismissedAt(new Date());
+          const failure = describePermissionFailure(permission);
+          if (failure) {
+            if (permission === "denied") writePushPromptDismissedAt(new Date());
+            showToast({ message: failure });
             return;
           }
-          if (permission !== "granted") return;
           await enablePushOnThisDevice(key);
         } catch (err) {
           if (isNetworkError(err)) {
             showSaveFailure({ onRetry: () => enablePushOnThisDevice(key) });
           } else {
-            showToast({ message: "알림을 켜지 못했어요" });
+            showToast({
+              message:
+                err instanceof PushEnableError
+                  ? err.message
+                  : "알림을 켜지 못했어요",
+            });
           }
         } finally {
           isEnablingRef.current = false;

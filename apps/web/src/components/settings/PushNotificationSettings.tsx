@@ -7,8 +7,10 @@ import { useSystemNotice } from "@/context/SystemNoticeContext";
 import { isNetworkError } from "@/lib/errors";
 import { RequestError } from "@/lib/rankings";
 import {
+  describePermissionFailure,
   disablePushOnThisDevice,
   enablePushOnThisDevice,
+  PushEnableError,
   fetchPushPublicKey,
   getCachedPushPublicKey,
   getCurrentPushSubscription,
@@ -73,8 +75,10 @@ export default function PushNotificationSettings({
     setIsBusy(true);
     try {
       const permission = await permissionRequest;
-      if (permission !== "granted") {
+      const failure = describePermissionFailure(permission);
+      if (failure) {
         setAvailability(getPushAvailability());
+        setError(failure);
         return;
       }
       await enablePushOnThisDevice(serverKey);
@@ -91,7 +95,9 @@ export default function PushNotificationSettings({
       } else {
         // 서버 4xx·5xx는 서버 문구, 브라우저 구독 실패(DOMException 등)는 기술 문구 대신 기본 문구
         setError(
-          err instanceof RequestError ? err.message : "알림을 켜지 못했어요",
+          err instanceof RequestError || err instanceof PushEnableError
+            ? err.message
+            : "알림을 켜지 못했어요",
         );
       }
     } finally {
