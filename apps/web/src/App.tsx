@@ -1,6 +1,6 @@
-import { Spinner } from "@heroui/react";
 import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import AuthLoadingScreen from "./components/AuthLoadingScreen";
 import BottomNav from "./components/BottomNav";
 import OfflineBanner from "./components/OfflineBanner";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
@@ -63,16 +63,7 @@ function AppRoutes() {
   const { status } = useAuth();
 
   if (status === "loading") {
-    return (
-      <div className="flex h-full w-full items-center justify-center overflow-hidden">
-        <Spinner
-          aria-label="앱 로딩 중"
-          className="text-pk-primary"
-          color="current"
-          size="md"
-        />
-      </div>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (status === "signedOut") {

@@ -205,7 +205,7 @@
     - 칭찬 팝업이 조회·표시 중이면 기다리고, 축하 연출이 떠 있는 동안은 `onShowingChange`로 알려 칭찬 팝업이 기다린다.
   - 공용 레이어·상태: `BottomSheet.tsx`, `PushScreen.tsx`, `SkeletonBlock.tsx`, `TabPanelStatus.tsx`, `HoldToConfirmButton.tsx`, `SystemToast.tsx`, `OfflineBanner.tsx`, `PwaInstallPrompt.tsx`, `PwaUpdatePrompt.tsx`
 - `src/context/`
-  - `AuthContext.tsx`: Supabase 세션 구독, `/api/me` 검증, `status`·`player`, 비밀번호 변경, `logout`
+  - `AuthContext.tsx`: Supabase 세션 구독·앱을 켤 때 세션 복원 재시도, `/api/me` 검증, `status`·`player`, 비밀번호 변경, `retryConnection`, `logout`
   - `TabNavigationContext.tsx`: 탭(`TabKey`: `home`·`schedule`·`ranking`·`me`)·깊이 스택(`pushDepth`/`closeDepth`, 브라우저 뒤로가기 연동)·스크롤 복원·당겨서 새로고침 등록
   - `AppNavigationContext.tsx`: `useAppNavigation()`으로 전역 화면 열기(`openMatchDetail`, `openMemberProfile`(내 id면 나 탭. `initialCategory`로 평점 카드·통계가 처음 보일 종목을 정하고 없으면 복식, 랭킹 탭 단식 줄은 단식으로 연다), `openRecordMatch`, `openCreateSession`(`dateKey`로 날짜를 골라 둔 채 열고, 만든 뒤 `onCreated`를 부름. + 메뉴는 홈 탭으로, 일정 탭은 만든 날로 옮김), `openSettings`, `openSessionReport`(지금 탭 위에 세션 상세 화면), `openAchievementDetail`(업적 상세 시트, 경기 기록 시트보다 위 레이어. 여는 곳이 받은 여부 `earned`를 넘겨 배지를 불러오기 전에 바로 그림), `openAchievements`(지금 탭 위에 업적 전체 보기 화면, 내 id여도 나 탭으로 바꾸지 않음. `focusAchievementId`를 주면 진행도 준비 뒤 그 업적 줄 위쪽 끝을 스크롤 영역 높이 40%에 두고 카드 폭 가득 `pk-primary-soft` 바탕을 한 번 반짝임, 움직임 줄이기면 스크롤만), `openRulesGuide`(지금 탭 위에 피클볼 기본 규칙 안내 화면)), 전역 화면 레이어 번호 `GLOBAL_LAYER`
   - `DataSyncContext.tsx`: 데이터 종류별 무효화와 재조회 신호. 셸(`BottomNav`)이 `DataSyncProvider`로 감싼다(아래 "데이터 재조회")
@@ -235,6 +235,11 @@
   - 강제 변경에서 `updateUser`는 성공했고 `password-changed`가 아직 끝나지 않은 사용자 id를 localStorage `pkpkdupr:pending-password-change-user`(`lib/pendingPasswordChange`)에 남깁니다. 새로고침·앱 종료·로그아웃 뒤에도 같은 사용자가 같은 비밀번호로 다시 제출하면 `same_password`를 성공으로 보고 `password-changed`로 이어 갑니다.
   - 이 표시는 `password-changed`가 성공하면 지우고, 로그아웃에서는 지우지 않습니다. 저장된 id가 지금 세션 사용자와 다르면 적용하지 않습니다. 일반 비밀번호 변경은 이 표시를 쓰지 않습니다.
 - `/api/me`가 403 `ACCOUNT_NOT_LINKED`면 로그아웃하고 로그인 화면에 안내합니다. 401·`SESSION_INVALID`만 로그아웃하고, 일시 오류(`SESSION_UNAVAILABLE`, 네트워크)는 세션을 유지한 채 재시도합니다.
+- 앱을 켤 때 네트워크 때문에 세션 복원이 실패하면 로그아웃하지 않습니다.
+  - `INITIAL_SESSION`이 세션 null로 오면 `supabase.auth.getSession()`의 오류를 봅니다. `isAuthRetryableFetchError`일 때만(저장된 세션의 토큰 갱신이 네트워크로 실패) `loading`을 유지하고 `clearUserCaches()` 없이 복원을 다시 시도합니다(판정 `lib/authRestore.ts`).
+  - 오류가 없는 첫 방문·재시도할 수 없는 오류·`SIGNED_OUT`은 바로 로그인 화면입니다.
+  - 복원 재시도는 `/api/me` 재시도와 같은 간격(2·5·10초, 그다음 30초)과 `online`·`focus`·`visibilitychange`, 안내 화면의 "다시 시도"(`retryConnection`)가 합니다. 복원되면 다시 로그인하지 않고 원래 갈 화면으로 들어갑니다.
+- `loading`이 8초(`AUTH_LOADING_SLOW_MS`) 넘게 이어지면 원인과 상관없이 `components/AuthLoadingScreen`이 "서버에 연결하지 못했어요" 안내와 "다시 시도"(`retryConnection`)·"로그아웃"(`logout`) 버튼을 보입니다. 연결 지연은 `AuthStatus` 값을 늘리지 않고 `loading` 안의 표시로 다룹니다.
 - 전역 화면(경기 상세·회원 프로필·세션 상세·경기 기록 시트·세션 만들기·설정)은 `BottomNav`가 렌더하는 래퍼(`components/{match,profile,records,record,session,settings}/`)이며, 열려 있는 동안 연 탭에 깊이를 쌓아 브라우저 뒤로가기로 닫힙니다. 탭 페이지는 래퍼를 직접 렌더하지 말고 `useAppNavigation()`으로 엽니다.
 - 보는 화면(경기 상세·회원 프로필·회원 경기 전체·세션 상세·세션 평점 변화 전체·설정·비밀번호 변경·피클볼 기본 규칙)은 `PushScreen`으로 엽니다.
   - 하단 바(탭바·미니바·알림 바·+ 버튼)까지 덮고, 오른쪽에서 들어오며 뒤 화면(탭 셸 또는 아래 화면)은 왼쪽으로 30% 밀려 어두워집니다(320ms, 움직임 줄이기면 없음).
@@ -297,6 +302,9 @@
 - Vite dev server는 `/api`를 `http://localhost:4000`으로 프록시합니다.
 - 프런트 코드에서는 절대 호스트를 하드코딩하지 말고 `/api/...`만 사용합니다.
 - API 호출은 `lib/api.ts`의 `apiFetch`로 해서 Supabase access token을 붙입니다. 사용자 정보는 `/api/me`를 사용합니다.
+- `apiFetch`는 GET 요청(메서드 생략 포함)에만 15초 타임아웃(`lib/fetchTimeout.ts`의 `GET_REQUEST_TIMEOUT_MS`)을 겁니다.
+  - 끊기면 `RequestTimeoutError`(TypeError)를 던져 `isNetworkError`가 참인 네트워크 오류로 처리됩니다.
+  - 쓰기 요청(POST·PUT·PATCH·DELETE)에는 걸지 않습니다. 끊으면 서버는 저장했는데 웹은 실패로 보고 다시 보내 기록이 두 번 남을 수 있습니다.
 - 공유 타입과 실제 API 응답 간 불일치가 생기면 `packages/shared`와 `apps/api`를 먼저 같이 수정합니다.
 
 ## 코드 컨벤션
