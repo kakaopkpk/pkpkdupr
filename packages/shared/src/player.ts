@@ -497,7 +497,7 @@ export interface AdminPlayer extends Player {
   ratingExcludedMatchCount: number;
   /** 관리자가 발급한 비밀번호를 아직 안 바꿨으면 true(첫 로그인 비밀번호 변경 전) */
   isFirstLogin: boolean;
-  /** Supabase Auth 로그인 계정이 연결돼 있으면 true. 게스트는 false */
+  /** Supabase Auth 로그인 계정이 연결돼 있으면 true(`authUserId !== null`). 게스트도 계정을 받으면 true */
   hasLoginAccount: boolean;
   /** 팀에 든 경기 행 수(상태·평점 미반영 무관). 0이어야 회원 삭제가 된다 */
   matchCount: number;

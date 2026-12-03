@@ -764,7 +764,7 @@ describe("buildSessionHistory", () => {
   });
 });
 
-describe("언더독·개근상 업적 입력", () => {
+describe("도전자·개근상 업적 입력", () => {
   const first = at("2026-11-10T10:00:00Z");
 
   it("경기 직전 평점은 그 경기 분류 평점이고, 정기 세션 경기는 regular로 표시한다", () => {

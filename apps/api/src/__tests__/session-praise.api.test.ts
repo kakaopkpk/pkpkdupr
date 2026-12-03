@@ -170,7 +170,7 @@ describe("세션 칭찬 API", () => {
     expect(response.body.candidates[1]).not.toHaveProperty("streakBreaks");
   });
 
-  it("언더독은 평점 변경 로그의 경기 직전 평점으로 센다", async () => {
+  it("도전자는 평점 변경 로그의 경기 직전 평점으로 센다", async () => {
     const createdAt = carolClutchMatch.completedAt;
     const rating = (singles: number) => ({ singles, doubles: 3 });
     vi.spyOn(
