@@ -82,11 +82,13 @@ curl -si -X POST "https://<project-ref>.supabase.co/realtime/v1/api/broadcast" \
 | --- | --- | --- |
 | secret | `SUPABASE_ACCESS_TOKEN` | Supabase access token |
 | secret | `SUPABASE_DB_PASSWORD` | 프로젝트 DB 비밀번호 (`supabase db push`가 사용) |
+| secret | `SUPABASE_DB_URL` | Session pooler 접속 문자열에 `?sslmode=require`를 붙인 값 (`db-keepalive.yml`이 사용, 형식은 `docs/backup-restore.md` "설정") |
 | variable | `SUPABASE_PROJECT_REF` | Project ref |
 
 ```bash
 gh secret set SUPABASE_ACCESS_TOKEN
 gh secret set SUPABASE_DB_PASSWORD
+gh secret set SUPABASE_DB_URL
 gh variable set SUPABASE_PROJECT_REF --body <project-ref>
 ```
 
@@ -267,7 +269,7 @@ Supabase 대시보드 → Authentication
    ON CONFLICT (player_id) DO NOTHING;
    ```
 
-4. 그 아이디와 임시 비밀번호로 admin-web에 로그인하고 비밀번호를 바꿉니다.
+4. 그 아이디와 임시 비밀번호로 web에 로그인합니다. 첫 로그인이라 열리는 비밀번호 변경 화면(`/force-change-password`)에서 비밀번호를 바꾼 뒤 admin-web을 씁니다. admin-web에는 비밀번호를 바꾸는 화면이 없습니다.
 
 관리자 추가·제거는 같은 SQL로 합니다.
 

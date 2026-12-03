@@ -25,7 +25,7 @@ export const getRankingSessionEndsAt = (session: RankingSession) =>
 
 /**
  * 세션 칭찬 후보(점수 순)와 지금 받은 칭찬 수.
- * 후보 계산은 세션 완료 경기 전체(게스트가 낀 평점 미반영 경기 포함, 언더독만 평점 반영 경기)로 하고,
+ * 후보 계산은 세션 완료 경기 전체(게스트가 낀 평점 미반영 경기 포함, 도전자만 평점 반영 경기)로 하고,
  * 세션 지배자·평점 변화·순위는 세션 리포트와 같다.
  * 후보는 지금 활성 정회원만이다. 칭찬하지 않는 세션(배포 전에 끝남)·끝나기 전 세션은 빈 배열이다.
  */
@@ -54,7 +54,7 @@ export const buildSessionPraiseCandidates = (
     : buildSessionPlayerReports(context, session, sessionMatches);
   if (!reports) return [];
 
-  // 언더독 입력: 세션 경기 직전 평점(그 경기 분류). 세션 참가자 로그만 훑는다
+  // 도전자 입력: 세션 경기 직전 평점(그 경기 분류). 세션 참가자 로그만 훑는다
   const sessionPlayerIds = new Set(
     sessionMatches.flatMap((match) => match.teamPlayerIds.flat()),
   );

@@ -163,7 +163,7 @@ export interface CompletedMatchOutcome {
   /** 팀별 선수 id. [0]=팀 A, [1]=팀 B */
   teamPlayerIds: [string[], string[]];
   scores: MatchScore[];
-  /** 게스트가 낀 경기. 평점에 묶인 계산(순위 변동 기준 세션·평점 업적 경기 수·언더독)에서만 뺀다 */
+  /** 게스트가 낀 경기. 평점에 묶인 계산(순위 변동 기준 세션·평점 업적 경기 수·도전자)에서만 뺀다 */
   ratingExcluded: boolean;
   /** 정기 세션 경기인지(개근상 업적). 테스트 데이터처럼 없으면 정기 세션이 아니다 */
   regularSession?: boolean;
