@@ -1315,6 +1315,13 @@ export class AuthService {
     nextStatus: PlayerStatus,
     changedByPlayerId: string,
   ): Promise<{ player: Player; log: PlayerStatusChangeLog | null }> {
+    // 비활성이면 로그인이 막혀, 관리자가 자기 자신을 바꾸면 되돌릴 사람이 없을 수 있다
+    if (nextStatus === "inactive" && playerId === changedByPlayerId) {
+      throw new AccountRequestError(
+        400,
+        "자기 자신은 비활성으로 바꿀 수 없어요.",
+      );
+    }
     const stored = await this.getStoredPlayerById(playerId);
     if (!stored) {
       throw new Error("사용자를 찾을 수 없습니다.");
