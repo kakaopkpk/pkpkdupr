@@ -155,7 +155,7 @@ export default function SettingsDrawer({
   };
 
   // 다시 시도는 저장 실패 알림이 맡고, 마지막으로 저장하려던 사진·상태메시지로 저장한다.
-  // 그 뒤 다른 사진·상태메시지 저장이 성공하면 남은 실패 알림을 닫아 옛 값으로 덮어쓰지 않게 한다
+  // 그 뒤 같은 종류(사진끼리, 상태메시지끼리) 저장이 성공하면 남은 실패 알림을 닫아 옛 값으로 덮어쓰지 않게 한다
   const saveAvatarWithRetry = useSaveFailureRetry(saveAvatar);
   const saveProfileWithRetry = useSaveFailureRetry(saveProfile);
 

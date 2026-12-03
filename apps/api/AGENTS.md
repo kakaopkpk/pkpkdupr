@@ -69,6 +69,7 @@
     - 응답은 새 기록과 같은 201 `RecordedMatchResponse`이고, 평점 반영·특수 매치 결과·업적 단계를 그 경기로 그대로 거친다(이미 반영된 평점은 다시 반영하지 않고, 이미 정해진 특수 매치 결과는 큰 연출을 싣지 않는다).
     - 확인과 저장은 한 트랜잭션에서 요청자 단위 advisory 트랜잭션 잠금으로 직렬화해, 같은 요청이 동시에 와도 하나만 만든다(`db.matches.createRecordedMatch`).
     - 60초가 지났거나 요청자·팀·점수 중 하나라도 다르면 새로 만든다.
+    - 세션·장소는 비교하지 않는다. 그사이 세션이 바뀌었어도 이미 만든 경기(원래 세션)로 응답한다.
 - 특수 매치 미리보기 `GET /api/special-match-preview?teamA=&teamB=&type=&sessionId=`: 응답 `SpecialMatchPreviewResponse`
   - `teamA`·`teamB`는 쉼표로 나눈 선수 id다. 팀 구성 검증은 기록과 같아 맞지 않으면 400이다.
   - 기록·시작과 같은 판정(`judgeSpecialMatch`)을 저장 없이 돌려준다(`outcome` null). 판정 실패면 `specialMatch` null로 200이다.

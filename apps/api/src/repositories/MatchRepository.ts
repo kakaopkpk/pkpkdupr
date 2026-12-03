@@ -397,7 +397,10 @@ export class MatchRepository {
   /** 새 id가 기존 경기와 겹치면(id를 주지 않은 경우만) 새 id로 다시 시도한다 */
   private async insertWithIdRetry(
     match: NewMatchInput,
-    insert: (input: CreateMatchInput) => Promise<{ match: unknown; duplicate: boolean }>,
+    insert: (input: CreateMatchInput) => Promise<{
+      match: Awaited<ReturnType<typeof db.matches.create>>;
+      duplicate: boolean;
+    }>,
   ): Promise<{ match: Match; duplicate: boolean }> {
     for (let attempt = 0; attempt < 8; attempt += 1) {
       try {

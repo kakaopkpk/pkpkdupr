@@ -77,7 +77,7 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const showSaveFailure = useCallback((options: SaveFailureNoticeOptions) => {
     // 같은 옵션 객체를 다시 넘겨도 닫기 함수가 이번 알림만 가리키도록 감싼다
-    const notice: SaveFailureNoticeOptions = { onRetry: options.onRetry };
+    const notice: SaveFailureNoticeOptions = { ...options };
     saveFailureRef.current = notice;
     setSaveFailure(notice);
     setIdleTimerKey((key) => key + 1);
