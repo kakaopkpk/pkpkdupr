@@ -46,7 +46,7 @@ export const signInWithUsername = async (username: string, password: string) => 
 /**
  * 로그인 세션만으로 비밀번호를 바꾼다(현재 비밀번호를 묻지 않는다).
  * 현재 비밀번호와 같으면(same_password) 바뀐 것이 없으므로 오류로 본다.
- * allowSamePassword는 이 세션에서 방금 같은 값으로 바꾼 뒤 다시 제출하는 경우에만 쓴다.
+ * allowSamePassword는 같은 사용자가 방금 같은 값으로 바꾼 뒤(완료 알림 전) 다시 제출하는 경우에만 쓴다.
  */
 export const updatePassword = async (
   password: string,
