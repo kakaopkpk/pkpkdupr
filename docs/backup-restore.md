@@ -127,7 +127,7 @@ psql "$TARGET_DB_URL" -c "\dt"   # supabase/migrations/의 테이블이 모두 �
 
 #### 5-1. 백업 시점의 마이그레이션 버전 정하기
 
-백업에는 적용 이력이 없습니다. 운영 DB에 마이그레이션을 적용하는 것은 릴리즈 배포(`supabase-deploy.yml`)뿐이므로, 백업 시각에 운영에 나가 있던 릴리즈 태그의 `supabase/migrations/` 파일이 백업 시점에 적용된 마이그레이션입니다.
+백업에는 적용 이력이 없습니다. 운영 DB에 마이그레이션을 적용하는 것은 `supabase-deploy.yml` 실행뿐이므로, 백업 전에 마지막으로 성공한 그 실행의 커밋에 든 `supabase/migrations/` 파일이 백업 시점에 적용된 마이그레이션입니다.
 
 1. 백업 시각을 확인합니다. 파일명 날짜는 UTC이고, 같은 날 다시 실행하면 덮어쓰므로 백업 저장소의 커밋 시각을 봅니다.
 
@@ -135,23 +135,23 @@ psql "$TARGET_DB_URL" -c "\dt"   # supabase/migrations/의 테이블이 모두 �
    git -C pkpkdupr-backup log -1 --format=%cI -- "backups/${DAY}.sql.gz.age"
    ```
 
-2. 그 시각보다 먼저 발행됐고 `supabase-deploy`가 성공한 릴리즈 중 가장 늦은 태그를 고릅니다.
+2. 그 시각 전에 끝난 `supabase-deploy` 성공 실행 중 가장 늦은 것을 고릅니다. 마이그레이션은 릴리즈 발행이 아니라 이 실행의 `db push`가 적용하므로, 실행이 끝난 시각(`updatedAt`)을 백업 시각과 비교합니다. 릴리즈 발행과 수동 실행(`workflow_dispatch`) 모두 이 목록에 나옵니다.
 
    ```bash
-   gh release list -R kakaopkpk/pkpkdupr --limit 30
-   gh run list -R kakaopkpk/pkpkdupr --workflow supabase-deploy.yml --limit 30 \
-     --json event,headBranch,headSha,conclusion,createdAt
+   gh run list -R kakaopkpk/pkpkdupr --workflow supabase-deploy.yml --status success --limit 50 \
+     --json event,headBranch,headSha,createdAt,updatedAt
    ```
 
-   - 그 릴리즈 뒤 백업 전에 `workflow_dispatch`(main 또는 태그)로 성공한 배포가 있으면, 그 실행의 커밋(`headSha`)을 태그 대신 씁니다.
+   - 목록에 백업 시각 전 실행이 없으면(오래된 백업) `--limit`을 늘립니다.
+   - 덤프는 백업 커밋보다 몇 분 앞서 뜹니다. 고른 실행이 백업 시각 바로 전에 끝났거나 백업 시각에 걸쳐 돈 실행이 있으면, 그 실행의 마이그레이션이 덤프에 들었는지 확실하지 않습니다. 이때는 두 후보 커밋 사이에 추가된 마이그레이션이 만드는 테이블·컬럼이 4단계 결과에 있는지 보고 정합니다.
 
-3. 그 태그(또는 커밋)의 마이그레이션 버전 목록을 만듭니다.
+3. 그 실행의 커밋(`headSha`)으로 마이그레이션 버전 목록을 만듭니다.
 
    ```bash
-   TAG=v1.2.3   # 2에서 고른 태그 또는 커밋
+   TAG=<headSha>   # 2에서 고른 실행의 커밋
    git fetch origin --tags
    git ls-tree --name-only "$TAG" supabase/migrations/ \
-     | sed -E 's#^supabase/migrations/([0-9]+)_.*\.sql$#\1#' > backup-versions.txt
+     | sed -nE 's#^supabase/migrations/([0-9]+)_.*\.sql$#\1#p' > backup-versions.txt
    ```
 
 #### 5-2. 마이그레이션 적용 이력 맞추기
@@ -211,8 +211,6 @@ pnpm exec supabase migration list --db-url "$TARGET_DB_URL"
 ### 6. 기존 프로젝트를 되돌린 뒤 이력 맞추기
 
 2단계 "기존 프로젝트를 되돌릴 때"는 `public` 테이블만 지우고 적용 이력은 그대로 둡니다. 백업 뒤에 적용된 마이그레이션이 있으면 이력은 "적용됨"인데 스키마는 옛것이라, 다음 배포의 `db push`도 그 마이그레이션을 다시 적용하지 않습니다.
-
-> 이 절의 절차는 아직 실제로 돌려 보지 않았습니다(5절 머리말 참고).
 
 1. 5-1로 `backup-versions.txt`를 만듭니다.
 2. 이력에는 있지만 `backup-versions.txt`에 없는 버전을 찾습니다.
