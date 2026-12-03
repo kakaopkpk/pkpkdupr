@@ -16,6 +16,7 @@ import {
   SessionPraiseRepository,
   PlayerStatusChangeLogRepository,
   RatingWriteLock,
+  RatingWriteTransaction,
   RecommendedMatchStartLock,
   TestDataRepository,
 } from "@pkpkdupr/db";
@@ -57,6 +58,7 @@ export const db: {
   matchDeletionLogs: MatchDeletionLogRepository;
   matchEditLogs: MatchEditLogRepository;
   ratingWriteLock: RatingWriteLock;
+  ratingWriteTransaction: RatingWriteTransaction;
   recommendedMatchStartLock: RecommendedMatchStartLock;
   testData: TestDataRepository;
 } = {
@@ -77,6 +79,7 @@ export const db: {
   matchDeletionLogs: new MatchDeletionLogRepository(drizzleDb),
   matchEditLogs: new MatchEditLogRepository(drizzleDb),
   ratingWriteLock: new RatingWriteLock(client),
+  ratingWriteTransaction: new RatingWriteTransaction(client),
   recommendedMatchStartLock: new RecommendedMatchStartLock(client),
   testData: new TestDataRepository(
     drizzleDb,
