@@ -208,6 +208,43 @@ describe("getMatchEditFields", () => {
     } as unknown as Match;
     expect(getMatchEditFields(base, after)).toEqual(["scores", "players", "session"]);
   });
+
+  describe("복식 팀 순서", () => {
+    const doubles = {
+      ...base,
+      type: "men-doubles",
+      teams: [
+        { id: "a", name: "Team A", players: [player("p1"), player("p2")] },
+        { id: "b", name: "Team B", players: [player("p3"), player("p4")] },
+      ],
+    } as unknown as Match;
+    const withTeams = (teamA: string[], teamB: string[]) =>
+      ({
+        ...doubles,
+        teams: [
+          { id: "a", name: "Team A", players: teamA.map(player) },
+          { id: "b", name: "Team B", players: teamB.map(player) },
+        ],
+      }) as unknown as Match;
+
+    it("팀 안 선수 순서만 바뀌면 바뀐 것이 없다", () => {
+      expect(
+        getMatchEditFields(doubles, withTeams(["p2", "p1"], ["p4", "p3"])),
+      ).toEqual([]);
+    });
+
+    it("팀 순서가 바뀌면 players를 돌려준다", () => {
+      expect(
+        getMatchEditFields(doubles, withTeams(["p3", "p4"], ["p1", "p2"])),
+      ).toEqual(["players"]);
+    });
+
+    it("팀 사이로 선수가 옮겨 가면 players를 돌려준다", () => {
+      expect(
+        getMatchEditFields(doubles, withTeams(["p1", "p3"], ["p2", "p4"])),
+      ).toEqual(["players"]);
+    });
+  });
 });
 
 describe("isValidBracketRound", () => {

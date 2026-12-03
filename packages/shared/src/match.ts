@@ -320,8 +320,16 @@ export type MatchEditField =
  * JSON 스냅샷도 받도록 날짜는 문자열이어도 된다.
  */
 export const getMatchEditFields = (before: Match, after: Match): MatchEditField[] => {
+  // 팀 순서는 보고 팀 안 선수 순서는 보지 않는다
   const teamPlayerIds = (match: Match) =>
-    match.teams.map((team) => team.players.map((player) => player.id).join(",")).join("|");
+    match.teams
+      .map((team) =>
+        team.players
+          .map((player) => player.id)
+          .sort()
+          .join(","),
+      )
+      .join("|");
   const scores = (match: Match) =>
     (match.scores ?? []).map((score) => `${score.scoreA}:${score.scoreB}`).join(",");
   const changed: Record<MatchEditField, boolean> = {
