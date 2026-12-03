@@ -43,6 +43,8 @@ const INITIAL_STATE: PlayersState = {
 // 여러 화면이 같은 회원 목록을 쓰므로 모듈 단위로 한 벌만 둔다.
 let state: PlayersState = INITIAL_STATE;
 let inFlight: Promise<void> | null = null;
+// 상태를 버릴 때(로그아웃·계정 전환)마다 올린다. 그 전에 나간 요청의 늦은 응답은 같은 계정이어도 버린다
+let generation = 0;
 const listeners = new Set<() => void>();
 
 const setState = (next: PlayersState) => {
@@ -82,6 +84,7 @@ const writeCachedPlayers = (players: MemberListPlayerInfo[]) => {
 /** 메모리 목록과 진행 중 요청을 버려 같은 계정으로 다시 로그인해도 새로 받게 한다 */
 export const resetPlayersState = () => {
   if (state.ownerId === null && inFlight === null) return;
+  generation += 1;
   inFlight = null;
   setState(INITIAL_STATE);
 };
@@ -92,6 +95,7 @@ onUserCachesCleared(resetPlayersState);
 /** 계정이 바뀌었으면 이전 목록을 버리고, 같은 계정의 오프라인 캐시가 있으면 먼저 보여 준다 */
 export const ensureOwner = (ownerId: string) => {
   if (state.ownerId === ownerId) return;
+  generation += 1;
   inFlight = null;
   const cached = readCachedPlayers();
   setState({
@@ -111,6 +115,9 @@ const markLoadingAfterError = (ownerId: string) => {
 export const fetchPlayers = (ownerId: string): Promise<void> => {
   if (inFlight) return inFlight;
   markLoadingAfterError(ownerId);
+  const requestGeneration = generation;
+  const isStale = () =>
+    requestGeneration !== generation || state.ownerId !== ownerId;
 
   const request = (async () => {
     try {
@@ -119,11 +126,11 @@ export const fetchPlayers = (ownerId: string): Promise<void> => {
         throw new Error(`GET /api/players ${res.status}`);
       }
       const players = (await res.json()) as MemberListPlayerInfo[];
-      if (state.ownerId !== ownerId) return;
+      if (isStale()) return;
       writeCachedPlayers(players);
       setState({ ownerId, players, status: "ready", error: null });
     } catch (err) {
-      if (state.ownerId !== ownerId) return;
+      if (isStale()) return;
       // 이미 보여 줄 목록(이전 응답·오프라인 캐시)이 있으면 그대로 둔다.
       if (state.players.length === 0) {
         setState({ ...state, status: "error", error: err });

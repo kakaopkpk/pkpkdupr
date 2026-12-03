@@ -198,6 +198,29 @@ describe("usePlayers 로그아웃 정리", () => {
     expect(getSnapshot().players).toHaveLength(1);
   });
 
+  it("정리 전에 나간 요청이 같은 계정 재로그인 뒤 늦게 도착해도 새 목록을 덮어쓰지 않는다", async () => {
+    let resolveOld: (res: Response) => void = () => {};
+    mockedFetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveOld = resolve;
+      }),
+    );
+    const old = fetchPlayers(ownerId);
+
+    clearUserCaches();
+    ensureOwner(ownerId);
+    mockedFetch.mockResolvedValueOnce(
+      okResponse([makeMember("fresh-a"), makeMember("fresh-b")]),
+    );
+    await fetchPlayers(ownerId);
+
+    resolveOld(okResponse([makeMember("stale")]));
+    await old;
+
+    expect(getSnapshot()).toMatchObject({ ownerId, status: "ready" });
+    expect(getSnapshot().players).toHaveLength(2);
+  });
+
   it("계정 전환은 이전 계정 목록을 버린다", async () => {
     mockedFetch.mockResolvedValueOnce(okResponse([makeMember("a")]));
     await fetchPlayers(ownerId);
