@@ -515,24 +515,6 @@ matchesRouter.get("/api/matches", async (req, res) => {
   }
 });
 
-matchesRouter.get("/api/match-feed", async (req, res) => {
-  try {
-    const decoded = await getAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-
-    const page = Number(req.query.page ?? 0);
-    const limit = Number(req.query.limit ?? 20);
-    const playerId =
-      typeof req.query.playerId === "string" ? req.query.playerId : undefined;
-    await matchRepository.cleanupExpired();
-    res.json(await matchRepository.findFeed(page, limit, playerId));
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
-  }
-});
-
 matchesRouter.post("/api/matches/start", async (req, res) => {
   const decoded = await getMemberAuthPayload(req, res);
   if (!decoded) {
