@@ -55,3 +55,24 @@ export const createRemoteInvalidationBatcher = (
     },
   };
 };
+
+/**
+ * 보이는 구간 하나의 채널 구독 상태(REALTIME_SUBSCRIBE_STATES 값)를 받아, 놓친 변경을 따라잡아야(CATCH_UP 무효화) 하는지 돌려준다.
+ * - 다시 SUBSCRIBED가 되면(재연결) 따라잡는다
+ * - 첫 SUBSCRIBED는 앱 복귀 무효화와 겹치므로 따라잡지 않는다. 단, 그 전에 CHANNEL_ERROR·TIMED_OUT이 있었으면
+ *   실패한 동안의 변경을 놓쳤을 수 있으므로 따라잡는다
+ */
+export const createSubscribeCatchUpTracker = () => {
+  let hasSubscribed = false;
+  let hasFailedBeforeSubscribe = false;
+  return (status: string): boolean => {
+    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      if (!hasSubscribed) hasFailedBeforeSubscribe = true;
+      return false;
+    }
+    if (status !== "SUBSCRIBED") return false;
+    const shouldCatchUp = hasSubscribed || hasFailedBeforeSubscribe;
+    hasSubscribed = true;
+    return shouldCatchUp;
+  };
+};

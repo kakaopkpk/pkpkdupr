@@ -9,6 +9,7 @@ import {
 import { useInvalidateData } from "@/context/DataSyncContext";
 import {
   createRemoteInvalidationBatcher,
+  createSubscribeCatchUpTracker,
   parseDataSyncKinds,
 } from "@/lib/dataSyncSignal";
 import { supabase } from "@/lib/supabase";
@@ -33,7 +34,8 @@ let channelRemoval: Promise<unknown> = Promise.resolve();
 /**
  * 셸에서 한 번 쓴다. 로그인 상태이고 문서가 보이는 동안만 api의 데이터 변경 신호(private 채널 data-sync)를 구독하고,
  * 받은 종류를 무작위 지연 뒤 남의 변경 무효화(remote)로 넘긴다.
- * - 보이는 동안 다시 연결되면(SUBSCRIBED 재수신) 끊긴 동안 놓친 변경을 위해 CATCH_UP_KINDS를 무효화한다
+ * - 보이는 동안 다시 연결되면(SUBSCRIBED 재수신) 끊긴 동안 놓친 변경을 위해 CATCH_UP_KINDS를 무효화한다.
+ *   첫 SUBSCRIBED 전에 CHANNEL_ERROR·TIMED_OUT이 있었으면 첫 SUBSCRIBED에서도 무효화한다
  * - 숨으면 구독을 끊고 CATCH_UP_KINDS를 바로 무효화한다. 숨은 동안의 무효화는 보이게 될 때 한 번 적용되므로
  *   앱 복귀 때 TTL·경계 시각 재조회와 합쳐 한 번만 다시 받는다
  */
@@ -49,7 +51,7 @@ export const useDataSyncRealtime = (enabled: boolean): void => {
 
     let isDisposed = false;
     let channel: RealtimeChannel | null = null;
-    let hasSubscribed = false;
+    const shouldCatchUp = createSubscribeCatchUpTracker();
     const batcher = createRemoteInvalidationBatcher((kinds) =>
       invalidate(kinds, { remote: true }),
     );
@@ -71,10 +73,8 @@ export const useDataSyncRealtime = (enabled: boolean): void => {
           batcher.schedule(parseDataSyncKinds(payload));
         })
         .subscribe((status, error) => {
-          if (status === "SUBSCRIBED") {
-            if (hasSubscribed) batcher.schedule(CATCH_UP_KINDS);
-            hasSubscribed = true;
-          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          if (shouldCatchUp(status)) batcher.schedule(CATCH_UP_KINDS);
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
             console.warn(`[DATA_SYNC] Realtime 채널 ${status}`, error);
           }
         });
