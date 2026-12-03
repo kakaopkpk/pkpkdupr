@@ -29,6 +29,7 @@
         "db:push": "supabase db push",
         "db:import-mysql": "pnpm --filter @pkpkdupr/api exec tsx scripts/import-mysql-dump/index.ts",
         "functions:serve": "pnpm build:edge && supabase functions serve api",
+        "sim:rating": "pnpm --filter @pkpkdupr/api exec tsx scripts/rating-sim/index.ts",
         "design:snapshot": "node scripts/design-snapshot/snapshot.mjs"
     },
     "devDependencies": {
