@@ -4,6 +4,7 @@ import {
   addSlotPlayer,
   buildPickList,
   getNextSlotIndex,
+  getScoreBlockMessage,
   getSlotTeams,
   removeSlotPlayer,
   slotsFromTeams,
@@ -97,6 +98,37 @@ describe("getSlotTeams", () => {
     expect(getSlotTeams(fill("a", "b"))).toBeNull();
     expect(getSlotTeams(fill("a", "b", "c"))).toBeNull();
     expect(getSlotTeams(EMPTY_SLOTS)).toBeNull();
+  });
+});
+
+describe("getScoreBlockMessage", () => {
+  it("아직 다 고르지 않은 점수는 막지 않는다", () => {
+    expect(getScoreBlockMessage({ scoreA: null, scoreB: null })).toBeNull();
+    expect(getScoreBlockMessage({ scoreA: 5, scoreB: null })).toBeNull();
+  });
+
+  it("같은 점수는 막는다", () => {
+    expect(getScoreBlockMessage({ scoreA: 11, scoreB: 11 })).toBe(
+      "같은 점수는 저장할 수 없어요",
+    );
+    expect(getScoreBlockMessage({ scoreA: 5, scoreB: 5 })).toBe(
+      "같은 점수는 저장할 수 없어요",
+    );
+  });
+
+  it("이긴 팀이 11점 미만이면 막는다", () => {
+    expect(getScoreBlockMessage({ scoreA: 1, scoreB: 0 })).toBe(
+      "이긴 팀은 11점 이상이어야 해요",
+    );
+    expect(getScoreBlockMessage({ scoreA: 8, scoreB: 10 })).toBe(
+      "이긴 팀은 11점 이상이어야 해요",
+    );
+  });
+
+  it("이긴 팀이 11점 이상이면 11점제 밖 점수여도 막지 않는다", () => {
+    expect(getScoreBlockMessage({ scoreA: 11, scoreB: 7 })).toBeNull();
+    expect(getScoreBlockMessage({ scoreA: 11, scoreB: 10 })).toBeNull();
+    expect(getScoreBlockMessage({ scoreA: 15, scoreB: 21 })).toBeNull();
   });
 });
 

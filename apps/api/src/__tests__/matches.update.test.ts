@@ -822,6 +822,52 @@ describe("PUT /api/matches/:matchId", () => {
     expect(updateRecordedMatch).not.toHaveBeenCalled();
   });
 
+  it("회원이 이긴 팀 11점 미만 점수를 넣으면 400을 반환한다", async () => {
+    const response = await putMatch({
+      ...validBody,
+      scores: [{ scoreA: 10, scoreB: 8 }],
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: "이긴 팀 점수는 11점 이상이어야 해요.",
+    });
+    expect(updateRecordedMatch).not.toHaveBeenCalled();
+  });
+
+  it("진행 중 경기의 첫 점수도 이긴 팀 11점 미만이면 400을 반환한다", async () => {
+    existing = buildExistingMatch({
+      status: "created",
+      scores: [],
+      completedAt: null,
+      resultSubmittedByPlayerId: null,
+      resultSubmittedAt: null,
+    });
+
+    const response = await putMatch({
+      ...validBody,
+      scores: [{ scoreA: 1, scoreB: 0 }],
+    });
+
+    expect(response.status).toBe(400);
+    expect(updateRecordedMatch).not.toHaveBeenCalled();
+    expect(applyMatchResult).not.toHaveBeenCalled();
+  });
+
+  it("11점제 밖 점수(11:10, 21:15)는 회원도 그대로 저장한다", async () => {
+    for (const score of [
+      { scoreA: 11, scoreB: 10 },
+      { scoreA: 21, scoreB: 15 },
+    ]) {
+      updateRecordedMatch.mockClear();
+
+      const response = await putMatch({ ...validBody, scores: [score] });
+
+      expect(response.status).toBe(200);
+      expect(updateRecordedMatch.mock.calls[0]![1].scores).toEqual([score]);
+    }
+  });
+
   it("평점 반영만 실패하면 500과 안내 문구를 응답한다", async () => {
     recalculate.mockRejectedValue(new Error("rating failure"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -871,6 +917,18 @@ describe("PUT /api/matches/:matchId", () => {
         .mockImplementation(async (sessionId) =>
           sessionId === movedSession.id ? movedSession : undefined,
         );
+    });
+
+    it("이긴 팀 11점 미만 점수로도 정정한다", async () => {
+      const response = await putMatch({
+        ...validBody,
+        scores: [{ scoreA: 7, scoreB: 9 }],
+      });
+
+      expect(response.status).toBe(200);
+      expect(updateRecordedMatch.mock.calls[0]![1].scores).toEqual([
+        { scoreA: 7, scoreB: 9 },
+      ]);
     });
 
     it("24시간이 지난 경기도 고치고 전체 재계산한다", async () => {

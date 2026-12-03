@@ -477,6 +477,8 @@ describe("POST /api/matches", () => {
     { name: "점수가 없으면", scores: undefined },
     { name: "점수가 비었으면", scores: [] },
     { name: "동점이면", scores: [{ scoreA: 10, scoreB: 10 }] },
+    { name: "이긴 팀이 11점 미만이면", scores: [{ scoreA: 1, scoreB: 0 }] },
+    { name: "이긴 팀이 10점이면", scores: [{ scoreA: 8, scoreB: 10 }] },
     {
       name: "점수가 2개면",
       scores: [

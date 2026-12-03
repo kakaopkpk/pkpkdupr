@@ -134,6 +134,10 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 ### 경기 기록·수정·삭제
 
 - 경기는 기록 즉시 completed가 되어 평점에 반영됩니다.
+- 점수
+  - 회원이 넣는 점수(기록 `POST /api/matches`, 첫 점수·수정 `PUT /api/matches/:matchId`)는 이긴 팀이 11점(`MATCH_WIN_MIN_SCORE`) 이상이어야 하고, 미만이면 api가 400으로 거절합니다(`isMatchScoreBelowWinMinimum`).
+  - 11점제 규칙(11점, 듀스 2점 차, 15점 상한) 밖의 점수(`isStandardMatchScore`가 false)는 서버가 받고, 웹이 저장 전에 한 번 확인합니다.
+  - 관리자 정정(관리자의 `PUT /api/matches/:matchId`, 일괄 등록)은 11점 미만도 받습니다. 이미 저장된 경기의 점수는 고치지 않습니다.
 - 수정
   - 활성 회원이면 참가자·생성자 여부와 상관없이 누구나 경기 시작 후 24시간 이내(`isWithinMatchEditWindow`)에만 수정할 수 있습니다(`isMatchRecordEditable`, 취소 경기는 제외, 웹 버튼 노출 기준).
   - 이후 정정은 관리자가 어드민 경기 화면에서 같은 `PUT /api/matches/:matchId`로 합니다(24시간 제한 없음).

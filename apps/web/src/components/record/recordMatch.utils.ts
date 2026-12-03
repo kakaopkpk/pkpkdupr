@@ -1,4 +1,8 @@
-import type { MatchScore } from "@pkpkdupr/shared/match";
+import {
+  isMatchScoreBelowWinMinimum,
+  MATCH_WIN_MIN_SCORE,
+  type MatchScore,
+} from "@pkpkdupr/shared/match";
 
 /** 자리 [A, B, C, D]. A·B가 왼쪽 팀, C·D가 오른쪽 팀이다. 값은 플레이어 id */
 export type RecordSlots = [
@@ -103,6 +107,18 @@ export const toDecidedScore = (score: ScoreDraft): MatchScore | null =>
   score.scoreA !== null && score.scoreB !== null && score.scoreA !== score.scoreB
     ? { scoreA: score.scoreA, scoreB: score.scoreB }
     : null;
+
+/**
+ * 저장할 수 없는 점수면 하단 버튼 위에 보일 안내 문구. 저장할 수 있거나 아직 다 고르지 않았으면 null.
+ * 이긴 팀 11점 미만은 서버도 거절한다(isMatchScoreBelowWinMinimum).
+ */
+export const getScoreBlockMessage = (score: ScoreDraft): string | null => {
+  if (isScoreTie(score)) return "같은 점수는 저장할 수 없어요";
+  const decidedScore = toDecidedScore(score);
+  return decidedScore && isMatchScoreBelowWinMinimum(decidedScore)
+    ? `이긴 팀은 ${MATCH_WIN_MIN_SCORE}점 이상이어야 해요`
+    : null;
+};
 
 export interface PickListPlayer {
   id: string;
