@@ -9,8 +9,22 @@ const USER_CACHE_KEYS = [
   CACHED_MY_MATCH_FEED_KEY,
 ];
 
+const clearListeners = new Set<() => void>();
+
+/**
+ * clearUserCaches와 함께 비워야 하는 모듈 메모리 상태의 초기화 함수를 등록한다.
+ * 상태를 가진 모듈이 이 파일을 import하므로, 이 파일이 그 모듈을 import하면 순환이 된다
+ */
+export const onUserCachesCleared = (listener: () => void) => {
+  clearListeners.add(listener);
+  return () => {
+    clearListeners.delete(listener);
+  };
+};
+
 // 로그아웃·계정 전환 시 이전 사용자의 화면 데이터가 다음 사용자에게 보이지 않도록 지운다.
 export const clearUserCaches = () => {
+  for (const listener of clearListeners) listener();
   for (const key of USER_CACHE_KEYS) {
     try {
       localStorage.removeItem(key);
