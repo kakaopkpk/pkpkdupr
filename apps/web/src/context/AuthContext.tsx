@@ -255,8 +255,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     scheduleSessionRetry(() => validateSessionRef.current?.());
   }, [clearSessionRetry, fetchMe, scheduleSessionRetry]);
 
-  validateSessionRef.current = validateSession;
-
   const restoreSession = useCallback(async () => {
     if (!restorePendingRef.current || restoreInFlightRef.current) {
       return;
@@ -266,7 +264,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     restoreInFlightRef.current = true;
     const generation = authEventGenerationRef.current;
     let session: Session | null = null;
-    let sessionError: unknown = null;
+    let sessionError: unknown;
     try {
       const result = await supabase.auth.getSession();
       session = result.data.session;
@@ -302,7 +300,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     scheduleSessionRetry(() => restoreSessionRef.current?.());
   }, [clearSessionRetry, resetToSignedOut, scheduleSessionRetry]);
 
-  restoreSessionRef.current = restoreSession;
+  // 재시도 타이머·인증 이벤트 콜백이 최신 함수를 부르도록 둔다. 아래 구독 effect보다 먼저 실행되게 앞에 선언한다.
+  useEffect(() => {
+    validateSessionRef.current = validateSession;
+    restoreSessionRef.current = restoreSession;
+  }, [validateSession, restoreSession]);
 
   const retryConnection = useCallback(() => {
     if (restorePendingRef.current) {

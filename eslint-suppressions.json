@@ -389,9 +389,6 @@
     }
   },
   "apps/web/src/context/AuthContext.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-refresh/only-export-components": {
       "count": 2
     }
