@@ -291,6 +291,41 @@ describe("평점 전체 재계산 쓰기 트랜잭션", () => {
     expectNoPoolWrites();
   });
 
+  it("경기별 로그에 없지만 평점이 바뀐 회원(마지막 평점 반영 경기가 지워진 회원)도 차트를 다시 만든다", async () => {
+    useFakeTransaction();
+    // 지워진 경기로 평점이 남아 있던 회원. 남은 경기가 없어 재계산하면 평점이 사라진다
+    const leftover = {
+      ...playerById.get("admin")!,
+      duprRating: {
+        rating: { doubles: 3.4 },
+        reliability: { doubles: 10 },
+        metric: "dupr",
+      },
+    };
+    vi.mocked(db.players.findAll).mockResolvedValue(
+      players.map((player) =>
+        player.id === "admin" ? leftover : player,
+      ) as never,
+    );
+
+    const summary = await service.recalculateDuprRatings(
+      async () => buildDoublesMatches(3),
+      {
+        source: "manual_recalculation",
+        sourceLogId: "manual-recalculation-3",
+        perMatchLogs: true,
+      },
+    );
+
+    expect(summary.perMatchLogs.some((log) => log.playerId === "admin")).toBe(
+      false,
+    );
+    const rebuilt = rebuildPlayers.mock.calls[0]![0] as string[];
+    expect(rebuilt).toEqual(
+      expect.arrayContaining(["anchor", "partner", "opponent-a", "opponent-b", "admin"]),
+    );
+  });
+
   describe("공식 DUPR 반영", () => {
     const input = {
       playerId: "anchor",

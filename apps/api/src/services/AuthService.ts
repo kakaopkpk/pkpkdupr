@@ -2019,11 +2019,15 @@ export class AuthService {
         return { log, recalculation, ratingChangeLogs };
       });
 
-    await this.refreshPlayerRatingChartProjections(
-      recalculation.perMatchChanges.flatMap((change) =>
+    // 평점 반영 경기가 모두 사라진 회원은 경기별 변경에 없으므로, 평점이 바뀐 회원도 함께 다시 만든다
+    await this.refreshPlayerRatingChartProjections([
+      ...recalculation.perMatchChanges.flatMap((change) =>
         change.players.map((player) => player.playerId),
       ),
-    );
+      ...this.buildOfficialDuprImpacts(recalculation).map(
+        (impact) => impact.playerId,
+      ),
+    ]);
     const recalculated = await this.getStoredPlayerById(stored.id);
 
     return {
@@ -2077,13 +2081,12 @@ export class AuthService {
         return { snapshotRestore, ratingChangeLogs, perMatchLogs };
       });
 
-    await this.refreshPlayerRatingChartProjections(
-      perMatchLogs.length > 0
-        ? perMatchLogs.map((log) => log.playerId)
-        : ratingChangeLogs.length > 0
-          ? ratingChangeLogs.map((log) => log.playerId)
-          : impacts.map((impact) => impact.playerId),
-    );
+    // 마지막 평점 반영 경기가 지워진 회원은 경기별 로그에 없으므로, 평점이 바뀐 회원(impacts)도 함께 다시 만든다
+    await this.refreshPlayerRatingChartProjections([
+      ...perMatchLogs.map((log) => log.playerId),
+      ...ratingChangeLogs.map((log) => log.playerId),
+      ...impacts.map((impact) => impact.playerId),
+    ]);
 
     return {
       ratingChangeLogs,
