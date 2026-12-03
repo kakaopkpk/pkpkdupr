@@ -266,8 +266,8 @@ describe("관리자 경기 API", () => {
     let createCompletedBatch: MockInstance<
       MatchRepository["createCompletedBatch"]
     >;
-    let applyMatchResults: MockInstance<
-      AuthService["applyMatchResultsToRatings"]
+    let recalculateDuprRatings: MockInstance<
+      AuthService["recalculateDuprRatings"]
     >;
 
     const postBatch = (body: object) =>
@@ -301,9 +301,16 @@ describe("관리자 경기 API", () => {
             updatedAt: now,
           })),
         );
-      applyMatchResults = vi
-        .spyOn(AuthService.prototype, "applyMatchResultsToRatings")
-        .mockResolvedValue({ ratingChangeLogs: [], changedPlayerCount: 4 });
+      recalculateDuprRatings = vi
+        .spyOn(AuthService.prototype, "recalculateDuprRatings")
+        .mockResolvedValue({
+          ratingChangeLogs: [],
+          perMatchLogs: [],
+          changedPlayerCount: 4,
+          restoredMatchDuprSnapshotCount: 0,
+          restoredMatchDuprSnapshotMatchCount: 0,
+          perMatchLogCount: 0,
+        });
     });
 
     it("sessionId를 주면 경기를 모두 그 세션에 넣어 한 번에 저장한다", async () => {
@@ -328,7 +335,12 @@ describe("관리자 경기 API", () => {
           location: session.location,
         },
       ]);
-      expect(applyMatchResults).toHaveBeenCalledTimes(1);
+      expect(recalculateDuprRatings).toHaveBeenCalledTimes(1);
+      expect(recalculateDuprRatings.mock.calls[0]![1]).toMatchObject({
+        source: "manual_recalculation",
+        sourceLogId: expect.stringMatching(/^admin-match-batch-/),
+        perMatchLogs: true,
+      });
       expect(response.body).toMatchObject({
         createdCount: 2,
         completedMatchCount: 2,
@@ -368,6 +380,93 @@ describe("관리자 경기 API", () => {
       });
       expect(addSessionParticipants).not.toHaveBeenCalled();
       expect(createCompletedBatch).not.toHaveBeenCalled();
+    });
+
+    it("sessionId 없이도 경기를 한 번에 저장하고 전체 재계산한다", async () => {
+      const response = await postBatch({ matches: batchBody.matches });
+
+      expect(response.status).toBe(201);
+      expect(createCompletedBatch).toHaveBeenCalledTimes(1);
+      const [created] = createCompletedBatch.mock.calls[0]!;
+      expect(created.map((match) => match.session)).toEqual([
+        undefined,
+        undefined,
+      ]);
+      expect(recalculateDuprRatings).toHaveBeenCalledTimes(1);
+    });
+
+    it("미래 시각 경기가 있으면 400이고 아무것도 만들지 않는다", async () => {
+      const future = new Date(Date.now() + 60_000).toISOString();
+      const response = await postBatch({
+        matches: [
+          batchBody.matches[0],
+          { ...batchBody.matches[1], matchStartsAt: future },
+        ],
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        error: "2번째 경기: 미래 시각 경기는 등록할 수 없어요.",
+      });
+      expect(createCompletedBatch).not.toHaveBeenCalled();
+      expect(recalculateDuprRatings).not.toHaveBeenCalled();
+    });
+
+    it("같은 시각(초) 경기는 입력 순서대로 1초씩 뒤로 벌려 저장한다", async () => {
+      const base = batchBody.matches[0]!;
+      const response = await postBatch({
+        matches: [
+          { ...base, matchStartsAt: "2026-07-20T03:00:00.000Z" },
+          { ...base, matchStartsAt: "2026-07-20T03:00:01.000Z" },
+          { ...base, matchStartsAt: "2026-07-20T03:00:00.400Z" },
+          { ...base, matchStartsAt: "2026-07-20T03:00:00.000Z" },
+        ],
+      });
+
+      expect(response.status).toBe(201);
+      const [created] = createCompletedBatch.mock.calls[0]!;
+      const expected = [
+        "2026-07-20T03:00:00.000Z",
+        "2026-07-20T03:00:01.000Z",
+        "2026-07-20T03:00:02.000Z",
+        "2026-07-20T03:00:03.000Z",
+      ];
+      for (const key of [
+        "matchStartsAt",
+        "completedAt",
+        "resultSubmittedAt",
+      ] as const) {
+        expect(
+          created.map((match) => new Date(match[key]!).toISOString()),
+        ).toEqual(expected);
+      }
+    });
+
+    it("저장 뒤 평점 재계산이 실패하면 500으로 알린다", async () => {
+      recalculateDuprRatings.mockRejectedValueOnce(new Error("재계산 실패"));
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+
+      const response = await postBatch(batchBody);
+
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({
+        error:
+          "경기는 저장됐지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.",
+      });
+      expect(createCompletedBatch).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalled();
+    });
+
+    it("저장이 실패하면 400이고 평점을 다시 계산하지 않는다", async () => {
+      createCompletedBatch.mockRejectedValueOnce(new Error("저장 실패"));
+
+      const response = await postBatch(batchBody);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: "저장 실패" });
+      expect(recalculateDuprRatings).not.toHaveBeenCalled();
     });
   });
 });

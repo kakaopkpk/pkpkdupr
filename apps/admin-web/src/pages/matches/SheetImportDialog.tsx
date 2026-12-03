@@ -3,7 +3,7 @@ import type { MatchType } from "@pkpkdupr/shared/match";
 import type { AdminPlayer } from "@pkpkdupr/shared/player";
 import { DEFAULT_MATCH_LOCATION } from "@pkpkdupr/shared/session";
 import { createAdminMatches } from "../../api/matches";
-import { isClientError } from "../../api/client";
+import { ApiError, isClientError } from "../../api/client";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import { cx } from "../../components/ui/cx";
@@ -74,6 +74,13 @@ export const SheetImportDialog: React.FC<{
         `${result.createdCount}경기를 넣었어요 · 평점이 바뀐 회원 ${result.changedPlayerCount}명`,
       );
     } catch (err) {
+      // 500은 경기는 저장되고 평점 재계산만 실패한 경우라, 다시 넣어 중복 저장하지 않게 닫고 목록을 다시 읽는다
+      if (err instanceof ApiError && err.status === 500) {
+        showToast(err.message);
+        onClose();
+        onCreated();
+        return;
+      }
       if (isClientError(err)) {
         setError(err.message);
       } else {

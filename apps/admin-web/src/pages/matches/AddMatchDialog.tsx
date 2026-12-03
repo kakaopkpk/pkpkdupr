@@ -5,7 +5,7 @@ import {
   kstDateKeyTimeToDate,
 } from "@pkpkdupr/shared/session";
 import { createAdminMatches } from "../../api/matches";
-import { isClientError } from "../../api/client";
+import { ApiError, isClientError } from "../../api/client";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { InlineError } from "../../components/ui/InlineError";
@@ -94,6 +94,13 @@ export const AddMatchDialog: React.FC<{
         ],
       });
     } catch (err) {
+      // 500은 경기는 저장되고 평점 재계산만 실패한 경우라, 다시 넣어 중복 저장하지 않게 닫고 목록을 다시 읽는다
+      if (err instanceof ApiError && err.status === 500) {
+        showToast(err.message);
+        onClose();
+        onCreated();
+        return;
+      }
       if (isClientError(err)) {
         setError(err.message);
       } else {

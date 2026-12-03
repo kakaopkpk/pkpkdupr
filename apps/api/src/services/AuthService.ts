@@ -2101,7 +2101,6 @@ export class AuthService {
    */
   private async applyMatchResultToRatingsLocked(
     requested: Match,
-    options: { refreshProjection?: boolean } = {},
   ): Promise<MatchRatingApplyResult> {
     const match = await db.matches.findById(requested.id);
     if (!match || match.status !== "completed" || match.ratingExcluded) {
@@ -2116,11 +2115,9 @@ export class AuthService {
       await db.playerRatingChangeLogs.findByMatchId(match.id)
     ).map(hydratePlayerRatingChangeLog);
     if (existingLogs.length > 0) {
-      if (options.refreshProjection !== false) {
-        await this.refreshPlayerRatingChartProjections(
-          existingLogs.map((log) => log.playerId),
-        );
-      }
+      await this.refreshPlayerRatingChartProjections(
+        existingLogs.map((log) => log.playerId),
+      );
       return {
         ratingChangeLogs: existingLogs,
         changedPlayerCount: existingLogs.filter((log) =>
@@ -2230,58 +2227,14 @@ export class AuthService {
       ),
     );
 
-    if (options.refreshProjection !== false) {
-      await this.refreshPlayerRatingChartProjections(
-        ratingChangeLogs.map((log) => log.playerId),
-      );
-    }
+    await this.refreshPlayerRatingChartProjections(
+      ratingChangeLogs.map((log) => log.playerId),
+    );
 
     return {
       ratingChangeLogs,
       changedPlayerCount: changes.filter((change) => hasDuprChange(change.delta))
         .length,
-    };
-  }
-
-  /**
-   * 관리자 일괄 완료 경기에서는 경기별 chart projection을 반복 재생성하지
-   * 않고, 모든 평점 저장 후 고유 참가자별로 한 번만 갱신한다.
-   */
-  async applyMatchResultsToRatings(
-    matches: Match[],
-  ): Promise<MatchRatingApplyResult> {
-    return await this.withRatingWriteLock(() =>
-      this.applyMatchResultsToRatingsLocked(matches),
-    );
-  }
-
-  private async applyMatchResultsToRatingsLocked(
-    matches: Match[],
-  ): Promise<MatchRatingApplyResult> {
-    const ratingResults = [];
-    for (const match of [...matches].sort(
-      (left, right) =>
-        left.completedAt!.getTime() - right.completedAt!.getTime(),
-    )) {
-      ratingResults.push(
-        await this.applyMatchResultToRatingsLocked(match, {
-          refreshProjection: false,
-        }),
-      );
-    }
-    const ratingChangeLogs = ratingResults.flatMap(
-      (result) => result.ratingChangeLogs,
-    );
-    await this.refreshPlayerRatingChartProjections(
-      ratingChangeLogs.map((log) => log.playerId),
-    );
-    return {
-      ratingChangeLogs,
-      changedPlayerCount: new Set(
-        ratingChangeLogs
-          .filter((log) => hasDuprChange(log.delta))
-          .map((log) => log.playerId),
-      ).size,
     };
   }
 
