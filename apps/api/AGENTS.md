@@ -334,8 +334,9 @@
 - 경로 표(`resolveDataChangeKinds`, 위에서 처음 맞는 줄). 표에 없는 쓰기 경로는 모든 종류를 보내므로 새 쓰기 라우트를 추가하면 표에 줄을 넣는다.
   - 보내지 않음: `POST /api/me/password-changed`, `POST /api/me/achievements/seen`, `POST /api/admin/players/:playerId/official-dupr/preview`
   - `achievements`(모범생): `POST /api/me/rules-guide/complete`
-  - `players`: `PATCH /api/me/profile`, `/api/me/avatar`, `POST /api/admin/register`, 그 밖의 `/api/admin/players*`(성별·아이디·비밀번호 초기화·삭제)
-  - `players`·`ratings`·`achievements`: `PATCH /api/admin/players/:playerId/status`, `POST /api/admin/players/:playerId/promote`
+  - `players`·`ratings`·`achievements`·`sessions`·`matches`: `PATCH /api/admin/players/:playerId/status`, `POST /api/admin/players/:playerId/promote`
+  - `players`·`sessions`·`matches`(세션 참여자·경기 선수 표시): `DELETE /api/admin/players/:playerId`, `PATCH /api/admin/players/:playerId/username`
+  - `players`: `PATCH /api/me/profile`, `/api/me/avatar`, `POST /api/admin/register`, 그 밖의 `/api/admin/players*`(성별·비밀번호 초기화)
   - `sessions`·`matches`(경기 시작): `POST /api/matches/start`, `POST /api/matches/:matchId/start`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/recommended-matches`
   - `sessions`·`players`: `POST /api/match-sessions/:sessionId/guests`
   - `sessions`·`achievements`(세션 지배자·무패 세션 확정): `POST /api/match-sessions/:sessionId/complete`
