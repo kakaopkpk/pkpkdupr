@@ -446,7 +446,7 @@ describe("MatchRepository.createInProgressMatches 세션 잠금", () => {
   });
 
   const inProgressInput = () =>
-    createInput({ status: "created", scores: [], completedAt: undefined });
+    createInput({ status: "created", scores: [], completedAt: null });
 
   it("진행 중 경기 잠금 뒤 세션 행을 FOR SHARE로 잠그며 읽고 참여자·경기를 넣는다", async () => {
     const { repository, statements, indexOf, transaction } = createRepository(

@@ -223,6 +223,7 @@ describe("진행 중 경기 잠금 뒤 바쁜 선수 조회 시각", () => {
           scores: [],
           location: "야탑초등학교",
           matchStartsAt: now,
+          completedAt: null,
         },
       ],
       now,
