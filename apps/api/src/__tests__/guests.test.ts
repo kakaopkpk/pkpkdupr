@@ -651,6 +651,10 @@ describe("평점 반영에서 ratingExcluded 경기 제외", () => {
     storedPlayers.set(guest.id, storedPlayer(guest, null));
 
     vi.spyOn(db.ratingWriteLock, "run").mockImplementation((fn) => fn());
+    // 재계산 쓰기 트랜잭션 저장소 대신 아래에서 감시하는 풀 저장소로 쓴다
+    vi.spyOn(db.ratingWriteTransaction, "run").mockImplementation((fn) =>
+      fn(db),
+    );
     vi.spyOn(db.players, "findAll").mockImplementation(
       async () => [...storedPlayers.values()] as any,
     );

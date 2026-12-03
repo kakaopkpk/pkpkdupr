@@ -17,6 +17,11 @@ export interface RawQueryResult {
 
 type SqlExecutor = Pick<Sql, "unsafe">;
 
+/** raw SQL을 실행하는 대상. 풀 클라이언트와 트랜잭션이 모두 해당한다 */
+export interface RawStatementExecutor {
+  execute(statement: RawStatement): Promise<RawQueryResult>;
+}
+
 /**
  * DATABASE_URL을 우선 쓰고, 없으면 Supabase Edge Function이 주입하는 SUPABASE_DB_URL(직접 연결)을 쓴다.
  * Edge 런타임은 환경 변수 쓰기를 막으므로(NotSupported) env를 고쳐 쓰지 않고 여기서 고른다.

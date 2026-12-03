@@ -1,6 +1,10 @@
 export { getDb, getDbClient } from "./db/client";
 export { RatingWriteLock, RATING_WRITE_LOCK_KEY } from "./db/ratingWriteLock";
 export { RecommendedMatchStartLock } from "./db/recommendedMatchStartLock";
+export {
+  RatingWriteTransaction,
+  type RatingWriteRepositories,
+} from "./db/ratingWriteTransaction";
 export * from "./db/schema";
 export {
   PlayerRepository,
