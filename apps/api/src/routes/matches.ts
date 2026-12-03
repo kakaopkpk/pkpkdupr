@@ -6,7 +6,9 @@ import {
   resolveRatingExcludedAfterEdit,
   isMatchInProgress,
   isMatchRecordDeletable,
+  isMatchScoreBelowWinMinimum,
   isWithinMatchEditWindow,
+  MATCH_WIN_MIN_SCORE,
   matchTopLevelTypeValues,
   type Match,
   type MatchTopLevelType,
@@ -107,15 +109,21 @@ export const matchesRouter: express.Router = express.Router();
 const MATCH_RATING_APPLY_FAILURE_MESSAGE =
   "경기는 저장됐지만 평점 반영에 실패했습니다. 관리자에게 평점 재계산을 요청해 주세요.";
 
+const SCORE_BELOW_WIN_MINIMUM_MESSAGE = `이긴 팀 점수는 ${MATCH_WIN_MIN_SCORE}점 이상이어야 해요.`;
+
 /**
  * 경기 기록·수정 요청(RecordMatchRequest)을 검증해 저장할 값으로 바꾼다.
  * 요청자는 active여야 한다. 팀 구성에 본인이 없어도 된다.
  * keptPlayers는 active가 아니어도 팀에 둘 수 있는 선수다(관리자 정정에서 경기에 이미 있던 선수).
+ * allowScoreBelowWinMinimum이 true면 이긴 팀 11점 미만 점수도 받는다(관리자 정정. 옛 경기에 그런 점수가 있다).
  */
 const prepareRecordedMatch = async (
   body: Partial<RecordMatchRequest> | undefined,
   requesterPlayerId: string,
-  keptPlayers: Player[] = [],
+  {
+    keptPlayers = [],
+    allowScoreBelowWinMinimum = false,
+  }: { keptPlayers?: Player[]; allowScoreBelowWinMinimum?: boolean } = {},
 ) => {
   const { name, type, teams, location, scores } = body ?? {};
   if (type != null && !isMatchType(type)) {
@@ -131,6 +139,12 @@ const prepareRecordedMatch = async (
   }
 
   const normalizedScores = normalizeMatchScores(scores);
+  if (
+    !allowScoreBelowWinMinimum &&
+    normalizedScores.some(isMatchScoreBelowWinMinimum)
+  ) {
+    throw new MatchRecordRequestError(SCORE_BELOW_WIN_MINIMUM_MESSAGE, 400);
+  }
 
   const lineup = await prepareMatchLineup(
     type,
@@ -971,12 +985,13 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
         .json({ error: "경기를 시작한 뒤에 점수를 넣어 주세요." });
     }
 
-    const prepared = await prepareRecordedMatch(
-      body,
-      decoded.playerId,
+    const prepared = await prepareRecordedMatch(body, decoded.playerId, {
       // 관리자 정정은 이 경기에 이미 있던 선수를 지금 비활성이어도 그대로 둘 수 있다
-      decoded.isAdmin ? existing.teams.flatMap((team) => team.players) : [],
-    );
+      keptPlayers: decoded.isAdmin
+        ? existing.teams.flatMap((team) => team.players)
+        : [],
+      allowScoreBelowWinMinimum: decoded.isAdmin,
+    });
     if (
       typeof adminEdit.sessionId === "string" &&
       !(await matchRepository.findSessionById(adminEdit.sessionId))

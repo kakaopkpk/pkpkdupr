@@ -162,6 +162,48 @@ export const validateMatchScores = (scores: MatchScore[]) => {
   }
 };
 
+/** 한 경기를 이기는 최소 점수(11점제). 이긴 팀 점수가 이보다 낮게 끝나는 경기는 없다 */
+export const MATCH_WIN_MIN_SCORE = 11;
+
+/** 11점제 듀스 상한. 14:14에서 다음 점수를 낸 팀이 15점으로 이긴다 */
+export const MATCH_DEUCE_CAP_SCORE = 15;
+
+/**
+ * 이긴 팀 점수가 MATCH_WIN_MIN_SCORE 미만이면 true.
+ * 회원이 넣는 점수(기록·첫 점수·수정)는 서버가 400으로 거절하고, 관리자 정정·일괄 등록은 받는다.
+ */
+export const isMatchScoreBelowWinMinimum = (score: MatchScore): boolean =>
+  Math.max(score.scoreA, score.scoreB) < MATCH_WIN_MIN_SCORE;
+
+/**
+ * 11점제 규칙(11점, 듀스는 2점 차, 15점 상한)으로 끝나는 점수면 true.
+ * 11:0~11:9, 12:10, 13:11, 14:12, 15:13, 15:14만 해당한다(팀 순서 무관).
+ * false인 점수(11:10, 13:10, 16:14, 15·21점제 대회 점수 등)도 저장은 되고, 웹이 저장 전에 한 번 확인한다.
+ */
+export const isStandardMatchScore = (score: MatchScore): boolean => {
+  const winnerScore = Math.max(score.scoreA, score.scoreB);
+  const loserScore = Math.min(score.scoreA, score.scoreB);
+  if (
+    !Number.isInteger(winnerScore) ||
+    !Number.isInteger(loserScore) ||
+    loserScore < 0
+  ) {
+    return false;
+  }
+  if (winnerScore < MATCH_WIN_MIN_SCORE || winnerScore > MATCH_DEUCE_CAP_SCORE) {
+    return false;
+  }
+  if (winnerScore === MATCH_WIN_MIN_SCORE) {
+    // 10:10부터는 듀스라 11:10으로 끝나지 않는다
+    return loserScore <= MATCH_WIN_MIN_SCORE - 2;
+  }
+  return (
+    winnerScore - loserScore === 2 ||
+    // 14:14에서는 2점 차 없이 다음 점수로 끝난다
+    (winnerScore === MATCH_DEUCE_CAP_SCORE && winnerScore - loserScore === 1)
+  );
+};
+
 /**
  * 경기 기록 시각. 완료 경기는 점수를 입력한 completedAt, 그 밖은 matchStartsAt.
  * 경기 목록 정렬(최신 입력이 위)과 경기 줄 시각 표시 기준이다.

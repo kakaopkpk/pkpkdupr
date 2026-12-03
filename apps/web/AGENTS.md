@@ -144,6 +144,11 @@
       - 끝난 세션 머리 카드는 `mine`을 넘기지 않는다(내 기록 띠·줄 없음). 내 기록은 `LastSessionMeCard` 하나만 보인다.
       - 리포트가 있는 끝난 세션은 머리 오른쪽 위 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
+      - 점수 단계 `ScoreStep`은 회원이 점수를 넣는 유일한 화면이다(새 기록·진행 중 경기 첫 점수·경기 상세의 수정 모두 `openRecordMatch`로 연다).
+        - 저장할 수 없는 점수는 `recordMatch.utils`의 `getScoreBlockMessage`(같은 점수, 서버도 거절하는 이긴 팀 11점 미만)로 정해 `FooterError`로 보이고 저장을 끈다.
+        - 11점제 밖 점수(`isStandardMatchScore`가 false)는 `RecordMatchFlow`의 `askScoreConfirm`이 처음 한 번 저장하지 않고 `FooterError`(`tone` `notice`)로 묻고, 같은 점수로 한 번 더 길게 누르면 저장한다.
+          - 물은 점수(`askedScore`)를 기억해 지금 점수와 같은 동안만 물은 것으로 본다. 다른 점수로 바꾸면 그 점수로 다시 묻는다.
+          - 저장 실패 토스트의 다시 시도도 같은 확인을 거친다. 이미 물은 점수면 바로 저장하고, 실패 뒤 바꾼 점수면 저장하지 않고 묻는다.
       - 완료 단계 한 판 더 버튼은 내가 진 팀이면 "같은 멤버로 리벤지", 그 밖(경기하지 않은 기록자 포함)은 "같은 멤버로 한 판 더"다. 어느 쪽이든 요청은 같다.
       - 완료 단계와 경기 상세의 점수 아래 결과 이름은 `ui/MatchResultLabel`이고, 이름·아이콘·색은 `lib/matchResult`의 `getMatchResultName`이 보는 회원 팀 기준으로 정한다.
         - 보는 회원이 경기하지 않았거나 승패가 갈리지 않으면(점수 없음 포함) null이라 줄이 없다.

@@ -134,6 +134,10 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 ### 경기 기록·수정·삭제
 
 - 경기는 기록 즉시 completed가 되어 평점에 반영됩니다.
+- 점수
+  - 회원이 넣는 점수(기록 `POST /api/matches`, 첫 점수·수정 `PUT /api/matches/:matchId`)는 이긴 팀이 11점(`MATCH_WIN_MIN_SCORE`) 이상이어야 하고, 미만이면 api가 400으로 거절합니다(`isMatchScoreBelowWinMinimum`).
+  - 11점제 규칙(11점, 듀스 2점 차, 15점 상한) 밖의 점수(`isStandardMatchScore`가 false)는 서버가 받고, 웹이 저장 전에 한 번 확인합니다.
+  - 관리자 정정(관리자의 `PUT /api/matches/:matchId`, 일괄 등록)은 11점 미만도 받습니다. 이미 저장된 경기의 점수는 고치지 않습니다.
 - 수정
   - 활성 회원이면 참가자·생성자 여부와 상관없이 누구나 경기 시작 후 24시간 이내(`isWithinMatchEditWindow`)에만 수정할 수 있습니다(`isMatchRecordEditable`, 취소 경기는 제외, 웹 버튼 노출 기준).
   - 이후 정정은 관리자가 어드민 경기 화면에서 같은 `PUT /api/matches/:matchId`로 합니다(24시간 제한 없음).
@@ -209,6 +213,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 완료 시각은 `match_sessions.completed_at`(`completedAt`)에 저장하고, 자동 완료는 저장하지 않고 시각으로 판정한다.
   - 완료하면 그 시각이 세션 만료 시각(`getEmptySessionExpiresAt`)·끝 시각이 되어 LIVE·오늘 세션(`isSessionOnToday`)에서 빠지고 세션 지배자·무패 세션이 확정된다.
   - 완료 뒤에는 그 세션에 경기를 기록·시작하지 않는다. 정기 시간대(22:00 전)에 기록·시작한 경기는 세션 없이 저장된다.
+    - 완료 전에 시작한 경기는 완료 뒤에 점수를 넣어도 그 세션에 남는다.
   - 정기 시간대 경기 묶기·오늘 정기 세션 만들기는 그대로 22:00 전까지다. 관리자가 세션 종류를 바꾸면 완료 시각은 지운다.
   - 완료한 빈 세션도 원래 만료 시각(아래 빈 세션 정리)에 정리한다(일찍 지우면 22:00 전 다음 회차 보장이 같은 날 정기 세션을 다시 만든다).
 - 회차 만들기

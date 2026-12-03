@@ -1,5 +1,7 @@
 import {
   isMatchInProgress,
+  isMatchScoreBelowWinMinimum,
+  MATCH_WIN_MIN_SCORE,
   type Match,
   type MatchScore,
 } from "@pkpkdupr/shared/match";
@@ -108,6 +110,18 @@ export const toDecidedScore = (score: ScoreDraft): MatchScore | null =>
   score.scoreA !== null && score.scoreB !== null && score.scoreA !== score.scoreB
     ? { scoreA: score.scoreA, scoreB: score.scoreB }
     : null;
+
+/**
+ * 저장할 수 없는 점수면 하단 버튼 위에 보일 안내 문구. 저장할 수 있거나 아직 다 고르지 않았으면 null.
+ * 이긴 팀 11점 미만은 서버도 거절한다(isMatchScoreBelowWinMinimum).
+ */
+export const getScoreBlockMessage = (score: ScoreDraft): string | null => {
+  if (isScoreTie(score)) return "같은 점수는 저장할 수 없어요";
+  const decidedScore = toDecidedScore(score);
+  return decidedScore && isMatchScoreBelowWinMinimum(decidedScore)
+    ? `이긴 팀은 ${MATCH_WIN_MIN_SCORE}점 이상이어야 해요`
+    : null;
+};
 
 export interface PickListPlayer {
   id: string;

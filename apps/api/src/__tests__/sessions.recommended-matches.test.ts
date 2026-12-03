@@ -717,7 +717,7 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
     expect(response.body.playerStats).toEqual({});
   });
 
-  it("세션 완료 경기를 완료 시각 오름차순으로 승패와 함께 넘기고 완료 전 경기는 뺀다", async () => {
+  it("세션 완료 경기를 완료 시각 오름차순으로 승패·시작·완료 시각과 함께 넘기고 완료 전 경기는 뺀다", async () => {
     // 저장소는 기록 시각 최신순으로 준다
     findBySession.mockResolvedValue([
       makeSessionMatch("Mlive000", "created", playerIds.slice(6, 10)),
@@ -748,10 +748,14 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
       {
         teams: [[playerIds[0], playerIds[1]], [playerIds[2], playerIds[3]]],
         winningTeamIndex: 0,
+        startedAt: minutesAgo(120).getTime(),
+        completedAt: minutesAgo(40).getTime(),
       },
       {
         teams: [[playerIds[0], playerIds[2]], [playerIds[1], playerIds[3]]],
         winningTeamIndex: 1,
+        startedAt: minutesAgo(120).getTime(),
+        completedAt: minutesAgo(10).getTime(),
       },
     ]);
   });

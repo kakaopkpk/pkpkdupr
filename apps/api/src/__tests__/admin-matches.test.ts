@@ -313,6 +313,19 @@ describe("관리자 경기 API", () => {
         });
     });
 
+    it("이긴 팀 11점 미만 점수도 등록한다(회원 기록 규칙의 예외)", async () => {
+      const response = await postBatch({
+        ...batchBody,
+        matches: [{ ...batchBody.matches[0]!, scores: [{ scoreA: 9, scoreB: 7 }] }],
+      });
+
+      expect(response.status).toBe(201);
+      const [created] = createCompletedBatch.mock.calls[0]!;
+      expect(created.map((match) => match.scores)).toEqual([
+        [{ scoreA: 9, scoreB: 7 }],
+      ]);
+    });
+
     it("sessionId를 주면 경기를 모두 그 세션에 넣어 한 번에 저장한다", async () => {
       const response = await postBatch(batchBody);
 
