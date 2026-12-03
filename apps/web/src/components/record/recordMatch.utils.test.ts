@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { IN_PROGRESS_MATCH_TIMEOUT_MS } from "@pkpkdupr/shared/session";
 import {
   EMPTY_SLOTS,
   addSlotPlayer,
@@ -158,12 +159,11 @@ describe("buildPickList", () => {
 describe("isExpiredInProgressEditMatch", () => {
   const now = new Date("2026-12-03T12:00:00.000Z");
   const startedAgo = (ms: number) => new Date(now.getTime() - ms).toISOString();
-  const TWO_HOURS = 2 * 60 * 60 * 1000;
   const inProgress = {
     status: "created" as const,
     round: null,
     scores: [],
-    matchStartsAt: startedAgo(TWO_HOURS),
+    matchStartsAt: startedAgo(IN_PROGRESS_MATCH_TIMEOUT_MS),
   };
 
   it("시작 2시간이 지난 라운드·점수 없는 진행 중 경기면 true", () => {
@@ -173,7 +173,10 @@ describe("isExpiredInProgressEditMatch", () => {
   it("시작 2시간 전이면 false", () => {
     expect(
       isExpiredInProgressEditMatch(
-        { ...inProgress, matchStartsAt: startedAgo(TWO_HOURS - 1000) },
+        {
+          ...inProgress,
+          matchStartsAt: startedAgo(IN_PROGRESS_MATCH_TIMEOUT_MS - 1000),
+        },
         now,
       ),
     ).toBe(false);
