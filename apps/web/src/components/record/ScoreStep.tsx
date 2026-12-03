@@ -14,12 +14,8 @@ import { ChevronRightIcon } from "@/components/ui/Icons";
 import { SheetTitle } from "@/components/ui/SheetTitle";
 import { SpecialMatchLabel } from "@/components/ui/SpecialMatchLabel";
 import { cx } from "@/components/ui/cx";
-import {
-  getScoreBlockMessage,
-  isScoreTie,
-  type ScoreDraft,
-} from "./recordMatch.utils";
-import { FooterError, FooterNotice } from "./RecordMatchParts";
+import { isScoreTie, type ScoreDraft } from "./recordMatch.utils";
+import { FooterError } from "./RecordMatchParts";
 
 // 듀스 연장·대회 룰로 11점을 넘을 수 있어 0~30을 고른다
 const SCORE_OPTIONS = Array.from({ length: 31 }, (_, n) => n);
@@ -36,7 +32,7 @@ export interface ScoreStepProps {
   onScoreChange: (score: ScoreDraft) => void;
   location: string;
   onLocationChange: (location: string) => void;
-  /** 서버 오류나 "고칠 수 없는 경기예요" */
+  /** 저장할 수 없는 점수 안내, "고칠 수 없는 경기예요", 서버 오류 */
   error: string | null;
   canSave: boolean;
   isSaving: boolean;
@@ -73,10 +69,9 @@ export default function ScoreStep({
         ? 0
         : 1;
   const trimmedLocation = location.trim();
-  const isSaveEnabled = canSave && !isTie && !isSaving;
-  const errorMessage = getScoreBlockMessage(score) ?? error;
+  const isSaveEnabled = canSave && !isSaving;
   // 오류를 보이는 동안에는 묻지 않는다. 버튼 문구도 묻는 중일 때만 바뀐다
-  const isAskingScore = isConfirmingScore && !errorMessage;
+  const isAskingScore = isConfirmingScore && !error;
   const saveLabel = isAskingScore ? "한 번 더 길게 눌러 저장" : "길게 눌러 저장";
 
   const setTeamScore = (teamIndex: 0 | 1, value: number) => {
@@ -144,11 +139,11 @@ export default function ScoreStep({
         ))}
       </BottomSheet.Body>
       <BottomSheet.Footer>
-        <FooterError message={errorMessage} />
-        <FooterNotice
+        <FooterError
           message={
-            isAskingScore ? "11점제 점수가 아니에요. 이 점수가 맞나요?" : null
+            isAskingScore ? "11점제 점수가 아니에요. 이 점수가 맞나요?" : error
           }
+          tone={isAskingScore ? "notice" : "error"}
         />
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
           <PkButton

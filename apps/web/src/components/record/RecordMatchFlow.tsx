@@ -8,6 +8,7 @@ import React, {
 import {
   isMatchRecordEditable,
   isStandardMatchScore,
+  type MatchScore,
   type RecordMatchRequest,
   type StartMatchRequest,
 } from "@pkpkdupr/shared/match";
@@ -139,8 +140,8 @@ export default function RecordMatchFlow({
   const [recordedMatch, setRecordedMatch] = useState<MatchInfo | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // 지금 점수를 "이 점수가 맞나요?"로 이미 물었는지. 점수를 바꾸면 다시 묻는다
-  const [isScoreConfirmAsked, setIsScoreConfirmAsked] = useState(false);
+  // "이 점수가 맞나요?"로 이미 물은 점수. 지금 점수와 같은 동안만 물은 것으로 본다
+  const [askedScore, setAskedScore] = useState<MatchScore | null>(null);
 
   // 재시도가 늦게 끝났을 때 이미 닫혔거나 다른 요청으로 바뀐 시트를 건드리지 않기 위해 쓴다
   const isActiveRef = useRef(true);
@@ -228,26 +229,27 @@ export default function RecordMatchFlow({
   }, [playerById, slots]);
   const decidedScore = toDecidedScore(score);
   const trimmedLocation = location.trim();
+  const scoreBlockMessage = getScoreBlockMessage(score);
   const canSave =
     isEditable &&
     !!slotTeams &&
     !!decidedScore &&
-    !getScoreBlockMessage(score) &&
+    !scoreBlockMessage &&
     !!trimmedLocation;
+  const isScoreAsked =
+    !!decidedScore &&
+    askedScore?.scoreA === decidedScore.scoreA &&
+    askedScore?.scoreB === decidedScore.scoreB;
 
   /**
    * 11점제 규칙 밖 점수(11:10, 21:15 등)를 아직 묻지 않았으면 확인 안내를 띄우고 true.
    * 물은 뒤 같은 점수로 한 번 더 저장하면 false라 그대로 저장한다(15·21점제 대회 점수를 받기 위해 막지는 않는다).
    */
   const askScoreConfirm = () => {
-    if (
-      !decidedScore ||
-      isStandardMatchScore(decidedScore) ||
-      isScoreConfirmAsked
-    ) {
+    if (!decidedScore || isStandardMatchScore(decidedScore) || isScoreAsked) {
       return false;
     }
-    setIsScoreConfirmAsked(true);
+    setAskedScore(decidedScore);
     return true;
   };
 
@@ -281,11 +283,9 @@ export default function RecordMatchFlow({
 
   // 저장 실패 토스트의 다시 시도도 그 시점 입력(실패 뒤 고친 점수·자리·장소)으로 저장한다
   const saveCurrentMatch = useSaveFailureRetry(async () => {
-    if (!canSave || !slotTeams || !decidedScore) {
-      throw new Error(SAVE_ERROR_FALLBACK);
-    }
-    // 저장 실패 뒤 점수를 고치고 토스트의 다시 시도를 누른 경우다. 버튼으로 저장할 때는 handleSave가 먼저 묻는다
-    if (askScoreConfirm()) {
+    // askScoreConfirm은 저장 실패 뒤 점수를 고치고 토스트의 다시 시도를 누른 경우에만 묻는다.
+    // 버튼으로 저장할 때는 handleSave가 먼저 묻는다
+    if (!canSave || !slotTeams || !decidedScore || askScoreConfirm()) {
       throw new Error(SAVE_ERROR_FALLBACK);
     }
     const body: RecordMatchRequest = {
@@ -366,7 +366,6 @@ export default function RecordMatchFlow({
   const backToPick = useCallback(() => {
     if (stepRef.current !== "score" || isClosingRef.current) return;
     setError(null);
-    setIsScoreConfirmAsked(false);
     setStep("pick");
   }, [isClosingRef]);
   useLayerDepth({
@@ -406,17 +405,18 @@ export default function RecordMatchFlow({
         onScoreChange={(nextScore) => {
           setScore(nextScore);
           setError(null);
-          setIsScoreConfirmAsked(false);
         }}
         location={location}
         onLocationChange={(nextLocation) => {
           setLocation(nextLocation);
           setError(null);
         }}
-        error={isEditable ? error : NOT_EDITABLE_MESSAGE}
+        error={
+          scoreBlockMessage ?? (isEditable ? error : NOT_EDITABLE_MESSAGE)
+        }
         canSave={canSave}
         isSaving={isBusy}
-        isConfirmingScore={isScoreConfirmAsked}
+        isConfirmingScore={isScoreAsked}
         onBack={() => {
           if (!closeDepth(tabKey, SCORE_STEP_DEPTH_ID)) backToPick();
         }}
