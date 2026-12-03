@@ -400,7 +400,7 @@ export class MatchRepository {
     throw new Error("매치 ID 생성에 실패했습니다.");
   }
 
-  /** 세션이 지정된 완료 경기를 저장소의 단일 transaction으로 생성한다(팀 선수의 세션 참여자 추가 포함). */
+  /** 완료 경기를 저장소의 단일 transaction으로 생성한다(세션이 있는 경기는 팀 선수의 세션 참여자 추가 포함). */
   async createCompletedBatch(matches: NewMatchInput[]): Promise<Match[]> {
     const inputs = matches.map(toCreateMatchInput);
     if (inputs.length === 0) {

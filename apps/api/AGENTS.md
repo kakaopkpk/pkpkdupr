@@ -372,7 +372,13 @@
 ### 경기
 
 - 전체 목록 `GET /api/admin/matches`: 대진 예정 경기 포함
-- 일괄 등록 `POST /api/admin/matches/batch`: 세션은 `sessionId`로만 지정하고 그 세션 참여자로 선수를 넣는다. `session` 입력을 보내면 400 "세션은 sessionId로 지정해 주세요."
+- 일괄 등록 `POST /api/admin/matches/batch`: 201 `AdminBatchMatchResponse`
+  - 세션은 `sessionId`로만 지정하고 그 세션 참여자로 선수를 넣는다. `session` 입력을 보내면 400 "세션은 sessionId로 지정해 주세요."
+  - 세션 유무와 상관없이 요청의 모든 경기를 한 트랜잭션(`createCompletedBatch`)으로 저장한다. 저장이 실패하면 아무 경기도 남지 않고 400이다.
+  - `matchStartsAt`이 서버 지금보다 미래인 경기가 하나라도 있으면 저장하지 않고 400 "N번째 경기: 미래 시각 경기는 등록할 수 없어요."다(허용 오차 없음, 생략하면 지금).
+  - 요청 안에서 시각(초 단위)이 같은 경기는 입력 순서대로 1초씩 뒤로 벌려 `matchStartsAt`·`completedAt`·`resultSubmittedAt`에 저장한다. 첫 경기는 입력 시각 그대로이고, 민 시각이 다른 경기와 겹치면 더 민다. 이미 DB에 있는 경기와의 동률은 벌리지 않는다.
+  - 저장 뒤 평점을 증분 반영이 아니라 전체 재계산(`recalculateDuprRatings`, `source` manual_recalculation, `sourceLogId` `admin-match-batch-…`, 경기별 로그)으로 반영한다. `changedPlayerCount`는 재계산으로 평점이 바뀐 회원 수, `ratingChangeLogs`는 그 재계산의 집계 로그다.
+  - 저장 뒤 재계산이 실패하면 500 "경기는 저장됐지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요."다. 어드민 대화상자는 500이면 문구를 보이고 닫은 뒤 목록을 다시 읽는다.
 - 세션 연결 `PATCH /api/admin/matches/bulk-metadata` `{ matchIds, sessionId }`: 세션에 연결하면 선수를 참여자로 넣고, null로 빼면 참여자는 그대로
 - 관리자 삭제 `DELETE /api/admin/matches/:matchId`
   - 쿼리 `expectedStatus`(`MatchStatus`)를 주면 잠근 행의 `status`가 같을 때만 지우고, 다르면 아무것도 지우지 않고 409다. `MatchStatus`가 아닌 값은 400이다.

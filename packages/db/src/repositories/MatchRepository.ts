@@ -1687,7 +1687,7 @@ export class MatchRepository {
     return created;
   }
 
-  /** 세션이 지정된 완료 경기를 단일 transaction으로 일괄 생성한다. */
+  /** 완료 경기를 단일 transaction으로 일괄 생성한다. 세션이 있는 경기는 팀 선수를 그 세션 참여자로 넣는다. */
   async createCompletedBatch(data: CreateMatchInput[]): Promise<Match[]> {
     if (data.length === 0) {
       return [];
@@ -1701,13 +1701,12 @@ export class MatchRepository {
       if (matchIds.has(match.id)) {
         throw new Error("중복된 매치 ID가 있습니다.");
       }
-      if (!match.session || !isEntityId(match.session.id, "session")) {
-        throw new Error("유효한 세션 정보가 필요합니다.");
-      }
       if (
-        !match.session.name?.trim() ||
-        !match.session.location?.trim() ||
-        Number.isNaN(new Date(match.session.date).getTime())
+        match.session &&
+        (!isEntityId(match.session.id, "session") ||
+          !match.session.name?.trim() ||
+          !match.session.location?.trim() ||
+          Number.isNaN(new Date(match.session.date).getTime()))
       ) {
         throw new Error("유효한 세션 정보가 필요합니다.");
       }
@@ -1720,7 +1719,11 @@ export class MatchRepository {
       matchIds.add(match.id);
     }
 
-    const sessionIds = [...new Set(data.map((match) => match.session!.id))];
+    const sessionIds = [
+      ...new Set(
+        data.flatMap((match) => (match.session ? [match.session.id] : [])),
+      ),
+    ];
     const transaction = await this.client.transaction("write");
     let committed = false;
 
@@ -1759,13 +1762,9 @@ export class MatchRepository {
 
       const scoreColumns = await this.getMatchScoreColumns();
       for (const match of data) {
-        const session = match.session!;
-        const sessionDate = new Date(session.date);
+        const session = match.session;
         const matchStartsAt = new Date(match.matchStartsAt);
         const courtName = match.courtName?.trim();
-        if (Number.isNaN(sessionDate.getTime())) {
-          throw new Error("유효한 세션 정보가 필요합니다.");
-        }
 
         await transaction.execute({
           sql: `
@@ -1797,9 +1796,9 @@ export class MatchRepository {
             match.source ?? "admin_created",
             match.creatorPlayerId,
             match.name?.trim() || null,
-            session.id,
-            session.name?.trim() || null,
-            toUnixTimestampSeconds(sessionDate),
+            session?.id ?? null,
+            session?.name?.trim() || null,
+            session ? toUnixTimestampSeconds(new Date(session.date)) : null,
             match.status,
             match.location,
             courtName || null,
@@ -1854,7 +1853,10 @@ export class MatchRepository {
       // 저장된 세션 경기의 선수는 항상 참여자다. 경기와 같은 트랜잭션이라 저장이 실패하면 참여자도 남지 않는다.
       const playerIdsBySessionId = new Map<string, string[]>();
       for (const match of data) {
-        const sessionId = match.session!.id;
+        const sessionId = match.session?.id;
+        if (!sessionId) {
+          continue;
+        }
         playerIdsBySessionId.set(sessionId, [
           ...(playerIdsBySessionId.get(sessionId) ?? []),
           ...getTeamPlayerIds(match.teams),

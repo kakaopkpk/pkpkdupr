@@ -297,6 +297,30 @@ describe("MatchRepository.createCompletedBatch 세션 참여자", () => {
     expect(client.execute).not.toHaveBeenCalled();
     expect(transaction.commit).toHaveBeenCalledTimes(1);
   });
+
+  it("세션 없는 경기도 한 트랜잭션으로 저장하고 참여자는 넣지 않는다", async () => {
+    const { repository, client, transaction, statements, indexOf } =
+      createRepository();
+
+    await repository.createCompletedBatch([
+      createInput({ id: "Mmatch01", session: undefined }),
+      createInput({ id: "Mmatch02", session: undefined }),
+    ]);
+
+    expect(indexOf(PARTICIPANT_INSERT)).toBe(-1);
+    expect(indexOf(/SELECT id FROM match_sessions/)).toBe(-1);
+    const matchInserts = statements.filter((statement) =>
+      /INSERT INTO matches/.test(statement.sql),
+    );
+    expect(matchInserts).toHaveLength(2);
+    // session_id·session_name·session_date
+    expect(matchInserts.map((statement) => statement.args.slice(5, 8))).toEqual([
+      [null, null, null],
+      [null, null, null],
+    ]);
+    expect(client.execute).not.toHaveBeenCalled();
+    expect(transaction.commit).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("MatchRepository.updateMetadata 세션 참여자", () => {
