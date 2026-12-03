@@ -43,7 +43,9 @@
         - 어느 카드에서든 참여하기·참여 취소.
       - 진행 중 세션이 없으면 캐러셀(과 진행 중 경기) 아래 "소식" 피드 `home/NewsFeed`(`GET /api/news-feed`, 무한 스크롤, 데이터는 `home/useNewsFeed`)를 둔다. 카드 모양·누르면 가는 곳은 `docs/design.md` "홈"을 따른다.
         - 소식 맨 위에는 규칙 안내 카드 `home/RulesGuideNewsCard`(누르면 `openRulesGuide`, X로 닫음, "15장 중 n장 읽음"과 진행률 막대)를 둔다.
-          - 보일지는 `lib/rulesGuide`의 `useIsRulesGuideCardHidden`, 읽은 장 수는 `useRulesGuideSeenCount`가 정한다(기기별 localStorage `pkpkdupr:rules-guide-seen-v2`·`pkpkdupr:rules-guide-closed-v2`, 그 전 키는 읽지 않고 지움).
+          - 보일지는 `lib/rulesGuide`의 `useIsRulesGuideCardHidden`, 읽은 장 수는 `useRulesGuideSeenCount`가 정한다.
+          - 본 장·닫음은 회원별 localStorage `pkpkdupr:rules-guide-seen-v2:<회원 id>`·`pkpkdupr:rules-guide-closed-v2:<회원 id>`다. 셸(`BottomNav`)이 지금 회원을 `setRulesGuidePlayerId`로 알리고(로그아웃·언마운트 때 null), 회원이 정해지기 전에는 카드를 숨기고 기록을 남기지 않는다.
+          - 회원 id 없는 옛 기기 키(`…-v2`)는 그 기기에서 처음 기록을 읽는 회원에게 옮기고 지운다. 그 전 키(`pkpkdupr:rules-guide-seen` 등)는 읽지 않고 지운다.
           - X로 닫거나 15장을 다 보면 다시 나오지 않는다. 안내 화면을 열기만 해서는 사라지지 않는다.
       - 진행 중 일반 세션이면 블루 카드 아래 `records/SessionReportParts`의 `LiveSessionHighlightCard`(세션 지배자 줄 + 세션 연승 줄)를 둔다. 모양은 `docs/design.md` "홈".
         - 데이터는 `home/useLiveSessionHighlight`다. 지배자는 `home/useLiveSessionTopRiser`(세션 리포트 `topRiser`)가 받고, 누적 연승은 셸의 `useLiveSession().sessionWinStreaks`(오늘 세션 응답 `winStreaks`)다.
@@ -165,6 +167,7 @@
       - 15장을 다 본 채로 닫히면(`isOpen`이 false가 될 때) `lib/rulesGuideCompletion`의 `submitRulesGuideCompletion`으로 `POST /api/me/rules-guide/complete`를 보내고, 처음 남겼으면 `achievements`를 무효화한다(업적 모범생 축하).
         - 미확인 업적 조회(`fetchUnseenAchievements`)는 이 요청(`trackAchievementWrite`)이 끝난 뒤 보낸다.
         - 실패하면 알리지 않고, 셸(`BottomNav`)이 앱 진입 때 `syncRulesGuideCompletion`으로 `/api/me` 회원의 `rulesGuideCompletedAt`이 없으면 다시 보낸다.
+        - 보내는 기준은 지금 회원(`setRulesGuidePlayerId`)의 본 장이다. 같은 기기의 다른 회원이 다 읽었어도 이 회원의 완독은 보내지 않는다.
       - 카드 내용·순서·그림 범위 클래스(`scope`)는 `RulesGuideCards`, 공통 조각(그림 칸 `RuleFigure`·머리·점 목록·표 줄)은 `RulesGuideParts`, 카드별 그림은 `figures/`, 에티켓 사진은 `photos/`다.
       - 그림은 298×220 고정 좌표이고 `RuleFigure`가 칸 폭에 맞춰 비율로 늘이거나 줄인다.
       - 움직임은 `rulesGuide.css`(카드 `scope` 범위 안에서만 걸림, 한 카드는 한 주기)다. 위에서 본 코트·사진 그림은 `.pk-rules-cN` 범위(N은 장 번호가 아닌 범위 이름), 장면 방식 그림은 `.g2`(장면·캡션·줄 강조·진행 막대), 옆에서 본 그림의 공·사람·패들은 `.g3`와 `k` 접두 클래스다. 지금 카드가 아니면 `.pk-rules-paused`로 멈추고, 지금 카드가 되면 그림을 다시 그려 처음부터 재생한다. 움직임 줄이기면 카드의 `stillSeconds` 장면에서 멈춘다.
@@ -197,7 +200,7 @@
     - `SessionPraiseParts`: 분류 칩(앰버, 분류 아이콘)·분류 아이콘. 복수자 주먹은 `Icons.tsx`의 `FIST_ICON_PATHS`, 도전자 깃발은 `CHALLENGE_FLAG_ICON_PATHS`(도전 매치 유형·업적 도전자 배지와 같음), 승부사는 업적 배지 `BADGE_ICON_PATHS`의 `bandage`를 같이 쓴다.
     - 값 표기는 `lib/sessionPraise`가 맡는다. 팝업 카드·세션 상세는 큰 값 + 설명 줄 `getSessionPraiseCardValue`, 홈 소식·공유 이미지는 한 줄 `formatSessionPraiseValue`다.
       - 두 함수는 후보의 `category`·`value`·`streakBreaks`(`SessionPraiseValue`)를 받는다. 연승 수문장은 `streakBreaks`(저지 횟수)로 1번(끊은 연승)과 2번 이상(횟수) 표기를 고른다.
-  - 업적 전체 보기·업적 상세 시트의 못 받은 모범생 진행은 `lib/achievements`의 `getDisplayedAchievementProgress`로 정한다. 내 업적이면 이 기기에서 본 장 수, 남의 업적이면 진행 막대·줄이 없다. 내가 못 받은 모범생 상세 시트는 하단에 "규칙 읽기"(시트를 닫고 `openRulesGuide`)를 둔다.
+  - 업적 전체 보기·업적 상세 시트의 못 받은 모범생 진행은 `lib/achievements`의 `getDisplayedAchievementProgress`로 정한다. 내 업적이면 지금 회원이 본 장 수(회원별 기록), 남의 업적이면 진행 막대·줄이 없다. 내가 못 받은 모범생 상세 시트는 하단에 "규칙 읽기"(시트를 닫고 `openRulesGuide`)를 둔다.
   - `profile/UnseenAchievementCelebration.tsx`: `BottomNav`가 렌더. 전역 화면·바텀시트·+ 메뉴가 하나도 열려 있지 않을 때 앱 진입·업적 데이터 버전 변경(무효화·앱 복귀 TTL)·열린 화면이 모두 닫힐 때 `GET /api/me/achievements/unseen`을 조회해, 아직 보지 않은 내 업적(남이 입력한 경기·세션 지배자·관리자 정정 포함)을 `AchievementCelebration`으로 한 장씩 띄우고 닫으면 `POST /api/me/achievements/seen`. 미확인 조회(`fetchUnseenAchievements`)는 진행 중인 확인 처리 요청이 끝난 뒤 보내 방금 본 업적이 다시 뜨지 않는다
     - 칭찬 팝업이 조회·표시 중이면 기다리고, 축하 연출이 떠 있는 동안은 `onShowingChange`로 알려 칭찬 팝업이 기다린다.
   - 공용 레이어·상태: `BottomSheet.tsx`, `PushScreen.tsx`, `SkeletonBlock.tsx`, `TabPanelStatus.tsx`, `HoldToConfirmButton.tsx`, `SystemToast.tsx`, `OfflineBanner.tsx`, `PwaInstallPrompt.tsx`, `PwaUpdatePrompt.tsx`
@@ -225,6 +228,8 @@
 - 로그인은 관리자가 발급한 아이디·비밀번호로 합니다. `lib/supabase.ts`의 `signInWithUsername`이 `toInternalEmail(아이디)`로 `supabase.auth.signInWithPassword`를 호출합니다. 내부 이메일은 화면에 보이지 않습니다.
 - 세션 저장·토큰 갱신은 supabase-js가 맡습니다. 세션이 바뀌면 `/api/me`로 회원을 확인하고, `isFirstLogin`이 true면 `/force-change-password`만 엽니다.
 - 비밀번호 변경은 `supabase.auth.updateUser({ password })`로 하며 현재 비밀번호는 묻지 않습니다. 강제 변경은 이어서 `POST /api/me/password-changed`까지 성공해야 끝납니다.
+  - 강제 변경에서 `updateUser`는 성공했고 `password-changed`가 아직 끝나지 않은 사용자 id를 localStorage `pkpkdupr:pending-password-change-user`(`lib/pendingPasswordChange`)에 남깁니다. 새로고침·앱 종료·로그아웃 뒤에도 같은 사용자가 같은 비밀번호로 다시 제출하면 `same_password`를 성공으로 보고 `password-changed`로 이어 갑니다.
+  - 이 표시는 `password-changed`가 성공하면 지우고, 로그아웃에서는 지우지 않습니다. 저장된 id가 지금 세션 사용자와 다르면 적용하지 않습니다. 일반 비밀번호 변경은 이 표시를 쓰지 않습니다.
 - `/api/me`가 403 `ACCOUNT_NOT_LINKED`면 로그아웃하고 로그인 화면에 안내합니다. 401·`SESSION_INVALID`만 로그아웃하고, 일시 오류(`SESSION_UNAVAILABLE`, 네트워크)는 세션을 유지한 채 재시도합니다.
 - 전역 화면(경기 상세·회원 프로필·세션 상세·경기 기록 시트·세션 만들기·설정)은 `BottomNav`가 렌더하는 래퍼(`components/{match,profile,records,record,session,settings}/`)이며, 열려 있는 동안 연 탭에 깊이를 쌓아 브라우저 뒤로가기로 닫힙니다. 탭 페이지는 래퍼를 직접 렌더하지 말고 `useAppNavigation()`으로 엽니다.
 - 보는 화면(경기 상세·회원 프로필·회원 경기 전체·세션 상세·세션 평점 변화 전체·설정·비밀번호 변경·피클볼 기본 규칙)은 `PushScreen`으로 엽니다.
@@ -254,7 +259,8 @@
   - 로그인 상태이고 문서가 보일 때만 private 채널 `data-sync`를 구독하고, 숨으면 해제합니다. 구독 전에 `supabase.realtime.setAuth()`를 부릅니다.
   - `changed` 신호를 받으면 0~1.5초 무작위 지연 뒤 `invalidate(kinds, { remote: true })`합니다. 지연 중 온 신호는 종류를 합쳐 한 번에 무효화합니다(`lib/dataSyncSignal.ts`).
   - 보이는 동안 채널이 다시 `SUBSCRIBED`가 되면(재연결) 끊긴 동안 놓친 변경을 위해 `players`를 뺀 종류를 같은 지연으로 원격 무효화합니다.
-  - 앱 복귀는 숨을 때 구독을 해제하면서 같은 종류를 바로 원격 무효화합니다. 숨은 동안의 무효화는 보이게 될 때 TTL과 합쳐 한 번만 적용되므로, 앱 복귀 첫 `SUBSCRIBED`에는 다시 무효화하지 않습니다.
+    - 보이는 구간의 첫 `SUBSCRIBED` 전에 `CHANNEL_ERROR`·`TIMED_OUT`이 있었으면 첫 `SUBSCRIBED`에서도 같은 종류를 같은 지연으로 원격 무효화합니다(판정은 `lib/dataSyncSignal.ts`의 `createSubscribeCatchUpTracker`).
+  - 앱 복귀는 숨을 때 구독을 해제하면서 같은 종류를 바로 원격 무효화합니다. 숨은 동안의 무효화는 보이게 될 때 TTL과 합쳐 한 번만 적용되므로, 실패 없이 붙은 앱 복귀 첫 `SUBSCRIBED`에는 다시 무효화하지 않습니다.
   - `CHANNEL_ERROR`·`TIMED_OUT`은 콘솔에 남깁니다. 끊김 대비 주기 폴링은 하지 않습니다.
 - 화면별 종류
   - 진행 중 세션(`LiveSessionContext`, 홈 추천 매칭 자리·시트도 이 데이터를 씀)·일정: `sessions`·`matches`
