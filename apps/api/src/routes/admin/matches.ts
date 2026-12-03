@@ -7,6 +7,7 @@ import {
   type AdminBatchMatchResponse,
   type AdminMatchDeletionLogsResponse,
   type AdminMatchEditLogsResponse,
+  type MatchStatus,
 } from "@pkpkdupr/shared/match";
 import {
   isEntityId,
@@ -378,6 +379,17 @@ adminMatchesRouter.patch("/api/admin/matches/bulk-metadata", requireAdmin, async
   }
 });
 
+const MATCH_STATUS_VALUES: readonly MatchStatus[] = [
+  "scheduled",
+  "created",
+  "completed",
+  "cancelled",
+];
+
+const isMatchStatus = (value: unknown): value is MatchStatus =>
+  typeof value === "string" &&
+  (MATCH_STATUS_VALUES as readonly string[]).includes(value);
+
 adminMatchesRouter.delete(
   "/api/admin/matches/:matchId",
   requireAdmin,
@@ -388,10 +400,22 @@ adminMatchesRouter.delete(
         return;
       }
 
+      const rawExpectedStatus = req.query.expectedStatus;
+      if (
+        rawExpectedStatus !== undefined &&
+        !isMatchStatus(rawExpectedStatus)
+      ) {
+        return res
+          .status(400)
+          .json({ error: "expectedStatus가 올바른 경기 상태가 아닙니다." });
+      }
+
       const matchId = req.params.matchId;
+      // expectedStatus를 주면 잠근 행의 상태가 같을 때만 지운다(대진 패널의 예정 경기 삭제)
       const deleted = await matchRepository.deleteRecorded(matchId, {
         deletedByPlayerId: decoded.playerId,
         deletedByAdmin: true,
+        expectedStatus: rawExpectedStatus,
       });
       const recalculation =
         deleted.status === "completed"
@@ -403,8 +427,11 @@ adminMatchesRouter.delete(
 
       res.json({ deletedMatchId: matchId, ...recalculation });
     } catch (err) {
-      if (err instanceof MatchRepositoryError && err.status === 404) {
-        return res.status(404).json({ error: err.message });
+      if (
+        err instanceof MatchRepositoryError &&
+        (err.status === 404 || err.status === 409)
+      ) {
+        return res.status(err.status).json({ error: err.message });
       }
       res.status(400).json({ error: (err as Error).message });
     }

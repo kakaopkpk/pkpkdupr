@@ -96,7 +96,7 @@ export class MatchNotFoundError extends Error {
 
 export const MATCH_STALE_UPDATE_ERROR_MESSAGE = "다른 회원이 먼저 고쳤어요";
 
-/** 요청이 기준으로 삼은 updatedAt(expectedUpdatedAt)과 저장된 updated_at이 다르다 */
+/** 요청이 기준으로 삼은 updatedAt(expectedUpdatedAt) 또는 상태(expectedStatus)가 저장된 값과 다르다 */
 export class MatchStaleUpdateError extends Error {
   constructor() {
     super(MATCH_STALE_UPDATE_ERROR_MESSAGE);
@@ -261,6 +261,8 @@ export interface DeleteRecordedMatchInput {
   deletedAt: Date;
   /** 주면 저장된 updated_at(초 단위)과 같을 때만 지우고, 다르면 MatchStaleUpdateError */
   expectedUpdatedAt?: Date;
+  /** 주면 잠근 행의 status가 같을 때만 지우고, 다르면 MatchStaleUpdateError */
+  expectedStatus?: MatchStatus;
 }
 
 export interface DeletedMatchResult {
@@ -2465,6 +2467,9 @@ export class MatchRepository {
         !matchesExpectedUpdatedAt(lockedRow, input.expectedUpdatedAt)
       ) {
         throw toRecordedMatchWriteError(lockedRow, input.expectedUpdatedAt);
+      }
+      if (input.expectedStatus && lockedRow.status !== input.expectedStatus) {
+        throw new MatchStaleUpdateError();
       }
 
       // 풀의 다른 커넥션을 기다리면 동시 삭제가 풀을 다 점유했을 때 교착하므로 트랜잭션 커넥션으로 읽는다.
