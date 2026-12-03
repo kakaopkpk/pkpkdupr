@@ -29,6 +29,10 @@ import {
 import { getGuestAddOption, GUEST_USERNAME_FORMAT_HINT } from "./guestAdd";
 import { getUserErrorMessage, isNetworkError } from "@/lib/errors";
 import { getErrorMessage } from "./saveError";
+import {
+  applyParticipantChanges,
+  computeParticipantChanges,
+} from "./participantChanges";
 
 export interface ParticipantsSheetProps {
   isOpen: boolean;
@@ -81,16 +85,13 @@ type ParticipantRow = Pick<
   "id" | "username" | "avatarUrl" | "status" | "isGuest"
 >;
 
-/** 저장할 변경. 실패한 것만 남겨 다시 시도한다 */
-interface ParticipantChange {
-  playerId: string;
-  action: "add" | "remove";
-}
-
 interface ParticipantsEditFormProps {
   tabKey: TabKey;
   session: MatchSessionDetailInfo;
-  /** 서버에 반영된 참여자. 저장·게스트 추가 뒤 `onSavedParticipantsChange`로 올린 값이 다시 내려온다 */
+  /**
+   * 이름·사진을 채우는 데 쓰는 최신 참여자. 폼을 연 뒤 다른 회원이 바꾼 참여도 반영돼 내려오므로
+   * 추가·삭제 계산의 기준으로 쓰지 않는다(기준은 폼 안의 `baselineRef`)
+   */
   participants: readonly MatchSessionParticipant[];
   lockedPlayerIds: readonly string[];
   /** 완료로 저장을 마쳤을 때 호출. 시트는 보기 모드로 돌아간다 */
@@ -123,11 +124,13 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
   const { showSaveFailure, showToast } = useSystemNotice();
   const { selectedTab } = useTabNavigation();
   const [query, setQuery] = useState("");
-  const savedIds = useMemo(
+  // 폼을 연 시점의 참여자 id. 이후 `participants` prop이 바뀌어도 따라가지 않고, 이 폼이 서버에
+  // 반영한 저장·게스트 추가 뒤에만 갱신한다. 체크 상태와 비교한 차이만 저장 요청이 된다
+  const [initialIds] = useState(
     () => new Set(participants.map((member) => member.id)),
-    [participants],
   );
-  const [selectedIds, setSelectedIds] = useState(() => new Set(savedIds));
+  const baselineRef = useRef<ReadonlySet<string>>(initialIds);
+  const [selectedIds, setSelectedIds] = useState(() => new Set(initialIds));
   const [isSaving, setIsSaving] = useState(false);
   const [isAddingGuest, setIsAddingGuest] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +148,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
   // 이 시트에서 만든 게스트. 회원 목록을 다시 받기 전에도 목록에 보인다
   const [addedGuests, setAddedGuests] = useState<ParticipantRow[]>([]);
   // 정렬은 열 때의 참여자(와 새로 만든 게스트) 기준으로 고정해 체크를 바꿔도 행이 움직이지 않게 한다
-  const [sortAnchorIds, setSortAnchorIds] = useState(() => savedIds);
+  const [sortAnchorIds, setSortAnchorIds] = useState(() => initialIds);
   const lockedIds = useMemo(() => new Set(lockedPlayerIds), [lockedPlayerIds]);
 
   // 상태와 상관없는 모든 회원과 이 시트에서 만든 게스트. 아이디 중복 판정에도 쓴다
@@ -213,14 +216,11 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
 
   /** 바뀐 사람만 한 명씩 반영한다. 네트워크 실패면 throw 해서 토스트로 다시 시도하게 한다 */
   const save = useCallback(async () => {
-    const changes: ParticipantChange[] = [
-      ...[...selectedIds]
-        .filter((id) => !savedIds.has(id))
-        .map((playerId) => ({ playerId, action: "add" as const })),
-      ...[...savedIds]
-        .filter((id) => !selectedIds.has(id) && !lockedIds.has(id))
-        .map((playerId) => ({ playerId, action: "remove" as const })),
-    ];
+    const changes = computeParticipantChanges({
+      baselineIds: baselineRef.current,
+      selectedIds,
+      lockedIds,
+    });
     if (changes.length === 0) {
       onDone(false);
       return;
@@ -228,7 +228,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
 
     setIsSaving(true);
     setError(null);
-    const applied: ParticipantChange[] = [];
+    const applied: typeof changes = [];
     let serverError: string | null = null;
     let networkError: unknown = null;
 
@@ -253,12 +253,10 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
     setIsSaving(false);
     const didApplyAny = applied.length > 0;
     if (didApplyAny) {
-      // 저장 중에는 게스트 추가가 막혀 있어 시작 시점 savedIds에 반영분만 더하면 서버 상태와 같다
-      const next = new Set(savedIds);
-      for (const change of applied) {
-        if (change.action === "add") next.add(change.playerId);
-        else next.delete(change.playerId);
-      }
+      // 저장 중에는 게스트 추가가 막혀 있어 기준값에 반영분만 더하면 이 폼이 아는 서버 상태와 같다.
+      // 그사이 다른 회원이 바꾼 참여는 기준값에 없고, 다음 저장의 변경에도 들어가지 않는다
+      const next = applyParticipantChanges(baselineRef.current, applied);
+      baselineRef.current = next;
       reportSavedParticipants(next);
     }
 
@@ -275,7 +273,6 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
     onChanged,
     onDone,
     reportSavedParticipants,
-    savedIds,
     selectedIds,
     session.id,
   ]);
@@ -297,7 +294,10 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
         setAddedGuests((current) => [...current, guest]);
         setSortAnchorIds((current) => new Set(current).add(guest.id));
         setSelectedIds((current) => new Set(current).add(guest.id));
-        reportSavedParticipants(new Set(savedIds).add(guest.id), [guest]);
+        // 다시 시도로 들어와도 호출 시점의 최신 기준값에 더한다
+        const next = new Set(baselineRef.current).add(guest.id);
+        baselineRef.current = next;
+        reportSavedParticipants(next, [guest]);
         void reloadPlayers();
         onChanged();
         // 게스트 계정은 추가와 함께 만들어지므로 추가한 회원이 로그인 정보를 전해 준다
@@ -316,7 +316,6 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
       onChanged,
       reloadPlayers,
       reportSavedParticipants,
-      savedIds,
       session.id,
       showToast,
     ],
@@ -621,7 +620,8 @@ export default function ParticipantsSheet({
   const isGuest = useIsGuest();
   const isReadOnly = isReadOnlyProp || isGuest;
   const [isEditing, setIsEditing] = useState(false);
-  // 이 시트에서 저장한 참여자. 셸이 넘기는 세션은 연 시점 값이라 저장 뒤에는 이 값을 보인다
+  // 이 시트에서 저장한 참여자. 저장 뒤 보기 모드는 시트를 다시 열 때까지 이 값을 보인다.
+  // 세션 상세가 넘기는 세션은 다시 받을 때마다 바뀌고, 홈·일정 탭이 넘기는 세션은 연 시점 값이다
   const [savedParticipants, setSavedParticipants] = useState<
     MatchSessionParticipant[] | null
   >(null);
