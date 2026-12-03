@@ -308,7 +308,13 @@ export const ParticipationControls: React.FC<{
       type="button"
       onClick={onLeave}
       disabled={isPending || isPlaying}
-      aria-label={isLeaving ? undefined : "참여 중, 누르면 참여 취소"}
+      aria-label={
+        isLeaving
+          ? undefined
+          : isPlaying
+            ? "참여 중, 경기 중에는 참여를 취소할 수 없어요"
+            : "참여 중, 누르면 참여 취소"
+      }
       className={cx(
         blueCardButtonClassName,
         "justify-between gap-2 bg-white/[0.14] px-4 text-white",
