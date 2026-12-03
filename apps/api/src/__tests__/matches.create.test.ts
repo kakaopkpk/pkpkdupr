@@ -443,6 +443,9 @@ describe("POST /api/matches", () => {
       location: "PKELO Court A",
       matchStartsAt: now,
       completedAt: now,
+      resultSubmittedByPlayerId: creator.id,
+      resultSubmittedAt: now,
+      ratingExcluded: false,
     });
     const createRecordedMatch = vi
       .spyOn(MatchRepository.prototype, "createRecordedMatch")
