@@ -724,6 +724,12 @@ matchesRouter.get("/api/matches/in-progress", async (req, res) => {
   }
 });
 
+/**
+ * 같은 요청자가 같은 팀·같은 점수로 이 시간(초) 안에 다시 기록하면 새로 만들지 않고 방금 만든 경기로 응답한다.
+ * 저장은 됐는데 응답이 유실돼 "다시 시도"한 경우와 저장 버튼 연타를 막는다.
+ */
+const RECORDED_MATCH_DUPLICATE_WINDOW_SECONDS = 60;
+
 matchesRouter.post("/api/matches", async (req, res) => {
   const decoded = await getMemberAuthPayload(req, res);
   if (!decoded) {
@@ -744,26 +750,34 @@ matchesRouter.post("/api/matches", async (req, res) => {
       toRevengeHistoryScope(session, now),
     );
     // 세션이 있으면 저장소가 경기 저장과 같은 트랜잭션에서 팀 선수를 세션 참여자로 넣는다.
-    match = await matchRepository.create({
-      ...prepared,
-      session: session
-        ? {
-            id: session.id,
-            name: session.name,
-            date: session.date,
-            location: session.location,
-          }
-        : undefined,
-      source: "player_created",
-      creatorPlayerId: decoded.playerId,
-      status: "completed",
-      resultSubmittedByPlayerId: decoded.playerId,
-      resultSubmittedAt: now,
-      matchStartsAt: now,
-      completedAt: now,
-      ratingExcluded: hasGuestPlayer(prepared.teams),
-      specialMatch,
-    });
+    // 같은 기록을 방금 저장했으면(응답 유실 뒤 다시 시도·연타) 새로 만들지 않고 그 경기로 아래 단계를 거친다.
+    const recorded = await matchRepository.createRecordedMatch(
+      {
+        ...prepared,
+        session: session
+          ? {
+              id: session.id,
+              name: session.name,
+              date: session.date,
+              location: session.location,
+            }
+          : undefined,
+        source: "player_created",
+        creatorPlayerId: decoded.playerId,
+        status: "completed",
+        resultSubmittedByPlayerId: decoded.playerId,
+        resultSubmittedAt: now,
+        matchStartsAt: now,
+        completedAt: now,
+        ratingExcluded: hasGuestPlayer(prepared.teams),
+        specialMatch,
+      },
+      RECORDED_MATCH_DUPLICATE_WINDOW_SECONDS,
+    );
+    match = recorded.match;
+    if (recorded.duplicate) {
+      console.info("[MATCH] 같은 경기 기록 재전송, 기존 경기로 응답", match.id);
+    }
   } catch (err) {
     return sendMatchRecordFailure(res, err);
   }

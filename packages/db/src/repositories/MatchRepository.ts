@@ -524,6 +524,117 @@ type SqlExecutor = {
   execute: (statement: { sql: string; args: unknown[] }) => Promise<RawQueryResult>;
 };
 
+/** 중복 기록 판정에 쓰는 경기 요약: 팀별 선수 id와 점수(scoreA가 팀 0) */
+interface RecordedMatchLineup {
+  teams: [string[], string[]];
+  scores: MatchScore[];
+}
+
+const isSamePlayerSet = (a: readonly string[], b: readonly string[]) => {
+  const bSet = new Set(b);
+  return a.length === b.length && new Set(a).size === bSet.size && a.every((id) => bSet.has(id));
+};
+
+const isSameScores = (
+  a: readonly MatchScore[],
+  b: readonly MatchScore[],
+  swapped: boolean,
+) =>
+  a.length === b.length &&
+  a.every((score, index) => {
+    const other = b[index]!;
+    return swapped
+      ? score.scoreA === other.scoreB && score.scoreB === other.scoreA
+      : score.scoreA === other.scoreA && score.scoreB === other.scoreB;
+  });
+
+/**
+ * 같은 팀(팀 순서·팀 안 순서 무관)과 같은 점수(팀별 점수 대응)면 true.
+ * 팀이 뒤바뀌어 있으면 점수도 뒤바꿔 비교한다.
+ */
+const isSameRecordedMatchLineup = (
+  a: RecordedMatchLineup,
+  b: RecordedMatchLineup,
+): boolean => {
+  if (
+    isSamePlayerSet(a.teams[0], b.teams[0]) &&
+    isSamePlayerSet(a.teams[1], b.teams[1]) &&
+    isSameScores(a.scores, b.scores, false)
+  ) {
+    return true;
+  }
+  return (
+    isSamePlayerSet(a.teams[0], b.teams[1]) &&
+    isSamePlayerSet(a.teams[1], b.teams[0]) &&
+    isSameScores(a.scores, b.scores, true)
+  );
+};
+
+/**
+ * 회원 경기 기록의 중복 확인·저장을 요청자마다 직렬화하는 트랜잭션 잠금.
+ * 잠금을 쥔 동안의 쿼리는 모두 그 트랜잭션 커넥션으로 실행해 풀의 다른 커넥션을 기다리지 않는다.
+ */
+const RECORD_MATCH_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext($1))";
+const recordMatchLockKey = (creatorPlayerId: string) =>
+  `pkpkdupr:record-match:${creatorPlayerId}`;
+
+/**
+ * 요청자가 sinceSeconds 이후 만든 player_created 완료 경기 중 lineup과 같은 첫 경기 id(최신 먼저). 없으면 undefined.
+ * RECORD_MATCH_LOCK_SQL을 잡은 트랜잭션 안에서 부른다.
+ */
+const findRecentDuplicateRecordedMatchId = async (
+  executor: SqlExecutor,
+  creatorPlayerId: string,
+  sinceSeconds: number,
+  lineup: RecordedMatchLineup,
+): Promise<string | undefined> => {
+  const participants = await executor.execute({
+    sql: `
+      SELECT m.id AS match_id, p.team_index, p.player_id
+      FROM matches m
+      INNER JOIN match_participants p ON p.match_id = m.id
+      WHERE m.source = 'player_created'
+        AND m.status = 'completed'
+        AND m.creator_player_id = $1
+        AND m.created_at >= $2
+      ORDER BY m.created_at DESC, m.id DESC
+    `,
+    args: [creatorPlayerId, sinceSeconds],
+  });
+  const candidates = new Map<string, RecordedMatchLineup>();
+  for (const row of participants.rows as Record<string, unknown>[]) {
+    const matchId = String(row.match_id);
+    const candidate = candidates.get(matchId) ?? { teams: [[], []], scores: [] };
+    candidates.set(matchId, candidate);
+    const teamIndex = Number(row.team_index);
+    if (teamIndex === 0 || teamIndex === 1) {
+      candidate.teams[teamIndex].push(String(row.player_id));
+    }
+  }
+  if (candidates.size === 0) {
+    return undefined;
+  }
+  const matchIds = [...candidates.keys()];
+  const scores = await executor.execute({
+    sql: `
+      SELECT match_id, score_a, score_b
+      FROM match_scores
+      WHERE match_id IN (${placeholders(matchIds.length)})
+      ORDER BY id ASC
+    `,
+    args: matchIds,
+  });
+  for (const row of scores.rows as Record<string, unknown>[]) {
+    candidates.get(String(row.match_id))?.scores.push({
+      scoreA: Number(row.score_a),
+      scoreB: Number(row.score_b),
+    });
+  }
+  return matchIds.find((matchId) =>
+    isSameRecordedMatchLineup(candidates.get(matchId)!, lineup),
+  );
+};
+
 /**
  * 세션 참여자를 넣는다. 이미 있는 참여자는 그대로 두고, 새로 들어간 참여자가 있을 때만 세션 updated_at을 올린다.
  * 경기 저장과 같은 트랜잭션에서 부르면 저장이 실패할 때 참여자도 남지 않는다. 새로 들어갔으면 true
@@ -1556,6 +1667,25 @@ export class MatchRepository {
    * 한 트랜잭션으로 저장해, 저장이 실패하면(id 충돌 포함) 참여자도 남지 않는다.
    */
   async create(data: CreateMatchInput): Promise<Match> {
+    return (await this.insertMatch(data)).match;
+  }
+
+  /**
+   * 회원이 기록한 완료 경기를 만든다. 같은 요청자가 duplicateWindowSeconds 안에 같은 팀·같은 점수의
+   * player_created 완료 경기를 이미 만들었으면 새로 저장하지 않고 그 경기를 duplicate: true로 돌려준다.
+   * 확인과 저장은 요청자 단위 트랜잭션 잠금 안의 한 트랜잭션이라, 같은 요청이 동시에 와도 하나만 만든다.
+   */
+  async createRecordedMatch(
+    data: CreateMatchInput,
+    duplicateWindowSeconds: number,
+  ): Promise<{ match: Match; duplicate: boolean }> {
+    return await this.insertMatch(data, duplicateWindowSeconds);
+  }
+
+  private async insertMatch(
+    data: CreateMatchInput,
+    duplicateWindowSeconds?: number,
+  ): Promise<{ match: Match; duplicate: boolean }> {
     if (!isEntityId(data.id, "match")) {
       throw new Error("유효한 매치 ID가 필요합니다.");
     }
@@ -1574,6 +1704,34 @@ export class MatchRepository {
     let committed = false;
     try {
       const nowSeconds = toUnixTimestampSeconds(new Date());
+      if (duplicateWindowSeconds != null) {
+        await transaction.execute({
+          sql: RECORD_MATCH_LOCK_SQL,
+          args: [recordMatchLockKey(data.creatorPlayerId)],
+        });
+        const duplicateMatchId = await findRecentDuplicateRecordedMatchId(
+          transaction,
+          data.creatorPlayerId,
+          nowSeconds - duplicateWindowSeconds,
+          {
+            teams: [
+              data.teams[0].players.map((player) => player.id),
+              data.teams[1].players.map((player) => player.id),
+            ],
+            scores: data.scores ?? [],
+          },
+        );
+        if (duplicateMatchId) {
+          // 저장한 것이 없으므로 커밋으로 잠금만 놓고, 그 경기는 커밋 뒤 풀 커넥션으로 읽는다
+          await transaction.commit();
+          committed = true;
+          const existing = await this.findById(duplicateMatchId);
+          if (!existing) {
+            throw new Error("중복 기록 경기를 읽지 못했습니다.");
+          }
+          return { match: existing, duplicate: true };
+        }
+      }
       if (session) {
         await insertSessionIfMissing(transaction, session, nowSeconds);
         // 경기 저장 전에 참여자를 넣어, 저장된 세션 경기의 선수는 항상 참여자이게 한다.
@@ -1684,7 +1842,7 @@ export class MatchRepository {
     if (!created) {
       throw new Error("매치 생성에 실패했습니다.");
     }
-    return created;
+    return { match: created, duplicate: false };
   }
 
   /** 세션이 지정된 완료 경기를 단일 transaction으로 일괄 생성한다. */

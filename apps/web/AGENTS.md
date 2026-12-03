@@ -212,9 +212,13 @@
     - 완료할 수 있는 세션 `completableSession`(`isSessionCompletable`)이 있으면 셸이 세션 완료 바를 띄운다.
     - 다음 재조회 시각(`getNextLiveSessionBoundary`)은 세션 시작·끝·만료 시각과 완료 가능 시각(종료 10분 전) 중 가장 이른 것이다.
   - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
+    - `showSaveFailure`는 그 토스트만 닫는 함수를 돌려준다(이미 다른 토스트로 바뀌었으면 아무것도 안 함).
+    - 입력을 고쳐 다시 저장할 수 있는 화면은 `hooks/useSaveFailureRetry`로 저장한다. 다시 시도는 가장 최근 저장 함수(인자 없이 쓰면 그 시점 입력)를 가장 최근 인자로 부르고, 그 훅으로 한 저장이나 다시 시도가 성공하면 그 훅이 띄운 실패 토스트를 닫는다.
+      - 쓰는 곳: 경기 기록 시트(저장·진행 중 경기 시작), 비밀번호 변경(폼의 지금 입력), 설정의 사진·상태메시지(마지막으로 저장하려던 값), 세션 참여·취소(`sharedKey` `session-participation`으로 탭끼리 닫기를 공유).
+      - 칭찬·경기 상세·대진 시작·시작 취소·세션 만들기·참여자 시트는 서버가 다시 시도를 거절하거나 멱등이거나 이미 최신 입력 ref를 써서 `showSaveFailure`를 직접 부른다.
   - `AppUpdateContext.tsx`: `useAppUpdate()`로 PWA 업데이트 확인·적용 상태
   - `ScreenVisibilityContext.tsx`: `useIsScreenVisible()`로 안쪽 화면이 지금 보이는지. 탭 패널(선택됨 && 탭 셸이 PushScreen에 덮이지 않음)과 PushScreen 본문(열림 && 활성 && 덮이지 않음)이 제공하고, 제공자 밖(바텀시트 등)은 언제나 보임
-- `src/hooks/`: `useSheetDrag.ts`(바텀시트 끌어 닫기·`prefersReducedMotion`), `usePanelSwipe.ts`(좌우로 밀어 판 한 칸씩 넘기기, 일정 달력·규칙 안내), `useCountUp.ts`(화면이 보일 때마다 숫자 카운트업), `usePlayOnShow.ts`(화면이 보일 때마다 CSS 애니메이션 한 번 재생), `useLayerDepth.ts`, `usePullToRefresh.ts`, `usePlayers.ts`, `useOnlineStatus.ts`, `useStartedMatchToast.ts`, `useRecommendedStartToast.ts`(남의 추천 매칭 시작 토스트), `useMinuteClock.ts`(1분마다 다시 그리는 현재 시각), `useIsMatchScheduled.ts`(예정 경기 판정. 관리자 예정 경기는 시작 시각에 바로 다시 판정)
+- `src/hooks/`: `useSheetDrag.ts`(바텀시트 끌어 닫기·`prefersReducedMotion`), `usePanelSwipe.ts`(좌우로 밀어 판 한 칸씩 넘기기, 일정 달력·규칙 안내), `useCountUp.ts`(화면이 보일 때마다 숫자 카운트업), `usePlayOnShow.ts`(화면이 보일 때마다 CSS 애니메이션 한 번 재생), `useLayerDepth.ts`, `usePullToRefresh.ts`, `usePlayers.ts`, `useOnlineStatus.ts`, `useStartedMatchToast.ts`, `useRecommendedStartToast.ts`(남의 추천 매칭 시작 토스트), `useSaveFailureRetry.ts`(저장 실패 토스트를 쓰는 저장, 위 `SystemNoticeContext.tsx`), `useMinuteClock.ts`(1분마다 다시 그리는 현재 시각), `useIsMatchScheduled.ts`(예정 경기 판정. 관리자 예정 경기는 시작 시각에 바로 다시 판정)
 - `src/types/match.ts`: API JSON 응답 기준 경기 타입(`MatchInfo`, `MatchListResponse`)과 `getTeamResultScores`
 - `src/lib/`: API 호출(`api.ts`)·Supabase 클라이언트·도메인별 요청 함수·포맷터·오류 판정과 화면 문구(`errors.ts`의 `isNetworkError`·`getUserErrorMessage`, 불러오기 실패는 `err.message` 대신 이 문구), `src/utils/`: 평점(`dupr.ts`)·아바타 유틸
 - 도메인 타입은 `@pkpkdupr/shared/*`에서 import합니다. 웹 전용 응답 형태만 `src/types/`에 둡니다.
