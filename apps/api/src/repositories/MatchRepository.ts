@@ -4,10 +4,8 @@ import type {
   AdminMatchDeletionLog,
   AdminMatchEditLog,
   Match,
-  MatchFeedItem,
   MatchScore,
   MatchStatus,
-  MatchSessionSummary,
   ManagedMatchSession,
   Session,
 } from "@pkpkdupr/shared/match";
@@ -250,29 +248,6 @@ export const hydrateMatch = (record: any): Match => ({
   round: typeof record.round === "number" ? record.round : null,
   specialMatch: record.specialMatch ?? null,
 });
-
-const hydrateSessionSummary = (record: any): MatchSessionSummary => ({
-  id: record.id,
-  name: record.name,
-  date: new Date(record.date),
-  location:
-    typeof record.location === "string" && record.location.trim()
-      ? record.location.trim()
-      : "Court TBD",
-  status: record.status === "completed" ? "completed" : "created",
-  matchCount: record.matchCount,
-  participants: (record.participants ?? []).map((participant: any) => ({
-    id: participant.id,
-    username: participant.username,
-    avatarUrl: participant.avatarUrl ?? undefined,
-  })),
-  latestCreatedAt: new Date(record.latestCreatedAt),
-});
-
-const hydrateMatchFeedItem = (record: any): MatchFeedItem =>
-  record.kind === "session"
-    ? { kind: "session", session: hydrateSessionSummary(record.session) }
-    : { kind: "match", match: hydrateMatch(record.match) };
 
 export interface MatchRepositoryOptions {
   /**
@@ -1217,21 +1192,6 @@ export class MatchRepository {
 
     return {
       matches: result.matches.map(hydrateMatch),
-      total: result.total,
-    };
-  }
-
-  async findFeed(
-    page: number = 0,
-    limit: number = 20,
-    playerId?: string,
-  ): Promise<{ items: MatchFeedItem[]; total: number }> {
-    const result = await this.run(
-      () => db.matches.findFeed(page, limit, playerId || undefined),
-      500,
-    );
-    return {
-      items: result.items.map(hydrateMatchFeedItem),
       total: result.total,
     };
   }

@@ -1,4 +1,4 @@
-import type { Match, MatchFeedItem } from "@pkpkdupr/shared/match";
+import type { Match } from "@pkpkdupr/shared/match";
 import type { Player, PlayerRatingChangeLog } from "@pkpkdupr/shared/player";
 import request from "supertest";
 import {
@@ -559,90 +559,6 @@ describe("GET /api/players/:playerId/profile-summary", () => {
         (log: PlayerRatingChangeLog) => log.playerId,
       ),
     ).toEqual([opponent.id]);
-  });
-});
-
-describe("GET /api/match-feed", () => {
-  beforeEach(() => {
-    vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue(
-      undefined,
-    );
-    vi.spyOn(
-      AuthService.prototype,
-      "authenticateAccessToken",
-    ).mockResolvedValue(session);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("세션 요약과 세션이 없는 경기를 카드 단위 피드로 반환한다", async () => {
-    const sessionMatch: Match = {
-      ...match,
-      id: "match-session-001",
-      session: {
-        id: "Ssessn01",
-        name: "토요 오전 세션",
-        date: now,
-        location: "PKELO Court A",
-      },
-    };
-    const feedItems: MatchFeedItem[] = [
-      {
-        kind: "session",
-        session: {
-          id: "Ssessn01",
-          name: "토요 오전 세션",
-          date: now,
-          location: "PKELO Court A",
-          status: "completed",
-          matchCount: 2,
-          participants: [
-            { id: player.id, username: player.username, avatarUrl: "avatar-a" },
-            { id: "player-002", username: "other", avatarUrl: "avatar-b" },
-          ],
-          latestCreatedAt: now,
-        },
-      },
-      { kind: "match", match: { ...match, id: "match-no-session" } },
-    ];
-    const findFeed = vi
-      .spyOn(MatchRepository.prototype, "findFeed")
-      .mockResolvedValue({ items: feedItems, total: 2 });
-
-    const response = await request(app)
-      .get("/api/match-feed?page=1&limit=10&playerId=player-001")
-      .set("Authorization", "Bearer test-token");
-
-    expect(response.status).toBe(200);
-    expect(findFeed).toHaveBeenCalledWith(1, 10, player.id);
-    expect(response.body).toMatchObject({ total: 2 });
-    expect(response.body.items).toHaveLength(2);
-    expect(response.body.items[0]).toMatchObject({
-      kind: "session",
-      session: {
-        name: "토요 오전 세션",
-        status: "completed",
-        matchCount: 2,
-        participants: [
-          { id: player.id, username: player.username },
-          { id: "player-002", username: "other" },
-        ],
-      },
-    });
-    expect(response.body.items[1]).toMatchObject({
-      kind: "match",
-      match: { id: "match-no-session" },
-    });
-
-    expect(sessionMatch.session?.name).toBe("토요 오전 세션");
-  });
-
-  it("인증 토큰이 없으면 401을 반환한다", async () => {
-    const response = await request(app).get("/api/match-feed");
-
-    expect(response.status).toBe(401);
   });
 });
 

@@ -97,16 +97,6 @@ export const isWithinMatchEditWindow = (
 export const isMatchInProgress = (match: Pick<Match, "status">): boolean =>
   match.status === "created";
 
-export type MatchSessionStatus = "created" | "completed";
-
-export const getMatchSessionStatus = (
-  matchStatuses: readonly MatchStatus[],
-): MatchSessionStatus =>
-  matchStatuses.length > 0 &&
-  matchStatuses.every((status) => status === "completed")
-    ? "completed"
-    : "created";
-
 export interface Team {
   id: string;
   name: string;
@@ -163,17 +153,6 @@ export interface MatchSessionParticipant {
   id: string;
   username: string;
   avatarUrl?: string;
-}
-
-export interface MatchSessionSummary {
-  id: string;
-  name: string;
-  date: Date;
-  location: string;
-  status: MatchSessionStatus;
-  matchCount: number;
-  participants: MatchSessionParticipant[];
-  latestCreatedAt: Date;
 }
 
 /** 새로 저장하는 점수 목록을 검증한다. 점수는 정확히 MATCH_SCORE_COUNT개여야 한다. */
@@ -492,7 +471,3 @@ export type RecordedMatchResponse = Match & {
   /** 특수 매치 결과가 이 저장으로 처음 라이벌전 승리·연승 저지·최강자전 승리로 정해졌을 때의 큰 연출 데이터. 그 밖은 null */
   specialMatchCelebration: SpecialMatchCelebration | null;
 };
-
-export type MatchFeedItem =
-  | { kind: "match"; match: Match }
-  | { kind: "session"; session: MatchSessionSummary };

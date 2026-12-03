@@ -6,7 +6,7 @@
 
 - `src/index.ts`는 앱 생성, 공통 미들웨어(cors·json·`sensitiveResponseHeaders`·데이터 변경 신호), `GET /api/health`·`GET /api/ping`, 라우터 장착, `export { app }`, Node 기동(`recalculateDevMockRatings`·`startServer`)만 둔다.
 - 라우트는 경로 접두사별 도메인 라우터 `src/routes/*.ts`(관리자는 `src/routes/admin/*.ts`)에 두고, 새 라우트는 그 경로 접두사를 맡은 라우터에 추가한다.
-  - 파일과 경로 접두사가 대응한다: `me.ts` `/api/me`, `players.ts` `/api/players`, `matches.ts` `/api/matches`(`/api/match-feed`·`/api/special-match-preview` 포함), `matchSessions.ts` `/api/match-sessions`, `cron.ts` `/api/cron`.
+  - 파일과 경로 접두사가 대응한다: `me.ts` `/api/me`, `players.ts` `/api/players`, `matches.ts` `/api/matches`(`/api/special-match-preview` 포함), `matchSessions.ts` `/api/match-sessions`, `cron.ts` `/api/cron`.
   - 관리자 라우터는 `/api/admin/` 아래를 도메인별로 나눈다: `admin/players.ts` 회원·평점(`/api/admin/players`·`register`·`player-*-logs`·`ratings`), `admin/matches.ts` 경기(`/api/admin/matches`·`match-*-logs`·`diagnostics`), `admin/matchSessions.ts` 세션(`/api/admin/match-sessions`·`regular-session-skips`).
   - 예외로 랭킹·세션 리포트·기록·소식·일정·업적 보유자 조회(RankingService 계열 읽기 전용)는 `rankings.ts`, 세션 칭찬(`/api/match-sessions/:sessionId/praise`·`/api/me/session-praises/pending`)은 `sessionPraise.ts`에 모은다.
   - 한 라우터만 쓰는 헬퍼는 그 라우터 파일에 둔다.
@@ -60,7 +60,7 @@
 
 - `GET /api/matches`: `playerId`와 함께 `category=singles|doubles`로 분류 필터, 대진 예정 경기(`scheduled`) 제외
   - `playerId`가 있으면 경기마다 그 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 프로필 요약 `matches`도 같다. 웹 한 사람의 경기 목록이 경기별 평점 변화로 쓴다.
-- 경기 목록 정렬: `GET /api/matches`·`GET /api/match-feed`·세션 경기 목록은 기록 시각(`getMatchRecordedAt`, 완료 경기는 점수를 입력한 `completedAt`, 그 밖은 `matchStartsAt`) 최신순
+- 경기 목록 정렬: `GET /api/matches`·세션 경기 목록은 기록 시각(`getMatchRecordedAt`, 완료 경기는 점수를 입력한 `completedAt`, 그 밖은 `matchStartsAt`) 최신순
 - 경기 기록 `POST /api/matches`
   - 저장 전에 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 판정 실패면 null).
   - 평점 반영 뒤 `settleSpecialMatchForSavedMatch`로 결과를 정해 응답 `specialMatch.outcome`에 담고, 업적은 그 뒤 계산한다(리벤지 업적이 결과를 읽음).
@@ -110,7 +110,6 @@
   - `/api/matches/:matchId`보다 먼저 등록, 대진 예정 경기 제외.
   - `winStreaks`는 참가자 중 지금 연승(랭킹 `winStreak`과 같은 규칙)이 `WIN_STREAK_MIN` 이상인 정회원의 선수 id → 연승 수이고, 없으면 빈 객체다.
   - 연승은 완료 경기 결과만 읽어 센다. 못 읽으면 `winStreaks`만 빈 객체로 응답하고, 진행 중 경기가 없으면 읽지 않는다.
-- `GET /api/match-feed`: 대진 예정 경기 제외
 - 세션 조회 API
 
 ## 세션
