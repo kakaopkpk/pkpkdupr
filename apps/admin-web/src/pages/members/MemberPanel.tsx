@@ -91,6 +91,9 @@ export const MemberPanel: React.FC<{
     .filter(Boolean)
     .join(" · ");
 
+  // 비활성이면 로그인이 막혀 서버도 거절한다
+  const statusChangeBlocked = isSelf && !inactive;
+
   const requestStatusChange = () => {
     const nextStatus = inactive ? "active" : "inactive";
     requestConfirm({
@@ -200,10 +203,17 @@ export const MemberPanel: React.FC<{
               <span className="text-pk-13 text-pk-sub">
                 상태 · <span className="font-semibold text-pk-ink">{inactive ? "비활성" : "활성"}</span>
               </span>
-              <Button variant="outline" onClick={requestStatusChange}>
+              <Button
+                variant="outline"
+                disabled={statusChangeBlocked}
+                onClick={requestStatusChange}
+              >
                 {inactive ? "활성화" : "비활성으로 바꾸기"}
               </Button>
             </div>
+            {statusChangeBlocked && (
+              <FieldHint>내 계정은 비활성으로 바꿀 수 없어요.</FieldHint>
+            )}
             <FieldHint>
               비활성이면 로그인할 수 없고 랭킹·선수 목록에서 빠져요. 다시 활성화하면 원래
               비밀번호로 로그인해요.

@@ -72,6 +72,23 @@ describe("MatchRepository.deleteSession 정기 쉬는 날", () => {
   });
 });
 
+describe("MatchRepository.deleteSession 잠금", () => {
+  it("세션 행을 FOR UPDATE로 잠근 뒤 경기 수를 센다", async () => {
+    const { repository, statements } = createRepository({
+      session: { id: "Sregular", regular_date_key: null, auto_created: false },
+    });
+
+    await expect(repository.deleteSession("Sregular")).resolves.toBe(true);
+
+    const lockIndex = statements.findIndex(
+      (s) => s.sql.includes("FROM match_sessions") && s.sql.includes("FOR UPDATE"),
+    );
+    const countIndex = statements.findIndex((s) => s.sql.includes("COUNT(*)"));
+    expect(lockIndex).toBe(0);
+    expect(countIndex).toBeGreaterThan(lockIndex);
+  });
+});
+
 describe("MatchRepository.addRegularSessionCancellation", () => {
   it("그날 자동 정기 세션만 찾아 지운다", async () => {
     const { repository, statements } = createRepository({

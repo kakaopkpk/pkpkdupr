@@ -18,6 +18,8 @@ export interface NextSessionCardProps {
   pendingAction: ParticipationAction | null;
   onJoin: () => void;
   onLeave: () => void;
+  /** 내가 이 세션 진행 중 경기에 있으면 참여 취소를 막는다 */
+  isPlaying: boolean;
   onOpenParticipants: () => void;
   /** 카드 빈 곳을 누르면(버튼 제외). 세션 상세 열기 */
   onPress: () => void;
@@ -35,6 +37,7 @@ const NextSessionCard: React.FC<NextSessionCardProps> = ({
   pendingAction,
   onJoin,
   onLeave,
+  isPlaying,
   onOpenParticipants,
   onPress,
   className,
@@ -53,6 +56,7 @@ const NextSessionCard: React.FC<NextSessionCardProps> = ({
       pendingAction={pendingAction}
       onJoin={onJoin}
       onLeave={onLeave}
+      isPlaying={isPlaying}
     />
   </SessionBlueCard>
 );

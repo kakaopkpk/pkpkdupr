@@ -173,7 +173,7 @@
       - 움직임은 `rulesGuide.css`(카드 `scope` 범위 안에서만 걸림, 한 카드는 한 주기)다. 위에서 본 코트·사진 그림은 `.pk-rules-cN` 범위(N은 장 번호가 아닌 범위 이름), 장면 방식 그림은 `.g2`(장면·캡션·줄 강조·진행 막대), 옆에서 본 그림의 공·사람·패들은 `.g3`와 `k` 접두 클래스다. 지금 카드가 아니면 `.pk-rules-paused`로 멈추고, 지금 카드가 되면 그림을 다시 그려 처음부터 재생한다. 움직임 줄이기면 카드의 `stillSeconds` 장면에서 멈춘다.
       - 공 경로·링 keyframes는 디자인 확정본 생성 스크립트로 만든 값이라 손으로 고치지 않는다.
       - 공 경로 애니메이션은 `linear`다. 약 0.1초 간격 keyframes에 기본 `ease`가 걸리면 점마다 공이 멈춰 끊겨 보인다.
-  - 탭 전용 조각: `home/`, `schedule/`, `records/`(세션 리포트 조각 `SessionReportParts`는 일정 탭·세션 상세·홈이 같이 씀, 끝난 세션·세션 없는 경기 카드 `RecordCards`), `ranking/`. 세션 블루 카드 틀·참여 버튼 `session/SessionBlueCard`(오른쪽 위 피클볼 장식 `session/PickleballIllustration`, 첫 줄은 종류 칩 "정기"/"회원"/"대회"와 남은 날 `getSessionDDayLabel`("D-1"·오늘이면 "D-Day"), 참여 중이면 "✓ 참여 중 … 취소" 버튼 하나, 진행 중 세션 카드 `LiveSessionCard`)는 홈 다음 세션·진행 중 세션 카드와 일정 탭 세션 카드가 같이 씀
+  - 탭 전용 조각: `home/`, `schedule/`, `records/`(세션 리포트 조각 `SessionReportParts`는 일정 탭·세션 상세·홈이 같이 씀, 끝난 세션·세션 없는 경기 카드 `RecordCards`), `ranking/`. 세션 블루 카드 틀·참여 버튼 `session/SessionBlueCard`(오른쪽 위 피클볼 장식 `session/PickleballIllustration`, 첫 줄은 종류 칩 "정기"/"회원"/"대회"와 남은 날 `getSessionDDayLabel`("D-1"·오늘이면 "D-Day"), 참여 중이면 "✓ 참여 중 … 취소" 버튼 하나(내가 그 세션 진행 중 경기에 있으면 꺼짐, 서버도 409), 진행 중 세션 카드 `LiveSessionCard`)는 홈 다음 세션·진행 중 세션 카드와 일정 탭 세션 카드가 같이 씀
     - `session.kind`가 대회면 카드 안에서 남색 바탕·금색 "트로피 + 대회" 칩·연한 트로피 장식 `session/TrophyIllustration`으로 그린다.
     - 선택 `onPress`는 카드 빈 곳(안의 버튼 제외) 누르기다.
     - `onOpenParticipants`를 생략하면 참여자 줄은 누를 수 없다.

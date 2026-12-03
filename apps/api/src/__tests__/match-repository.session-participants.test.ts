@@ -244,6 +244,17 @@ describe("MatchRepository.create 세션 참여자", () => {
     expect(transaction.close).toHaveBeenCalled();
   });
 
+  it("세션 행을 FOR SHARE로 잠그며 읽은 뒤 참여자·경기를 넣는다", async () => {
+    const { repository, statements, indexOf } = createRepository(existingSession);
+
+    await repository.create(createInput());
+
+    const lockIndex = indexOf(/SELECT id FROM match_sessions/);
+    expect(statements[lockIndex]!.sql).toMatch(/FOR SHARE/);
+    expect(indexOf(PARTICIPANT_INSERT)).toBeGreaterThan(lockIndex);
+    expect(indexOf(/INSERT INTO matches/)).toBeGreaterThan(lockIndex);
+  });
+
   it("세션 행이 없으면 같은 트랜잭션에서 만든 뒤 참여자를 넣는다", async () => {
     const { repository, indexOf } = createRepository();
 
@@ -296,6 +307,20 @@ describe("MatchRepository.createCompletedBatch 세션 참여자", () => {
     ).toEqual(["player-a", "player-b", "player-c"]);
     expect(client.execute).not.toHaveBeenCalled();
     expect(transaction.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("세션 행을 FOR SHARE로 잠그며 읽은 뒤 경기를 넣는다", async () => {
+    const { repository, statements, indexOf } = createRepository((statement) =>
+      /SELECT id FROM match_sessions/.test(statement.sql)
+        ? { rows: [{ id: SESSION_ID }], rowsAffected: 0 }
+        : undefined,
+    );
+
+    await repository.createCompletedBatch([createInput({ id: "Mmatch01" })]);
+
+    const lockIndex = indexOf(/SELECT id FROM match_sessions/);
+    expect(statements[lockIndex]!.sql).toMatch(/FOR SHARE/);
+    expect(indexOf(/INSERT INTO matches/)).toBeGreaterThan(lockIndex);
   });
 
   it("세션 없는 경기도 한 트랜잭션으로 저장하고 참여자는 넣지 않는다", async () => {
@@ -410,6 +435,48 @@ describe("MatchRepository.updateMetadata 세션 참여자", () => {
     ).rejects.toThrow("세션을 찾을 수 없습니다.");
 
     expect(indexOf(/UPDATE matches/)).toBe(-1);
+    expect(transaction.commit).not.toHaveBeenCalled();
+    expect(transaction.close).toHaveBeenCalled();
+  });
+});
+
+describe("MatchRepository.createInProgressMatches 세션 잠금", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const inProgressInput = () =>
+    createInput({ status: "created", scores: [], completedAt: null });
+
+  it("진행 중 경기 잠금 뒤 세션 행을 FOR SHARE로 잠그며 읽고 참여자·경기를 넣는다", async () => {
+    const { repository, statements, indexOf, transaction } = createRepository(
+      (statement) =>
+        /SELECT id FROM match_sessions/.test(statement.sql)
+          ? { rows: [{ id: SESSION_ID }], rowsAffected: 0 }
+          : undefined,
+    );
+
+    await repository.createInProgressMatches([inProgressInput()], NOW);
+
+    const advisoryIndex = indexOf(/pg_advisory_xact_lock/);
+    const lockIndex = indexOf(/SELECT id FROM match_sessions/);
+    expect(statements[lockIndex]!.sql).toMatch(/FOR SHARE/);
+    expect(statements[lockIndex]!.args).toEqual([SESSION_ID]);
+    expect(lockIndex).toBeGreaterThan(advisoryIndex);
+    expect(indexOf(PARTICIPANT_INSERT)).toBeGreaterThan(lockIndex);
+    expect(indexOf(/INSERT INTO matches/)).toBeGreaterThan(lockIndex);
+    expect(transaction.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("잠그며 읽은 세션이 없으면 아무것도 쓰지 않고 실패한다", async () => {
+    const { repository, indexOf, transaction } = createRepository();
+
+    await expect(
+      repository.createInProgressMatches([inProgressInput()], NOW),
+    ).rejects.toThrow("세션을 찾을 수 없습니다.");
+
+    expect(indexOf(PARTICIPANT_INSERT)).toBe(-1);
+    expect(indexOf(/INSERT INTO matches/)).toBe(-1);
     expect(transaction.commit).not.toHaveBeenCalled();
     expect(transaction.close).toHaveBeenCalled();
   });

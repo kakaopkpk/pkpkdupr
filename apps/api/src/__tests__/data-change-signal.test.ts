@@ -56,8 +56,11 @@ describe("resolveDataChangeKinds", () => {
     ["DELETE", "/API/ME/AVATAR/", ["players"]],
     ["POST", "/api/admin/register", ["players"]],
     ["PATCH", "/api/admin/players/P1/gender", ["players"]],
-    ["PATCH", "/api/admin/players/P1/status", ["players", "ratings", "achievements"]],
-    ["POST", "/api/admin/players/P1/promote", ["players", "ratings", "achievements"]],
+    ["POST", "/api/admin/players/P1/password-reset", ["players"]],
+    ["PATCH", "/api/admin/players/P1/status", ["players", "ratings", "achievements", "sessions", "matches"]],
+    ["POST", "/api/admin/players/P1/promote", ["players", "ratings", "achievements", "sessions", "matches"]],
+    ["DELETE", "/api/admin/players/P1", ["players", "sessions", "matches"]],
+    ["PATCH", "/api/admin/players/P1/username", ["players", "sessions", "matches"]],
     ["POST", "/api/admin/players/P1/official-dupr", ["matches", "ratings", "achievements"]],
     ["POST", "/api/admin/ratings/recalculate", ["matches", "ratings", "achievements"]],
   ])("%s %s는 정한 종류를 보낸다", (method, path, kinds) => {

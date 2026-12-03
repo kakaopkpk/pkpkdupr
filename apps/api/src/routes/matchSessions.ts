@@ -340,13 +340,14 @@ matchSessionsRouter.post(
         | undefined;
       const excludedPlayerIds = parseExcludedPlayerIds(body?.excludedPlayerIds);
 
-      // 시작 시각은 진행 중 만료(2시간)·24시간 수정 기한·정기 세션 판정의 기준이라 서버 now로 정한다.
-      const now = new Date();
-      await matchRepository.cleanupExpired(now);
+      await matchRepository.cleanupExpired(new Date());
 
       const response = await matchRepository.withRecommendedMatchStartLock(
         sessionId,
         async (): Promise<StartRecommendedMatchesResponse> => {
+          // 시작 시각은 진행 중 만료(2시간)·24시간 수정 기한·정기 세션 판정의 기준이라 서버 now로 정한다.
+          // 잠금을 얻은 뒤에 잡아야, 앞 요청이 만든 경기(앞 요청의 now로 시작)를 진행 중으로 보고 시작 기록도 시간 순서대로 덮어쓴다.
+          const now = new Date();
           const requestedSession =
             await matchRepository.findSessionById(sessionId);
           if (!requestedSession) {
@@ -621,6 +622,18 @@ matchSessionsRouter.delete(
       const now = new Date();
       await matchRepository.cleanupExpired(now);
       await requireOpenSessionForParticipants(sessionId, now);
+      const inProgressMatches = await matchRepository.findInProgress(now);
+      const isPlayingInSession = inProgressMatches.some(
+        (match) =>
+          match.session?.id === sessionId &&
+          getTeamPlayerIds(match.teams).includes(playerId),
+      );
+      if (isPlayingInSession) {
+        throw new MatchSessionRequestError(
+          "경기 중에는 참여를 취소할 수 없어요.",
+          409,
+        );
+      }
       await matchRepository.removeSessionParticipant(sessionId, playerId);
       res.json(await requireMatchSessionDetail(sessionId, now));
     } catch (err) {

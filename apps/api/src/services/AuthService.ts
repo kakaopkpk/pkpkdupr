@@ -1315,6 +1315,13 @@ export class AuthService {
     nextStatus: PlayerStatus,
     changedByPlayerId: string,
   ): Promise<{ player: Player; log: PlayerStatusChangeLog | null }> {
+    // 비활성이면 로그인이 막혀, 관리자가 자기 자신을 바꾸면 되돌릴 사람이 없을 수 있다
+    if (nextStatus === "inactive" && playerId === changedByPlayerId) {
+      throw new AccountRequestError(
+        400,
+        "자기 자신은 비활성으로 바꿀 수 없어요.",
+      );
+    }
     const stored = await this.getStoredPlayerById(playerId);
     if (!stored) {
       throw new Error("사용자를 찾을 수 없습니다.");
@@ -2012,11 +2019,15 @@ export class AuthService {
         return { log, recalculation, ratingChangeLogs };
       });
 
-    await this.refreshPlayerRatingChartProjections(
-      recalculation.perMatchChanges.flatMap((change) =>
+    // 평점 반영 경기가 모두 사라진 회원은 경기별 변경에 없으므로, 평점이 바뀐 회원도 함께 다시 만든다
+    await this.refreshPlayerRatingChartProjections([
+      ...recalculation.perMatchChanges.flatMap((change) =>
         change.players.map((player) => player.playerId),
       ),
-    );
+      ...this.buildOfficialDuprImpacts(recalculation).map(
+        (impact) => impact.playerId,
+      ),
+    ]);
     const recalculated = await this.getStoredPlayerById(stored.id);
 
     return {
@@ -2070,13 +2081,12 @@ export class AuthService {
         return { snapshotRestore, ratingChangeLogs, perMatchLogs };
       });
 
-    await this.refreshPlayerRatingChartProjections(
-      perMatchLogs.length > 0
-        ? perMatchLogs.map((log) => log.playerId)
-        : ratingChangeLogs.length > 0
-          ? ratingChangeLogs.map((log) => log.playerId)
-          : impacts.map((impact) => impact.playerId),
-    );
+    // 마지막 평점 반영 경기가 지워진 회원은 경기별 로그에 없으므로, 평점이 바뀐 회원(impacts)도 함께 다시 만든다
+    await this.refreshPlayerRatingChartProjections([
+      ...perMatchLogs.map((log) => log.playerId),
+      ...ratingChangeLogs.map((log) => log.playerId),
+      ...impacts.map((impact) => impact.playerId),
+    ]);
 
     return {
       ratingChangeLogs,

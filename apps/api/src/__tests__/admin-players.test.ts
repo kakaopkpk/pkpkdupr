@@ -278,6 +278,26 @@ describe("DELETE /api/admin/players/:playerId", () => {
   });
 });
 
+describe("PATCH /api/admin/players/:playerId/status", () => {
+  const patchStatus = (playerId: string, status: string) =>
+    request(app)
+      .patch(`/api/admin/players/${playerId}/status`)
+      .set("Authorization", "Bearer token")
+      .send({ status });
+
+  it("자기 자신을 비활성으로 바꾸면 400이고 DB를 건드리지 않는다", async () => {
+    const updateStatus = vi.spyOn(db.players, "updateStatus");
+
+    const response = await patchStatus(admin.id, "inactive");
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: "자기 자신은 비활성으로 바꿀 수 없어요.",
+    });
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+});
+
 describe("PlayerRepository.deletePlayerWithoutMatches", () => {
   const createRepository = (options: {
     playerRows?: Record<string, unknown>[];

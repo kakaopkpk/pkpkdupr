@@ -7,7 +7,7 @@ import {
 } from "@pkpkdupr/shared/match";
 import type { AdminPlayer } from "@pkpkdupr/shared/player";
 import { deleteMatchAsAdmin, updateMatch } from "../../api/matches";
-import { isClientError } from "../../api/client";
+import { ApiError, isClientError } from "../../api/client";
 import { Button } from "../../components/ui/Button";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { DetailPanel, PanelSection } from "../../components/ui/DetailPanel";
@@ -349,7 +349,17 @@ export const MatchCorrectionPanel: React.FC<{
         confirmLabel="지우기"
         onClose={() => setConfirmingDelete(false)}
         onConfirm={async () => {
-          await deleteMatchAsAdmin(match.id);
+          try {
+            await deleteMatchAsAdmin(match.id);
+          } catch (err) {
+            // 500은 경기는 지워지고 평점 재계산만 실패한 경우라, 지운 것으로 처리하고 서버 문구를 보인다
+            if (err instanceof ApiError && err.status === 500) {
+              onDeleted();
+              showToast(err.message);
+              return;
+            }
+            throw err;
+          }
           onDeleted();
         }}
       />
