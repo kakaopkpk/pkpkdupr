@@ -126,6 +126,7 @@ describe("세션 변경의 구글 캘린더 반영", () => {
       async (playerId) => [member, guest].find((p) => p.id === playerId),
     );
     vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue();
+    vi.spyOn(MatchRepository.prototype, "findInProgress").mockResolvedValue([]);
     currentSession = makeSession();
     vi.spyOn(MatchRepository.prototype, "findSessionById").mockImplementation(
       async (sessionId) =>
