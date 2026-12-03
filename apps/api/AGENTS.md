@@ -81,7 +81,7 @@
   - 선택적 `expectedUpdatedAt`이 서버 `updatedAt`과 다르면 409.
   - 대진 예정 경기(`scheduled`)에 점수를 넣으면 진행 중 경기 첫 점수와 같은 규칙으로 completed가 되고, 수정 기록(`match_edit_logs`)은 남기지 않는다.
   - 대진 예정 경기에 바로 점수를 넣는 것은 관리자만 한다. 회원이면 409, `POST /api/matches/:matchId/start`로 시작한 뒤 넣는다.
-  - 이미 completed인 경기를 고치면 같은 트랜잭션에서 수정 전·후 스냅샷을 `match_edit_logs`에 남긴다(관리자 수정 포함). 진행 중 경기의 첫 점수 입력과 종류·이름·장소·팀·점수·세션·경기 시각이 그대로인 저장은 남기지 않는다.
+  - 이미 completed인 경기를 고치면 같은 트랜잭션에서 수정 전·후 스냅샷을 `match_edit_logs`에 남긴다(관리자 수정 포함). 진행 중 경기의 첫 점수 입력과 종류·이름·장소·팀·점수·세션·경기 시각이 그대로인 저장(팀 안 선수 순서만 바뀐 저장 포함, `getMatchEditFields`)은 남기지 않는다.
   - 특수 매치(`specialMatch`)는 처음 completed가 되거나(첫 점수·관리자 정정) completed 경기를 고칠 때마다(승패가 같아도) 평점 반영·재계산 뒤 `SpecialMatchService.settleSpecialMatch`로 `outcome`을 정해 저장한다(`updated_at`은 그대로). 규칙은 루트 `AGENTS.md` "특수 매치".
     - 평점 잠금 밖에서 반영 직후 랭킹을 다시 읽어 정한다. 판정이 실패해도 응답은 200이고 결과는 그대로 둔다.
     - 결과가 null로 남은 completed 경기도 다음 수정 때 채운다(승패가 안 갈리면 그대로 null). 바뀐 결과는 저장하되 큰 연출은 결과가 처음 정해질 때만 싣는다.
@@ -176,6 +176,7 @@
     - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
 - 참여자 한 명씩 추가 `POST /api/match-sessions/:sessionId/participants`·삭제 `DELETE /api/match-sessions/:sessionId/participants/:playerId`
   - 활성 회원 누구나·대리 가능(게스트는 본인만), 오늘·미래 세션만(지난 세션 403), 멱등.
+  - 삭제는 그 선수가 그 세션의 진행 중 경기(점수 없는 created, 시작했고 만료 전)에 있으면 409 "경기 중에는 참여를 취소할 수 없어요."다. 다른 세션 경기 중이면 빠질 수 있다.
 - 게스트 추가 `POST /api/match-sessions/:sessionId/guests` `{ username }`
   - 그 아이디로 게스트를 만들고 세션 참여자로 넣어 201 `Player`.
   - 같은 아이디로 Auth 계정(임시 비밀번호 `ADMIN_ISSUED_PASSWORD`, 첫 로그인 비밀번호 변경 강제)을 함께 만든다. DB 저장이 실패하면 만든 Auth 사용자를 지운다.
@@ -362,6 +363,7 @@
   - 마지막 앱 진입 시각 `lastActiveAt`(`GET /api/me` 기록, 들어온 적 없으면 null)
 - 경기 없는 회원 삭제 `DELETE /api/admin/players/:playerId`
 - 성별·상태 변경 `PATCH /api/admin/players/:playerId/gender|status`
+  - 요청자 본인을 `inactive`로 바꾸면 400 "자기 자신은 비활성으로 바꿀 수 없어요."다(관리자가 한 명이면 되돌릴 사람이 없음). 다른 관리자는 바꿀 수 있다.
 - 생성·상태 감사 로그 `GET /api/admin/player-creation-logs`·`player-status-logs`
 - 회원 추가 `POST /api/admin/register`
 - 비밀번호 초기화 `POST /api/admin/players/:playerId/password-reset`: 게스트도 되고, 계정이 없으면 새로 만들어 연결한다
