@@ -4,7 +4,7 @@ import { RULES_GUIDE_CARD_COUNT } from "@pkpkdupr/shared/rulesGuide";
 /**
  * 회원별 본 안내 카드 번호(0부터) 배열(JSON) 키의 앞부분. 실제 키는 뒤에 `:<회원 id>`를 붙인다(rulesGuideSeenStorageKey).
  * 회원 id가 붙지 않은 이 키 자체는 기기 단위로 남기던 옛 기록이며, 처음 기록을 읽는 회원에게 옮기고 지운다.
- * 업적 모범생을 넣으며 키를 바꿔 그 전 기록(LEGACY_STORAGE_KEYS)은 읽지 않고 모두 처음부터 센다
+ * 그보다 앞선 키(LEGACY_STORAGE_KEYS)의 기록은 읽지 않는다
  */
 export const RULES_GUIDE_SEEN_STORAGE_KEY = "pkpkdupr:rules-guide-seen-v2";
 /** 회원별 홈 규칙 안내 카드를 X로 닫았으면 "1"인 키의 앞부분. 쓰임은 RULES_GUIDE_SEEN_STORAGE_KEY와 같다 */
