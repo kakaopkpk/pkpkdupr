@@ -143,7 +143,7 @@
   },
   "apps/api/src/repositories/MatchRepository.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 14
+      "count": 11
     }
   },
   "apps/api/src/services/AuthService.ts": {
@@ -389,9 +389,6 @@
     }
   },
   "apps/web/src/context/AuthContext.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-refresh/only-export-components": {
       "count": 2
     }

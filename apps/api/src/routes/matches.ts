@@ -22,6 +22,7 @@ import {
 } from "@pkpkdupr/shared/match";
 import {
   DEFAULT_MATCH_LOCATION,
+  EXPIRED_IN_PROGRESS_MATCH_MESSAGE,
   isInProgressMatchExpired,
   isRegularSessionTime,
   isSessionOnToday,
@@ -410,7 +411,7 @@ const findNewAchievementsForSavedMatch = (
   after: readonly AchievementMatch[],
 ): EarnedAchievement[] => {
   // 수정 전 평점 로그는 재계산으로 덮어써져 없으므로, 이미 완료였던 경기는 지금 평점을 그대로 붙인다.
-  // 그래서 완료 경기 수정으로는 평점 업적·언더독이 새 업적으로 나오지 않는다(미확인 업적 조회로 축하한다).
+  // 그래서 완료 경기 수정으로는 평점 업적·도전자가 새 업적으로 나오지 않는다(미확인 업적 조회로 축하한다).
   const saved = after.find((candidate) => candidate.id === match.id);
   // 저장 전 경기의 세션 표시(개근상 정기·출사표 대회)는 저장 후 목록의 같은 세션 값으로 맞춘다
   const sessionById = new Map(
@@ -523,24 +524,6 @@ matchesRouter.get("/api/matches", async (req, res) => {
     }
 
     res.json(result);
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
-  }
-});
-
-matchesRouter.get("/api/match-feed", async (req, res) => {
-  try {
-    const decoded = await getAuthPayload(req, res);
-    if (!decoded) {
-      return;
-    }
-
-    const page = Number(req.query.page ?? 0);
-    const limit = Number(req.query.limit ?? 20);
-    const playerId =
-      typeof req.query.playerId === "string" ? req.query.playerId : undefined;
-    await matchRepository.cleanupExpired();
-    res.json(await matchRepository.findFeed(page, limit, playerId));
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
@@ -963,9 +946,14 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
     const now = new Date();
     await matchRepository.cleanupExpired(now);
     const existing = await matchRepository.findById(matchId);
-    // 정리가 실패해 남아 있어도 만료된 진행 중 경기는 없는 경기로 본다.
-    if (!existing || isExpiredInProgressMatch(existing, now)) {
+    if (!existing) {
       return res.status(404).json({ error: "매치를 찾을 수 없습니다." });
+    }
+    // 정리가 실패해 남아 있어도 만료된 진행 중 경기는 없는 경기로 보되, 남아 있으니 이유를 알린다.
+    if (isExpiredInProgressMatch(existing, now)) {
+      return res
+        .status(404)
+        .json({ error: EXPIRED_IN_PROGRESS_MATCH_MESSAGE });
     }
     if (
       expectedUpdatedAt &&

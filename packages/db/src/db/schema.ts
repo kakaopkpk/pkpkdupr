@@ -44,7 +44,7 @@ export const players = pgTable("players", {
   /** 게스트만 null이다. 정회원 성별 필수는 api가 검사한다 */
   gender: varchar("gender", { length: 8 }),
   status: varchar("status", { length: 32 }).notNull(),
-  /** 회원이 세션에서 추가한 게스트. Auth 계정 없이 active로 만든다 */
+  /** 회원이 세션에서 추가한 비회원. active로 만들고 Auth 계정도 함께 만든다(계정이 없는 게스트는 관리자 비밀번호 초기화로 받는다) */
   isGuest: boolean("is_guest").notNull().default(false),
   /** 게스트를 추가한 회원과 세션. 정회원은 null이다 */
   guestAddedByPlayerId: id("guest_added_by_player_id"),
@@ -174,7 +174,7 @@ export const matches = pgTable("matches", {
   ratingExcluded: boolean("rating_excluded").notNull().default(false),
   /** 대회 대진 라운드(1부터). 대진 경기만 값이 있고, status가 scheduled면 반드시 있다 */
   round: integer("round"),
-  /** 경기 시작 때 판정한 특수 매치. 추천 카드·한 판 더로 시작한 경기만 값이 있고 그 밖은 null이다 */
+  /** 경기 시작 때 판정한 특수 매치. 회원이 기록·시작한 경기는 모두 판정해 저장하고, 관리자 생성·일괄 등록·대진 경기는 null이다 */
   specialMatch: jsonb("special_match").$type<SpecialMatch>(),
   createdAt: unixTimestamp("created_at").notNull(),
   updatedAt: unixTimestamp("updated_at").notNull(),

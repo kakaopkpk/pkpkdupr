@@ -1,8 +1,6 @@
 import type {
   Match,
-  MatchFeedItem,
   MatchScore,
-  MatchSessionSummary,
   MatchStatus,
   ManagedMatchSession,
   Session,
@@ -12,7 +10,6 @@ import type {
 } from "@pkpkdupr/shared/match";
 import {
   getMatchEditFields,
-  getMatchSessionStatus,
   validateMatchScores,
 } from "@pkpkdupr/shared/match";
 import {
@@ -166,7 +163,7 @@ export interface CompletedMatchOutcome {
   /** 팀별 선수 id. [0]=팀 A, [1]=팀 B */
   teamPlayerIds: [string[], string[]];
   scores: MatchScore[];
-  /** 게스트가 낀 경기. 평점에 묶인 계산(순위 변동 기준 세션·평점 업적 경기 수·언더독)에서만 뺀다 */
+  /** 게스트가 낀 경기. 평점에 묶인 계산(순위 변동 기준 세션·평점 업적 경기 수·도전자)에서만 뺀다 */
   ratingExcluded: boolean;
   /** 정기 세션 경기인지(개근상 업적). 테스트 데이터처럼 없으면 정기 세션이 아니다 */
   regularSession?: boolean;
@@ -1558,102 +1555,6 @@ export class MatchRepository {
         completedMatchCount: Number(row.completed_match_count),
         latestLegacyMatchStartsAt: Number(row.latest_legacy_match_starts_at),
       })),
-    };
-  }
-
-  async findFeed(
-    page: number = 0,
-    limit: number = 20,
-    playerId?: string,
-  ): Promise<{ items: MatchFeedItem[]; total: number }> {
-    // 대진 예정 경기는 피드에 넣지 않는다(예정 경기만 있는 세션도 피드에 나오지 않는다)
-    const allMatches = (await this.loadAllMatches()).filter(
-      (match) => match.status !== "scheduled",
-    );
-    const sessionSummaries = this.buildSessionSummaries(allMatches);
-    const registeredParticipants = await this.db
-      .select()
-      .from(matchSessionParticipants)
-      .orderBy(matchSessionParticipants.id);
-    const registeredPlayerRecords = await this.db.select().from(players);
-    const registeredPlayerById = new Map<string, Player>(
-      registeredPlayerRecords.map((player: StoredPlayer) => [
-        player.id,
-        toPublicPlayer(player),
-      ]),
-    );
-    const sessionParticipantIds = new Map<string, Set<string>>();
-    for (const match of allMatches) {
-      const sessionKey = this.getSessionKey(match);
-      if (!sessionKey) continue;
-
-      const participantIds = sessionParticipantIds.get(sessionKey) ?? new Set();
-      for (const team of match.teams) {
-        for (const participant of team.players) {
-          participantIds.add(participant.id);
-        }
-      }
-      sessionParticipantIds.set(sessionKey, participantIds);
-    }
-    for (const registration of registeredParticipants) {
-      const participantIds =
-        sessionParticipantIds.get(registration.sessionId) ?? new Set<string>();
-      participantIds.add(registration.playerId);
-      sessionParticipantIds.set(registration.sessionId, participantIds);
-
-      const summary = sessionSummaries.get(registration.sessionId);
-      const player = registeredPlayerById.get(registration.playerId);
-      if (
-        summary &&
-        player &&
-        !summary.participants.some(
-          (participant) => participant.id === registration.playerId,
-        )
-      ) {
-        summary.participants.push({
-          id: player.id,
-          username: player.username,
-          avatarUrl: player.avatarUrl,
-        });
-      }
-    }
-    for (const summary of sessionSummaries.values()) {
-      summary.participants.sort(
-        (left, right) =>
-          Number(Boolean(right.avatarUrl)) - Number(Boolean(left.avatarUrl)),
-      );
-    }
-    const seenSessionKeys = new Set<string>();
-    const feedItems: MatchFeedItem[] = [];
-
-    for (const match of allMatches) {
-      const sessionKey = this.getSessionKey(match);
-      if (!sessionKey) {
-        if (!playerId || this.isPlayerInMatch(match, playerId)) {
-          feedItems.push({ kind: "match", match });
-        }
-        continue;
-      }
-
-      if (seenSessionKeys.has(sessionKey)) {
-        continue;
-      }
-      seenSessionKeys.add(sessionKey);
-
-      const summary = sessionSummaries.get(sessionKey);
-      if (
-        summary &&
-        (!playerId ||
-          sessionParticipantIds.get(sessionKey)?.has(playerId))
-      ) {
-        feedItems.push({ kind: "session", session: summary });
-      }
-    }
-
-    const start = page * limit;
-    return {
-      items: feedItems.slice(start, start + limit),
-      total: feedItems.length,
     };
   }
 
@@ -3623,97 +3524,6 @@ export class MatchRepository {
         specialMatch: match.specialMatch ?? null,
       } as Match & { sessionName?: string };
     });
-  }
-
-  private async loadAllMatches(): Promise<Match[]> {
-    const storedMatches = await this.db
-      .select()
-      .from(matches)
-      .orderBy(
-        matchRecordedAtDesc,
-        desc(matches.createdAt),
-        desc(matches.id),
-      );
-    return await this.hydrateMatches(storedMatches);
-  }
-
-  private getSessionKey(match: Match): string | null {
-    return match.session?.id ?? null;
-  }
-
-  private isPlayerInMatch(match: Match, playerId: string) {
-    return match.teams.some((team) =>
-      team.players.some((player) => player.id === playerId),
-    );
-  }
-
-  private buildSessionSummaries(matchesToGroup: Match[]) {
-    const summaries = new Map<
-      string,
-      Omit<MatchSessionSummary, "status"> & {
-        participantIds: Set<string>;
-        matchStatuses: MatchStatus[];
-      }
-    >();
-
-    for (const match of matchesToGroup) {
-      const key = this.getSessionKey(match);
-      if (!key || !match.session?.name) {
-        continue;
-      }
-
-      const existing = summaries.get(key);
-      const summary =
-        existing ?? {
-          id: match.session.id,
-          name: match.session.name.trim(),
-          date: match.session.date,
-          location: match.session.location,
-          matchCount: 0,
-          participants: [],
-          latestCreatedAt: match.createdAt,
-          participantIds: new Set<string>(),
-          matchStatuses: [],
-        };
-
-      summary.matchCount += 1;
-      summary.matchStatuses.push(match.status);
-      if (match.createdAt > summary.latestCreatedAt) {
-        summary.latestCreatedAt = match.createdAt;
-      }
-      for (const team of match.teams) {
-        for (const player of team.players) {
-          if (summary.participantIds.has(player.id)) {
-            continue;
-          }
-          summary.participantIds.add(player.id);
-          summary.participants.push({
-            id: player.id,
-            username: player.username,
-            avatarUrl: player.avatarUrl,
-          });
-        }
-      }
-      summary.participants.sort(
-        (left, right) =>
-          Number(Boolean(right.avatarUrl)) - Number(Boolean(left.avatarUrl)),
-      );
-      summaries.set(key, summary);
-    }
-
-    return new Map(
-      [...summaries.entries()].map(([key, summary]) => {
-        const {
-          participantIds: _participantIds,
-          matchStatuses,
-          ...session
-        } = summary;
-        return [
-          key,
-          { ...session, status: getMatchSessionStatus(matchStatuses) },
-        ];
-      }),
-    );
   }
 
   private async ensureSession(

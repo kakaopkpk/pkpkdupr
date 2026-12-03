@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { IN_PROGRESS_MATCH_TIMEOUT_MS } from "@pkpkdupr/shared/session";
 import {
   EMPTY_SLOTS,
   addSlotPlayer,
@@ -6,6 +7,7 @@ import {
   getNextSlotIndex,
   getScoreBlockMessage,
   getSlotTeams,
+  isExpiredInProgressEditMatch,
   removeSlotPlayer,
   slotsFromTeams,
   swapSlots,
@@ -183,5 +185,50 @@ describe("buildPickList", () => {
         }),
       ),
     ).toEqual(["recent"]);
+  });
+});
+
+describe("isExpiredInProgressEditMatch", () => {
+  const now = new Date("2026-12-03T12:00:00.000Z");
+  const startedAgo = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const inProgress = {
+    status: "created" as const,
+    round: null,
+    scores: [],
+    matchStartsAt: startedAgo(IN_PROGRESS_MATCH_TIMEOUT_MS),
+  };
+
+  it("시작 2시간이 지난 라운드·점수 없는 진행 중 경기면 true", () => {
+    expect(isExpiredInProgressEditMatch(inProgress, now)).toBe(true);
+  });
+
+  it("시작 2시간 전이면 false", () => {
+    expect(
+      isExpiredInProgressEditMatch(
+        {
+          ...inProgress,
+          matchStartsAt: startedAgo(IN_PROGRESS_MATCH_TIMEOUT_MS - 1000),
+        },
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it("라운드 있는 대진 경기는 false", () => {
+    expect(isExpiredInProgressEditMatch({ ...inProgress, round: 1 }, now)).toBe(
+      false,
+    );
+  });
+
+  it("점수가 있거나 완료된 경기는 false", () => {
+    expect(
+      isExpiredInProgressEditMatch(
+        { ...inProgress, scores: [{ scoreA: 11, scoreB: 5 }] },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isExpiredInProgressEditMatch({ ...inProgress, status: "completed" }, now),
+    ).toBe(false);
   });
 });

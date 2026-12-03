@@ -69,7 +69,7 @@ export interface RankingMatch {
   teamPlayerIds: [string[], string[]];
   scores: MatchScore[];
   /**
-   * 게스트가 낀 경기. 평점에 묶인 순위 변동 기준 세션·평점 업적 복식 경기 수·언더독에서만 빼고,
+   * 게스트가 낀 경기. 평점에 묶인 순위 변동 기준 세션·평점 업적 복식 경기 수·도전자에서만 빼고,
    * 랭킹 경기 수·연승·세션 지배자·업적에는 센다
    */
   ratingExcluded?: boolean;
@@ -248,7 +248,7 @@ export const createRankingContext = (
 export const getRatedMatches = (matches: RankingMatch[]) =>
   matches.filter((match) => !match.ratingExcluded);
 
-/** 업적을 받는 회원: 게스트가 아닌 회원. 게스트는 계정이 없어 어느 응답에서도 업적을 받지 않는다 */
+/** 업적을 받는 회원: 게스트가 아닌 회원. 게스트(`isGuest`)는 어느 응답에서도 업적을 받지 않는다 */
 export const canEarnAchievements = (
   context: RankingContext,
   playerId: string,
@@ -838,7 +838,7 @@ const setMatchRating = (
 /**
  * 경기 id별 선수별 업적 평점 입력. 같은 경기·선수의 로그가 여럿이면 가장 늦게 쓴 로그를 쓴다.
  * - doublesAfter: 경기 직후 복식 평점(평점 업적)
- * - before: 경기 직전 평점(그 경기 분류, 언더독). categoryByMatchId에 없는 경기는 넣지 않는다
+ * - before: 경기 직전 평점(그 경기 분류, 도전자). categoryByMatchId에 없는 경기는 넣지 않는다
  */
 const buildMatchRatingInputs = (
   logs: readonly PlayerRatingChangeLog[],
@@ -859,7 +859,7 @@ const buildMatchRatingInputs = (
   return { doublesAfter, before };
 };
 
-/** 경기 id별 그 경기 직전 선수별 평점(그 경기 분류, 언더독 입력) */
+/** 경기 id별 그 경기 직전 선수별 평점(그 경기 분류, 도전자 입력) */
 export const buildRatingBeforeByMatchId = (
   logs: readonly PlayerRatingChangeLog[],
   categoryByMatchId: ReadonlyMap<string, MatchTopLevelType>,
@@ -901,7 +901,7 @@ export const toAchievementMatch = (
 });
 
 /**
- * 완료 경기 요약에 평점 변경 로그로 평점 업적·언더독 입력까지 붙여 업적 계산 입력으로 바꾼다.
+ * 완료 경기 요약에 평점 변경 로그로 평점 업적·도전자 입력까지 붙여 업적 계산 입력으로 바꾼다.
  * categoryByMatchId(경기 분류)는 이미 있으면 넘기고, 없으면 matches로 만든다
  */
 export const toAchievementMatches = (

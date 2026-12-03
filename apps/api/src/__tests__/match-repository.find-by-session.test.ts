@@ -43,16 +43,14 @@ const createRepository = (rows: StoredRow[]) => {
     transaction: vi.fn(),
   });
   const internals = repository as unknown as {
-    loadAllMatches: () => Promise<Match[]>;
     hydrateMatches: Hydrate;
   };
-  const loadAllMatches = vi.spyOn(internals, "loadAllMatches");
   const hydrateMatches = vi
     .spyOn(internals, "hydrateMatches")
     .mockImplementation(async (storedRows) =>
       storedRows.map((row) => ({ id: row.id }) as Match),
     );
-  return { repository, select, reads, loadAllMatches, hydrateMatches };
+  return { repository, select, reads, hydrateMatches };
 };
 
 describe("MatchRepository.findBySession", () => {
@@ -63,12 +61,10 @@ describe("MatchRepository.findBySession", () => {
       { id: "Mcompleted2", sessionId: SESSION_ID },
       { id: "Mcompleted1", sessionId: SESSION_ID },
     ];
-    const { repository, reads, loadAllMatches, hydrateMatches } =
-      createRepository(rows);
+    const { repository, reads, hydrateMatches } = createRepository(rows);
 
     const result = await repository.findBySession(SESSION_ID);
 
-    expect(loadAllMatches).not.toHaveBeenCalled();
     const matchReads = reads.filter((read) => read.table === matches);
     expect(matchReads).toHaveLength(1);
     expect(matchReads[0]).toMatchObject({ where: true, orderBy: true });
@@ -89,12 +85,11 @@ describe("MatchRepository.findBySession", () => {
   });
 
   it("세션 id 형식이 맞지 않으면 쿼리 없이 빈 배열이다", async () => {
-    const { repository, select, loadAllMatches, hydrateMatches } =
+    const { repository, select, hydrateMatches } =
       createRepository([{ id: "Mmatch001", sessionId: SESSION_ID }]);
 
     await expect(repository.findBySession("invalid")).resolves.toEqual([]);
     expect(select).not.toHaveBeenCalled();
-    expect(loadAllMatches).not.toHaveBeenCalled();
     expect(hydrateMatches).not.toHaveBeenCalled();
   });
 });

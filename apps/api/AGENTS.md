@@ -6,7 +6,7 @@
 
 - `src/index.ts`는 앱 생성, 공통 미들웨어(cors·json·`sensitiveResponseHeaders`·데이터 변경 신호), `GET /api/health`·`GET /api/ping`, 라우터 장착, `export { app }`, Node 기동(`recalculateDevMockRatings`·`startServer`)만 둔다.
 - 라우트는 경로 접두사별 도메인 라우터 `src/routes/*.ts`(관리자는 `src/routes/admin/*.ts`)에 두고, 새 라우트는 그 경로 접두사를 맡은 라우터에 추가한다.
-  - 파일과 경로 접두사가 대응한다: `me.ts` `/api/me`, `players.ts` `/api/players`, `matches.ts` `/api/matches`(`/api/match-feed`·`/api/special-match-preview` 포함), `matchSessions.ts` `/api/match-sessions`, `cron.ts` `/api/cron`.
+  - 파일과 경로 접두사가 대응한다: `me.ts` `/api/me`, `players.ts` `/api/players`, `matches.ts` `/api/matches`(`/api/special-match-preview` 포함), `matchSessions.ts` `/api/match-sessions`, `cron.ts` `/api/cron`.
   - 관리자 라우터는 `/api/admin/` 아래를 도메인별로 나눈다: `admin/players.ts` 회원·평점(`/api/admin/players`·`register`·`player-*-logs`·`ratings`), `admin/matches.ts` 경기(`/api/admin/matches`·`match-*-logs`·`diagnostics`), `admin/matchSessions.ts` 세션(`/api/admin/match-sessions`·`regular-session-skips`).
   - 예외로 랭킹·세션 리포트·기록·소식·일정·업적 보유자 조회(RankingService 계열 읽기 전용)는 `rankings.ts`, 세션 칭찬(`/api/match-sessions/:sessionId/praise`·`/api/me/session-praises/pending`)은 `sessionPraise.ts`에 모은다.
   - 한 라우터만 쓰는 헬퍼는 그 라우터 파일에 둔다.
@@ -60,7 +60,7 @@
 
 - `GET /api/matches`: `playerId`와 함께 `category=singles|doubles`로 분류 필터, 대진 예정 경기(`scheduled`) 제외
   - `playerId`가 있으면 경기마다 그 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 프로필 요약 `matches`도 같다. 웹 한 사람의 경기 목록이 경기별 평점 변화로 쓴다.
-- 경기 목록 정렬: `GET /api/matches`·`GET /api/match-feed`·세션 경기 목록은 기록 시각(`getMatchRecordedAt`, 완료 경기는 점수를 입력한 `completedAt`, 그 밖은 `matchStartsAt`) 최신순
+- 경기 목록 정렬: `GET /api/matches`·세션 경기 목록은 기록 시각(`getMatchRecordedAt`, 완료 경기는 점수를 입력한 `completedAt`, 그 밖은 `matchStartsAt`) 최신순
 - 경기 기록 `POST /api/matches`
   - 이긴 팀 점수가 11점(`MATCH_WIN_MIN_SCORE`) 미만이면 400 "이긴 팀 점수는 11점 이상이어야 해요."다(`isMatchScoreBelowWinMinimum`). 요청자가 관리자여도 같다.
     - 11점 이상이면 11점제 밖 점수(11:10, 21:15 등)도 받는다. 저장 전 확인은 웹이 한다(`isStandardMatchScore`).
@@ -82,6 +82,9 @@
   - 회원이 넣는 점수(진행 중 경기 첫 점수·수정)는 기록과 같이 이긴 팀 11점 미만이면 400이다. 관리자 정정은 11점 미만도 받는다(옛 경기에 그런 점수가 있다).
     - 저장된 점수가 11점 미만인 경기를 회원이 점수는 그대로 두고 다른 항목만 고쳐도 400이다. 점수를 함께 고치거나 관리자가 정정한다.
   - 관리자 전용 `sessionId`(문자열이면 그 세션으로 옮기고 null이면 세션에서 뺌)·`matchStartsAt`(완료 경기면 `completedAt`도 같은 만큼 옮김)으로 세션·경기 시각을 바꾼다. 회원이 이 둘을 보내면 403.
+  - 없는 경기면 404 "매치를 찾을 수 없습니다.".
+  - 조회 전 정리(`cleanupExpired`) 뒤에도 행이 남은 만료 진행 중 경기(라운드·점수 없는 created, 시작 2시간 지남)면 404 `EXPIRED_IN_PROGRESS_MATCH_MESSAGE`("시작한 지 2시간이 지나 사라진 경기예요").
+    - 정리가 행을 지운 뒤에는 구분할 수 없어 위 404 문구다. 웹 점수 입력 시트는 불러온 경기로 만료를 판정해 같은 문구를 보인다.
   - 선택적 `expectedUpdatedAt`이 서버 `updatedAt`과 다르면 409.
   - 대진 예정 경기(`scheduled`)에 점수를 넣으면 진행 중 경기 첫 점수와 같은 규칙으로 completed가 되고, 수정 기록(`match_edit_logs`)은 남기지 않는다.
   - 대진 예정 경기에 바로 점수를 넣는 것은 관리자만 한다. 회원이면 409, `POST /api/matches/:matchId/start`로 시작한 뒤 넣는다.
@@ -111,7 +114,6 @@
   - `/api/matches/:matchId`보다 먼저 등록, 대진 예정 경기 제외.
   - `winStreaks`는 참가자 중 지금 연승(랭킹 `winStreak`과 같은 규칙)이 `WIN_STREAK_MIN` 이상인 정회원의 선수 id → 연승 수이고, 없으면 빈 객체다.
   - 연승은 완료 경기 결과만 읽어 센다. 못 읽으면 `winStreaks`만 빈 객체로 응답하고, 진행 중 경기가 없으면 읽지 않는다.
-- `GET /api/match-feed`: 대진 예정 경기 제외
 - 세션 조회 API
 
 ## 세션

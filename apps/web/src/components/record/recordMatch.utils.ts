@@ -1,8 +1,11 @@
 import {
+  isMatchInProgress,
   isMatchScoreBelowWinMinimum,
   MATCH_WIN_MIN_SCORE,
+  type Match,
   type MatchScore,
 } from "@pkpkdupr/shared/match";
+import { isInProgressMatchExpired } from "@pkpkdupr/shared/session";
 
 /** 자리 [A, B, C, D]. A·B가 왼쪽 팀, C·D가 오른쪽 팀이다. 값은 플레이어 id */
 export type RecordSlots = [
@@ -189,3 +192,19 @@ export const buildPickList = <T extends PickListPlayer>(
 
 export const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
+
+/**
+ * 점수 입력 시트가 불러온 경기가 시작 2시간을 넘겨 사라졌을(삭제 대상인) 진행 중 경기면 true.
+ * 서버 정리가 행을 먼저 지우면 PUT 404만으로는 이유를 알 수 없어, 시트가 가진 경기로 판정한다.
+ * 라운드 있는 대진 경기는 지우지 않고 예정으로 되돌리므로 해당하지 않는다.
+ */
+export const isExpiredInProgressEditMatch = (
+  match: Pick<Match, "status" | "round" | "scores"> & {
+    matchStartsAt: string;
+  },
+  now: Date,
+): boolean =>
+  isMatchInProgress(match) &&
+  match.round == null &&
+  (match.scores?.length ?? 0) === 0 &&
+  isInProgressMatchExpired(new Date(match.matchStartsAt), now);

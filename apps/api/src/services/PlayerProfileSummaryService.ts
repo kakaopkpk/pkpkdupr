@@ -328,7 +328,7 @@ export const buildPlayerProfileSummary = (
   const recentMatches = [...completedMatches]
     .sort((left, right) => getMatchEndedAtMs(right) - getMatchEndedAtMs(left))
     .slice(0, 5);
-  // 게스트 본인은 업적·연승 표시 대상이 아니다(계정이 없어 업적을 받지 않는다)
+  // 게스트 본인은 업적·연승 표시 대상이 아니다(게스트는 업적을 받지 않는다)
   const isGuestPlayer = matches.some((match) =>
     match.teams.some((team) =>
       team.players.some((player) => player.id === playerId && player.isGuest),

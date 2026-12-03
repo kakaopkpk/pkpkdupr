@@ -556,7 +556,7 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/participants", async (r
   }
 });
 
-// 세션 완료: 종료 10분 전부터 자동 완료(정기 22:00, 회원·대회는 종료 시각) 전까지 활성 회원 누구나, 이미 완료됐으면 그대로 돌려준다
+// 세션 완료: 종료 10분 전부터 자동 완료(정기 22:00, 종료 시각이 있는 회원·대회는 종료 1시간 뒤) 전까지 활성 회원 누구나, 이미 완료됐으면 그대로 돌려준다. 시각 없는 회원·대회 세션은 완료할 수 없다
 matchSessionsRouter.post("/api/match-sessions/:sessionId/complete", async (req, res) => {
   try {
     if (!(await getMemberAuthPayload(req, res))) {
