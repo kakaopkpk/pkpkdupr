@@ -1247,6 +1247,9 @@ const BottomNavShell: React.FC = () => {
     }
 
     pullStartRef.current = null;
+    // 끄는 동안 건 스크롤 잠금은 손을 떼 새로고침이 시작되면 푼다. 응답을 기다리는 동안에도 탭을 스크롤할 수 있다
+    isPullGestureActiveRef.current = false;
+    scrollContainerRef.current?.style.removeProperty("overflow");
     isPullRefreshingRef.current = true;
     const requestId = pullRefreshRequestIdRef.current + 1;
     pullRefreshRequestIdRef.current = requestId;
