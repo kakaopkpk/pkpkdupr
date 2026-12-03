@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { Match } from "@pkpkdupr/shared/match";
 import type { AdminPlayer } from "@pkpkdupr/shared/player";
-import { isClientError } from "../../api/client";
+import { ApiError, isClientError } from "../../api/client";
 import { deleteMatchAsAdmin } from "../../api/matches";
 import { fetchSessionMatches } from "../../api/sessions";
 import { Button } from "../../components/ui/Button";
@@ -114,7 +114,13 @@ export const TournamentBracketSection: React.FC<{
         reload();
         return;
       }
-      // 4xx는 확인 대화상자 안 문구로 보이고, 네트워크·5xx는 토스트로 알린 뒤 닫는다
+      // 500은 경기는 지워지고 평점 재계산만 실패한 경우라, 서버 문구를 보이고 지운 것으로 다시 읽는다
+      if (err instanceof ApiError && err.status === 500) {
+        showToast(err.message);
+        reload();
+        return;
+      }
+      // 4xx는 확인 대화상자 안 문구로 보이고, 네트워크·그 밖의 5xx는 토스트로 알린 뒤 닫는다
       if (isClientError(err)) throw err;
       showToast(getLoadErrorMessage(err, "처리하지 못했어요. 다시 시도해 주세요."));
       return;

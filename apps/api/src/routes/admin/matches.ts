@@ -140,6 +140,9 @@ const parseAdminMatchMetadataUpdate = (
 const ADMIN_BATCH_RATING_RECALCULATION_FAILURE_MESSAGE =
   "경기는 저장됐지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
 
+const ADMIN_DELETE_RATING_RECALCULATION_FAILURE_MESSAGE =
+  "경기는 지웠지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
+
 /**
  * 요청 안에서 시각(초 단위)이 겹치는 경기를 입력 순서대로 1초씩 뒤로 민다.
  * 첫 경기는 입력 시각 그대로이고, 민 시각이 다른 경기와 또 겹치면 겹치지 않을 때까지 더 민다.
@@ -450,6 +453,8 @@ adminMatchesRouter.delete(
   "/api/admin/matches/:matchId",
   requireAdmin,
   async (req, res) => {
+    const matchId = req.params.matchId;
+    let deletedStatus: string;
     try {
       const decoded = await getAuthPayload(req, res);
       if (!decoded) {
@@ -466,15 +471,27 @@ adminMatchesRouter.delete(
           .json({ error: "expectedStatus가 올바른 경기 상태가 아닙니다." });
       }
 
-      const matchId = req.params.matchId;
       // expectedStatus를 주면 잠근 행의 상태가 같을 때만 지운다(대진 패널의 예정 경기 삭제)
       const deleted = await matchRepository.deleteRecorded(matchId, {
         deletedByPlayerId: decoded.playerId,
         deletedByAdmin: true,
         expectedStatus: rawExpectedStatus,
       });
+      deletedStatus = deleted.status;
+    } catch (err) {
+      if (
+        err instanceof MatchRepositoryError &&
+        (err.status === 404 || err.status === 409)
+      ) {
+        return res.status(err.status).json({ error: err.message });
+      }
+      return res.status(400).json({ error: (err as Error).message });
+    }
+
+    // 삭제는 이미 커밋됐으므로 재계산 실패는 삭제 실패와 나눠 500으로 알린다
+    try {
       const recalculation =
-        deleted.status === "completed"
+        deletedStatus === "completed"
           ? await recalculateRatingsAfterMatchDelete(
               matchId,
               "admin-match-delete",
@@ -483,13 +500,10 @@ adminMatchesRouter.delete(
 
       res.json({ deletedMatchId: matchId, ...recalculation });
     } catch (err) {
-      if (
-        err instanceof MatchRepositoryError &&
-        (err.status === 404 || err.status === 409)
-      ) {
-        return res.status(err.status).json({ error: err.message });
-      }
-      res.status(400).json({ error: (err as Error).message });
+      console.error("[ADMIN] 경기 삭제 후 평점 재계산 실패", matchId, err);
+      res
+        .status(500)
+        .json({ error: ADMIN_DELETE_RATING_RECALCULATION_FAILURE_MESSAGE });
     }
   },
 );

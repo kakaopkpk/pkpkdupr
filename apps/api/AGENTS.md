@@ -392,6 +392,8 @@
   - 대진 패널은 `expectedStatus=scheduled`로 예정 경기만 지운다. 경기 정정 패널은 조건 없이 지운다.
   - 없는 경기는 404, 저장소 409(`expectedStatus` 불일치)는 409로 응답한다.
     - 409 본문은 수정 충돌과 같은 `MATCH_STALE_UPDATE_ERROR_MESSAGE`("다른 회원이 먼저 고쳤어요")라, 관리자 화면은 본문 대신 자체 안내를 띄운다.
+  - 삭제가 그 밖의 이유로 실패하면 400이다.
+  - 지운 뒤 평점 재계산이 실패하면 500 "경기는 지웠지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요."다. 관리자 화면(대진 패널·경기 정정 패널)은 500이면 문구를 보이고 지워진 것으로 목록을 다시 읽는다.
 - 삭제 기록 `GET /api/admin/match-deletion-logs`: 지운 시각 내림차순
 - 수정 기록 `GET /api/admin/match-edit-logs`: 응답 `AdminMatchEditLogsResponse`(수정 전·후 경기 스냅샷 `before`·`after`, 고친 회원 아이디), 고친 시각 내림차순
 - 경기 정정은 `PUT /api/matches/:matchId`를 같이 쓴다.
