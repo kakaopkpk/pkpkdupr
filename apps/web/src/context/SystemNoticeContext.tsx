@@ -36,8 +36,10 @@ export interface SystemNoticeContextValue {
   /**
    * 저장 실패 알림. 네트워크 오류(fetch 자체 실패·오프라인)에만 쓴다.
    * 서버가 돌려준 4xx·5xx 오류는 각 화면이 인라인으로 보인다.
+   * 돌려준 함수는 이 알림이 아직 떠 있을 때만 닫는다(다른 경로로 저장이 성공했을 때, 이미 바뀌었으면 아무것도 안 함).
+   * 화면에서는 직접 부르기보다 `hooks/useSaveFailureRetry`를 쓴다.
    */
-  showSaveFailure: (options: SaveFailureNoticeOptions) => void;
+  showSaveFailure: (options: SaveFailureNoticeOptions) => () => void;
   /** 하단 바 위 알약 토스트. 새로 띄우면 이전 토스트를 바꾼다. 저장 실패 알림이 떠 있는 동안은 가려진다 */
   showToast: (options: ToastOptions) => void;
 }
@@ -74,9 +76,16 @@ export const SystemNoticeProvider: React.FC<{ children: React.ReactNode }> = ({
   const toastIdRef = useRef(0);
 
   const showSaveFailure = useCallback((options: SaveFailureNoticeOptions) => {
-    saveFailureRef.current = options;
-    setSaveFailure(options);
+    // 같은 옵션 객체를 다시 넘겨도 닫기 함수가 이번 알림만 가리키도록 감싼다
+    const notice: SaveFailureNoticeOptions = { onRetry: options.onRetry };
+    saveFailureRef.current = notice;
+    setSaveFailure(notice);
     setIdleTimerKey((key) => key + 1);
+    return () => {
+      if (saveFailureRef.current !== notice) return;
+      saveFailureRef.current = null;
+      setSaveFailure(null);
+    };
   }, []);
 
   const showToast = useCallback((options: ToastOptions) => {

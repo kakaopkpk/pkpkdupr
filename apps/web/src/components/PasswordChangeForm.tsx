@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ADMIN_ISSUED_PASSWORD } from "@pkpkdupr/shared/auth";
 import { PASSWORD_MIN_LENGTH } from "@/lib/authMessages";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -11,12 +11,15 @@ interface PasswordChangeFormProps {
   /** 입력 검증을 통과한 새 비밀번호로 호출한다. 실패하면 Error를 던진다. */
   onSubmit: (newPassword: string) => Promise<void>;
   onSuccess?: () => void;
+  /** 입력이 바뀔 때마다 지금 제출할 수 있는 새 비밀번호(검증을 통과하지 못하면 null)로 호출한다 */
+  onSubmittablePasswordChange?: (newPassword: string | null) => void;
 }
 
 const PasswordChangeForm: React.FC<PasswordChangeFormProps> = ({
   submitLabel = "변경하기",
   onSubmit,
   onSuccess,
+  onSubmittablePasswordChange,
 }) => {
   const isOnline = useOnlineStatus();
   const [newPassword, setNewPassword] = useState("");
@@ -44,6 +47,12 @@ const PasswordChangeForm: React.FC<PasswordChangeFormProps> = ({
     !confirmPassword ||
     !!newPasswordError ||
     !!confirmPasswordError;
+
+  const submittablePassword =
+    newPassword && confirmPassword && !validationMessage ? newPassword : null;
+  useEffect(() => {
+    onSubmittablePasswordChange?.(submittablePassword);
+  }, [onSubmittablePasswordChange, submittablePassword]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
