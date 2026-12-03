@@ -190,3 +190,21 @@ export const createProductionEngine = (): RatingEngine => {
     );
   };
 };
+
+/** 표 아래 범례에 쓰는 규칙 구성 한 줄 */
+export const describeRules = (rules: RatingRules) =>
+  [
+    `K ${rules.kFactors.join(" / ")}`,
+    rules.maxChange == null ? "상한 없음" : `상한 ±${rules.maxChange}`,
+    rules.confidenceGain === "peer"
+      ? "confidence +1~5"
+      : `confidence 경기당 +${rules.confidenceGain}`,
+    rules.seasonMonths == null
+      ? "시즌 없음"
+      : `${rules.seasonMonths}개월마다 confidence 0`,
+    ...(rules.riseBoost
+      ? [
+          `상승 배수 ${rules.riseBoost.start} → 1 (${rules.riseBoost.matches}경기)`,
+        ]
+      : []),
+  ].join(" · ");

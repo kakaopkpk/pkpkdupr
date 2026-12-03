@@ -332,6 +332,9 @@ export const runWorld = (
     : Infinity;
   let nextArrivalAt = newcomerIntervalMs;
 
+  let matchCount = 0;
+  let memberMonths = 0;
+
   const admitNewcomers = (now: number, monthStart: number) => {
     const newcomers = options.newcomers;
     while (newcomers && nextArrivalAt <= now) {
@@ -345,6 +348,9 @@ export const runWorld = (
       const monthLeft = Math.max(0, 1 - (now - monthStart) / MONTH_MS);
       member.remaining = Math.round(drawMonthlyMatches() * monthLeft);
       members.push(member);
+      if (newcomers.mode === "add") {
+        memberMonths += monthLeft;
+      }
       nextArrivalAt += newcomerIntervalMs;
     }
   };
@@ -353,8 +359,6 @@ export const runWorld = (
   const newMemberAbsDiffAt: Record<number, number[]> = Object.fromEntries(
     NEW_MEMBER_MILESTONES.map((milestone) => [milestone, []]),
   );
-  let matchCount = 0;
-  let memberMonths = 0;
 
   for (let month = 0; month < options.months; month += 1) {
     const monthStart = month * MONTH_MS;

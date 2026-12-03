@@ -12,6 +12,7 @@
  */
 import { parseArgs } from "node:util";
 import { renderReport, type ReportGroup } from "./report";
+import { describeRules } from "./rules";
 import { DEFAULT_VARIANT_IDS, RULE_VARIANTS, type RuleVariant } from "./variants";
 import {
   summarizeVariant,
@@ -197,15 +198,27 @@ const baseOptions: Omit<WorldOptions, "newcomers"> = {
   formNoise: parseNumber("form-noise", values["form-noise"]),
 };
 
-if (baseOptions.months < 3) {
-  fail("--months는 3 이상이어야 해요.");
-}
-if (baseOptions.members < 4) {
-  fail("--members는 4 이상이어야 해요.");
-}
-
 const runs = parseNumber("runs", values.runs);
 const seed = parseNumber("seed", values.seed);
+
+if (baseOptions.months < 3 || baseOptions.months % 3 !== 0) {
+  fail("--months는 3의 배수여야 해요.");
+}
+if (!Number.isInteger(baseOptions.members) || baseOptions.members < 4) {
+  fail("--members는 4 이상의 정수여야 해요.");
+}
+if (baseOptions.matchesPerMonth < 0 || baseOptions.matchesSpread < 0) {
+  fail("--matches-per-month와 --matches-spread는 0 이상이어야 해요.");
+}
+if (newcomerEveryWeeks <= 0) {
+  fail("--newcomer-every는 0보다 커야 해요.");
+}
+if (!Number.isInteger(runs) || runs < 1) {
+  fail("--runs는 1 이상의 정수여야 해요.");
+}
+if (variants.some((variant) => (variant.rules?.seasonMonths ?? 1) <= 0)) {
+  fail("--season은 off이거나 0보다 커야 해요.");
+}
 const format = parseChoice("format", values.format, ["text", "md"] as const);
 const diff = parseChoice("diff", values.diff, ["abs", "signed"] as const);
 
@@ -260,7 +273,17 @@ const describeWorld = () => {
   ];
 };
 
-const header = describeWorld();
+const header = [
+  ...describeWorld(),
+  ...variants.map(
+    (variant) =>
+      `${variant.label}: ${
+        variant.rules
+          ? describeRules(variant.rules)
+          : "운영 산식 그대로(신규 시작 평점만 위 값)"
+      }`,
+  ),
+];
 console.log(
   (format === "md" ? header.map((line) => `- ${line}`) : header).join("\n"),
 );

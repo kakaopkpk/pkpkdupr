@@ -64,7 +64,8 @@ const renderText = (table: Table) => {
 };
 
 const renderMarkdown = (table: Table) => {
-  const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  const row = (cells: string[]) =>
+    `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
   const columnCount = table.header.length;
   return [
     `**${table.title}**`,
