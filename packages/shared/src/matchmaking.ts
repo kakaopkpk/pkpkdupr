@@ -63,7 +63,7 @@ export interface MatchmakingPlayedMatch {
   winningTeamIndex?: 0 | 1 | null;
   /**
    * 경기 시작·완료 시각(ms). 선발용 경기 수 보정이 "이 경기를 시작할 때 이미 끝나 있던 경기"를 가리는 데 쓴다.
-   * 시작 시각이 없으면 목록에서 앞선 경기가 모두 끝난 뒤 시작한 것으로 본다
+   * 시각이 없으면 목록에서 앞선 경기가 모두 끝난 뒤 시작한 것으로 본다
    */
   startedAt?: number;
   completedAt?: number;
@@ -252,16 +252,14 @@ const collectSelectionGames = (
   // baselineAfter[k]: 앞 k경기가 끝난 시점에 안 뛴 사람이 받는 경기 수
   const baselineAfter = [0];
   matches.forEach((match, index) => {
-    let completedBeforeStart = index;
-    if (match.startedAt !== undefined) {
-      completedBeforeStart = 0;
-      while (
-        completedBeforeStart < index &&
-        (matches[completedBeforeStart].completedAt ??
-          Number.NEGATIVE_INFINITY) <= match.startedAt
-      ) {
-        completedBeforeStart += 1;
-      }
+    const startedAt = match.startedAt ?? Number.POSITIVE_INFINITY;
+    let completedBeforeStart = 0;
+    while (
+      completedBeforeStart < index &&
+      (matches[completedBeforeStart].completedAt ??
+        Number.NEGATIVE_INFINITY) <= startedAt
+    ) {
+      completedBeforeStart += 1;
     }
     const baseline = baselineAfter[completedBeforeStart];
     for (const id of new Set(match.teams.flat())) {

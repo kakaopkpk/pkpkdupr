@@ -915,9 +915,11 @@ describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", ()
     return resting;
   };
 
+  const quartet = ["p01", "p02", "p03", "p04"];
+
   /** 네 명이 한 코트에서 뛴 완료 경기 */
   const game = (
-    ids: [string, string, string, string],
+    ids: readonly string[],
     times?: { startedAt: number; completedAt: number },
   ): MatchmakingPlayedMatch => ({
     teams: [
@@ -976,7 +978,6 @@ describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", ()
   });
 
   it("안 뛴 사람은 가장 적게 뛴 사람과 같은 경기 수로 치고, 같으면 안 뛴 사람을 먼저 뽑는다", () => {
-    const quartet = ["p01", "p02", "p03", "p04"] as [string, string, string, string];
     for (const plan of seedPlans({
       participants: players(5),
       completedMatches: [game(quartet), game(quartet)],
@@ -987,7 +988,6 @@ describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", ()
   });
 
   it("첫 경기를 뛴 뒤로는 그때의 최소 경기 수에 실제 경기 수를 더해 센다", () => {
-    const quartet = ["p01", "p02", "p03", "p04"] as [string, string, string, string];
     // p05는 모두 3경기일 때 와서 한 경기를 뛰었다. p04만 3경기, 나머지는 4경기(p05는 3 + 1)다
     const completedMatches = [
       game(quartet),
@@ -995,28 +995,25 @@ describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", ()
       game(quartet),
       game(["p01", "p02", "p03", "p05"]),
     ];
-    const resting = seedPlans({
+    const plans = seedPlans({
       participants: players(5),
       completedMatches,
       courts: 1,
-    }).map((plan) => plan.restingPlayerIds[0]);
+    });
+    const resting = plans.map((plan) => plan.restingPlayerIds[0]);
     expect(resting).not.toContain("p04");
     expect(resting).toContain("p05");
 
     // 참여만 누르고 안 뛴 사람(이번 추천에서도 뺀 사람)은 기준에 들어가지 않는다
     const noShow: MatchmakingParticipant = { id: "p99", doublesRating: 3 };
-    for (let seed = 0; seed < 20; seed += 1) {
-      const input = { completedMatches, courts: 1, seed };
-      expect(
-        assignedIds(
-          recommend({
-            ...input,
-            participants: [...players(5), noShow],
-            excludedPlayerIds: [noShow.id],
-          }),
-        ),
-      ).toEqual(assignedIds(recommend({ ...input, participants: players(5) })));
-    }
+    expect(
+      seedPlans({
+        participants: [...players(5), noShow],
+        excludedPlayerIds: [noShow.id],
+        completedMatches,
+        courts: 1,
+      }).map(assignedIds),
+    ).toEqual(plans.map(assignedIds));
   });
 
   it("가장 적게 뛴 사람이 1경기 이하면 보정하지 않는다", () => {
@@ -1039,8 +1036,7 @@ describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", ()
   });
 
   it("기준은 첫 경기를 시작할 때 이미 끝나 있던 경기로만 정한다", () => {
-    const longGame = ["p01", "p02", "p03", "p04"] as [string, string, string, string];
-    const shortGames = ["p05", "p06", "p07", "p08"] as [string, string, string, string];
+    const shortGames = ["p05", "p06", "p07", "p08"];
     // 옆 코트가 세 경기를 끝내는 동안 첫 경기가 이어진 네 명은 1경기로 센다
     const plan = recommend({
       participants: players(8),
@@ -1048,10 +1044,10 @@ describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", ()
         game(shortGames, { startedAt: 0, completedAt: 20 }),
         game(shortGames, { startedAt: 20, completedAt: 40 }),
         game(shortGames, { startedAt: 40, completedAt: 60 }),
-        game(longGame, { startedAt: 0, completedAt: 100 }),
+        game(quartet, { startedAt: 0, completedAt: 100 }),
       ],
       courts: 1,
     });
-    expect([...assignedIds(plan)].sort()).toEqual(longGame);
+    expect([...assignedIds(plan)].sort()).toEqual(quartet);
   });
 });

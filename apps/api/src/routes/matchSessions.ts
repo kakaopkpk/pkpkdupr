@@ -1,6 +1,7 @@
 import express from "express";
 import {
   compareMatchesByRecordedAtDesc,
+  getMatchRecordedAt,
   getWinningTeamIndex,
 } from "@pkpkdupr/shared/match";
 import {
@@ -413,7 +414,7 @@ matchSessionsRouter.post(
               ],
               winningTeamIndex: getWinningTeamIndex(match),
               startedAt: match.matchStartsAt.getTime(),
-              completedAt: match.completedAt?.getTime(),
+              completedAt: getMatchRecordedAt(match).getTime(),
             }));
           const plan = recommendDoublesMatches({
             participants: detail.participants.map((member) => ({
