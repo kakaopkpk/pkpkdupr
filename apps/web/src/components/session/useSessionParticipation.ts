@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ParticipationAction } from "@/components/session/SessionBlueCard";
 import { getErrorMessage } from "@/components/session/saveError";
 import { useInvalidateData } from "@/context/DataSyncContext";
-import { useSystemNotice } from "@/context/SystemNoticeContext";
-import { isNetworkError } from "@/lib/errors";
+import { useSaveFailureRetry } from "@/hooks/useSaveFailureRetry";
 import {
   addMatchSessionParticipant,
   removeMatchSessionParticipant,
@@ -33,7 +32,6 @@ export const useSessionParticipation = ({
   loadedVersion: number;
 }) => {
   const invalidateData = useInvalidateData();
-  const { showSaveFailure } = useSystemNotice();
   // 비동기 요청이 끝난 시점에 최신 dataVersion을 읽기 위한 ref
   const dataVersionRef = useRef(dataVersion);
   dataVersionRef.current = dataVersion;
@@ -49,10 +47,11 @@ export const useSessionParticipation = ({
     }
   }, [loadedVersion, pending]);
 
-  const change = async (sessionId: string, action: ParticipationAction) => {
-    if (!playerId || pending) return;
-
-    const run = async () => {
+  // 다시 시도는 마지막으로 누른 참여·취소를 보낸다. 그 뒤 다른 참여 변경이 성공하면(다른 탭의 카드 포함)
+  // 남은 실패 알림을 닫아 취소한 뒤 옛 "참여" 다시 시도가 다시 넣는 일을 막는다
+  const sendChange = useSaveFailureRetry(
+    async (sessionId: string, action: ParticipationAction) => {
+      if (!playerId) return null;
       if (action === "join") {
         await addMatchSessionParticipant(sessionId, playerId);
       } else {
@@ -63,30 +62,31 @@ export const useSessionParticipation = ({
       const awaitVersion = dataVersionRef.current + 1;
       invalidateData(["sessions"]);
       return awaitVersion;
-    };
+    },
+    "session-participation",
+  );
+
+  const change = async (sessionId: string, action: ParticipationAction) => {
+    if (!playerId || pending) return;
 
     setPending({ sessionId, action, awaitVersion: null });
     setError(null);
     try {
-      const awaitVersion = await run();
-      setPending({ sessionId, action, awaitVersion });
+      const sent = await sendChange(sessionId, action);
+      setPending(
+        sent.saved && sent.result != null
+          ? { sessionId, action, awaitVersion: sent.result }
+          : null,
+      );
     } catch (err) {
       setPending(null);
-      if (isNetworkError(err)) {
-        showSaveFailure({
-          onRetry: async () => {
-            await run();
-          },
-        });
-      } else {
-        setError({
-          sessionId,
-          message: getErrorMessage(
-            err,
-            action === "join" ? "참여하지 못했어요." : "참여를 취소하지 못했어요.",
-          ),
-        });
-      }
+      setError({
+        sessionId,
+        message: getErrorMessage(
+          err,
+          action === "join" ? "참여하지 못했어요." : "참여를 취소하지 못했어요.",
+        ),
+      });
     }
   };
 

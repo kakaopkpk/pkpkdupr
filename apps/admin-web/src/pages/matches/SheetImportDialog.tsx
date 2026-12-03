@@ -76,10 +76,14 @@ export const SheetImportDialog: React.FC<{
     } catch (err) {
       if (isClientError(err)) {
         setError(err.message);
-      } else {
-        showToast(err instanceof Error ? err.message : "경기를 넣지 못했어요.");
+        setSaving(false);
+        return;
       }
-      setSaving(false);
+      // 5xx·네트워크 실패는 저장은 됐는데 재계산이 끝나지 못했을 수 있어 저장 여부가 불확실하다.
+      // 다시 넣어 중복 저장하지 않게 닫고 목록을 다시 읽는다.
+      showToast(err instanceof Error ? err.message : "경기를 넣지 못했어요.");
+      onClose();
+      onCreated();
       return;
     }
     onClose();

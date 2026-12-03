@@ -1,6 +1,10 @@
 import type { CompletedMatchOutcome } from "@pkpkdupr/db";
 import type { Player } from "@pkpkdupr/shared/player";
-import type { ManagedMatchSession, Session } from "@pkpkdupr/shared/match";
+import type {
+  ManagedMatchSession,
+  Match,
+  Session,
+} from "@pkpkdupr/shared/match";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -813,6 +817,9 @@ describe("public match sessions", () => {
       ).mockImplementation(async (_sessionId, playerId) => {
         participantIds.delete(playerId);
       });
+      vi.spyOn(MatchRepository.prototype, "findInProgress").mockResolvedValue(
+        [],
+      );
     });
 
     const add = (playerId: string) =>
@@ -889,6 +896,36 @@ describe("public match sessions", () => {
       expect(
         MatchRepository.prototype.removeSessionParticipant,
       ).not.toHaveBeenCalled();
+    });
+
+    it("그 세션 진행 중 경기 선수면 409이고, 다른 세션 경기 중이면 빠질 수 있다", async () => {
+      participantIds.add(other.id);
+      const inProgressIn = (sessionId: string) =>
+        ({
+          id: "Mlive001",
+          status: "created",
+          session: { id: sessionId },
+          teams: [
+            { id: "team-a", name: "Team A", players: [other] },
+            { id: "team-b", name: "Team B", players: [requester] },
+          ],
+        }) as unknown as Match;
+      const findInProgress = vi.mocked(
+        MatchRepository.prototype.findInProgress,
+      );
+
+      findInProgress.mockResolvedValue([inProgressIn("Scustom1")]);
+      const blocked = await remove(other.id);
+      expect(blocked.status).toBe(409);
+      expect(blocked.body).toEqual({
+        error: "경기 중에는 참여를 취소할 수 없어요.",
+      });
+      expect(
+        MatchRepository.prototype.removeSessionParticipant,
+      ).not.toHaveBeenCalled();
+
+      findInProgress.mockResolvedValue([inProgressIn("Sother01")]);
+      expect((await remove(other.id)).status).toBe(200);
     });
 
     it("inactive·없는 회원은 추가하지 않는다(400)", async () => {

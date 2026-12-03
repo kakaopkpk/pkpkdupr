@@ -13,11 +13,19 @@ const MATCH_KINDS: readonly DataKind[] = [
 ];
 /** 경기 시작은 진행 중 경기를 만들고 선수를 참여자로 넣을 뿐 평점·업적은 바꾸지 않는다 */
 const MATCH_START_KINDS: readonly DataKind[] = ["sessions", "matches"];
-/** 활성·승급처럼 랭킹·업적 랭킹 대상이 바뀌는 회원 변경 */
+/** 활성·승급처럼 랭킹·업적 랭킹 대상과 세션 참여자·경기 선수 표시가 바뀌는 회원 변경 */
 const PLAYER_ROSTER_KINDS: readonly DataKind[] = [
   "players",
   "ratings",
   "achievements",
+  "sessions",
+  "matches",
+];
+/** 회원 삭제(세션 참여 줄도 지움)·아이디 변경처럼 세션 참여자·경기 선수 표시가 바뀌는 회원 변경 */
+const PLAYER_IDENTITY_KINDS: readonly DataKind[] = [
+  "players",
+  "sessions",
+  "matches",
 ];
 const RATING_KINDS: readonly DataKind[] = ["matches", "ratings", "achievements"];
 
@@ -123,6 +131,16 @@ const SIGNAL_ROUTES: readonly SignalRoute[] = [
     method: "POST",
     pattern: /^\/api\/admin\/players\/[^/]+\/promote$/i,
     kinds: PLAYER_ROSTER_KINDS,
+  },
+  {
+    method: "DELETE",
+    pattern: /^\/api\/admin\/players\/[^/]+$/i,
+    kinds: PLAYER_IDENTITY_KINDS,
+  },
+  {
+    method: "PATCH",
+    pattern: /^\/api\/admin\/players\/[^/]+\/username$/i,
+    kinds: PLAYER_IDENTITY_KINDS,
   },
   { pattern: /^\/api\/admin\/players(\/.*)?$/i, kinds: ["players"] },
   { method: "POST", pattern: /^\/api\/admin\/register$/i, kinds: ["players"] },

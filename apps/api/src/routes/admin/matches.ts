@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import express from "express";
 import {
   hasGuestPlayer,
@@ -7,6 +8,8 @@ import {
   type AdminBatchMatchResponse,
   type AdminMatchDeletionLogsResponse,
   type AdminMatchEditLogsResponse,
+  type Match,
+  type MatchStatus,
 } from "@pkpkdupr/shared/match";
 import {
   isEntityId,
@@ -39,6 +42,7 @@ import {
   validateCreateMatchTeams,
 } from "../../http/matchTeams";
 import {
+  loadCompletedMatches,
   recalculateRatingsAfterMatchDelete,
 } from "../../http/ratingRecalculation";
 
@@ -133,7 +137,35 @@ const parseAdminMatchMetadataUpdate = (
   };
 };
 
+const ADMIN_BATCH_RATING_RECALCULATION_FAILURE_MESSAGE =
+  "경기는 저장됐지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
+
+const ADMIN_DELETE_RATING_RECALCULATION_FAILURE_MESSAGE =
+  "경기는 지웠지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
+
+/**
+ * 요청 안에서 시각(초 단위)이 겹치는 경기를 입력 순서대로 1초씩 뒤로 민다.
+ * 첫 경기는 입력 시각 그대로이고, 민 시각이 다른 경기와 또 겹치면 겹치지 않을 때까지 더 민다.
+ * 저장 시각이 초 단위라 같은 시각이면 재계산·연승의 순서 기준이 서로 달라지기 때문이다.
+ */
+const spreadSameSecondStartTimes = (startTimes: Date[]) => {
+  const usedSeconds = new Set<number>();
+  return startTimes.map((startsAt) => {
+    let seconds = Math.floor(startsAt.getTime() / 1000);
+    if (!usedSeconds.has(seconds)) {
+      usedSeconds.add(seconds);
+      return startsAt;
+    }
+    while (usedSeconds.has(seconds)) {
+      seconds += 1;
+    }
+    usedSeconds.add(seconds);
+    return new Date(seconds * 1000);
+  });
+};
+
 adminMatchesRouter.post("/api/admin/matches/batch", requireAdmin, async (req, res) => {
+  let createdMatches: Match[];
   try {
     const decoded = await getAuthPayload(req, res);
     if (!decoded) {
@@ -186,7 +218,8 @@ adminMatchesRouter.post("/api/admin/matches/batch", requireAdmin, async (req, re
     const playersById = new Map<string, Player>(
       availablePlayers.map((player) => [player.id, player]),
     );
-    const matchesToCreate = payloadMatches.map((requestedMatch, index) => {
+    const now = new Date();
+    const validatedMatches = payloadMatches.map((requestedMatch, index) => {
       const label = `${index + 1}번째 경기`;
       const {
         name,
@@ -231,49 +264,76 @@ adminMatchesRouter.post("/api/admin/matches/batch", requireAdmin, async (req, re
 
       const matchStartsAtDate = matchStartsAt
         ? new Date(matchStartsAt)
-        : new Date();
+        : now;
       if (Number.isNaN(matchStartsAtDate.getTime())) {
         throw new Error(`${label}: 유효한 매치 시작 시간이 필요합니다.`);
       }
-
-      const normalizedScores = normalizeMatchScores(scores);
+      if (matchStartsAtDate.getTime() > now.getTime()) {
+        throw new Error(`${label}: 미래 시각 경기는 등록할 수 없어요.`);
+      }
 
       return {
         name: normalizeOptionalName(name),
-        session: commonSession,
         type,
-        source: "admin_created_result" as const,
-        creatorPlayerId: createdBy.id,
-        status: "completed" as const,
         teams: matchTeams,
-        scores: normalizedScores,
-        resultSubmittedByPlayerId: createdBy.id,
-        resultSubmittedAt: matchStartsAtDate,
+        scores: normalizeMatchScores(scores),
         location: normalizedLocation,
         courtName: normalizeNullableCourtName(courtName) ?? undefined,
         matchStartsAt: matchStartsAtDate,
-        completedAt: matchStartsAtDate,
-        ratingExcluded: hasGuestPlayer(matchTeams),
       };
     });
 
-    // 세션이 있으면 저장소가 경기 저장과 같은 트랜잭션에서 팀 선수를 세션 참여자로 넣는다.
-    const createdMatches = commonSession
-      ? await matchRepository.createCompletedBatch(matchesToCreate)
-      : await Promise.all(matchesToCreate.map((match) => matchRepository.create(match)));
-    const ratingResult = await authService.applyMatchResultsToRatings(createdMatches);
-    const { ratingChangeLogs, changedPlayerCount } = ratingResult;
+    const startTimes = spreadSameSecondStartTimes(
+      validatedMatches.map((match) => match.matchStartsAt),
+    );
+    const matchesToCreate = validatedMatches.map((match, index) => {
+      const startsAt = startTimes[index]!;
+      return {
+        ...match,
+        session: commonSession,
+        source: "admin_created_result" as const,
+        creatorPlayerId: createdBy.id,
+        status: "completed" as const,
+        resultSubmittedByPlayerId: createdBy.id,
+        resultSubmittedAt: startsAt,
+        matchStartsAt: startsAt,
+        completedAt: startsAt,
+        ratingExcluded: hasGuestPlayer(match.teams),
+      };
+    });
+
+    // 세션 유무와 상관없이 한 트랜잭션으로 저장한다. 세션이 있으면 팀 선수를 세션 참여자로 넣는다.
+    createdMatches = await matchRepository.createCompletedBatch(matchesToCreate);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+    return;
+  }
+
+  // 과거 시각 경기를 지금 평점 위에 더하면 이후 전체 재계산과 결과가 달라지므로 처음부터 다시 계산한다.
+  // 경기는 이미 저장됐으므로 실패는 500으로 알려 관리자가 같은 경기를 다시 넣지 않게 한다.
+  try {
+    const recalculation = await authService.recalculateDuprRatings(
+      loadCompletedMatches,
+      {
+        source: "manual_recalculation",
+        sourceLogId: `admin-match-batch-${Date.now()}-${randomUUID()}`,
+        perMatchLogs: true,
+      },
+    );
 
     const response: AdminBatchMatchResponse = {
       matches: createdMatches,
       createdCount: createdMatches.length,
       completedMatchCount: createdMatches.length,
-      changedPlayerCount,
-      ratingChangeLogs,
+      changedPlayerCount: recalculation.changedPlayerCount,
+      ratingChangeLogs: recalculation.ratingChangeLogs,
     };
     res.status(201).json(response);
   } catch (err) {
-    res.status(400).json({ error: (err as Error).message });
+    console.error("[ADMIN] 일괄 등록 평점 재계산 실패", err);
+    res
+      .status(500)
+      .json({ error: ADMIN_BATCH_RATING_RECALCULATION_FAILURE_MESSAGE });
   }
 });
 
@@ -378,23 +438,60 @@ adminMatchesRouter.patch("/api/admin/matches/bulk-metadata", requireAdmin, async
   }
 });
 
+const MATCH_STATUS_VALUES: readonly MatchStatus[] = [
+  "scheduled",
+  "created",
+  "completed",
+  "cancelled",
+];
+
+const isMatchStatus = (value: unknown): value is MatchStatus =>
+  typeof value === "string" &&
+  (MATCH_STATUS_VALUES as readonly string[]).includes(value);
+
 adminMatchesRouter.delete(
   "/api/admin/matches/:matchId",
   requireAdmin,
   async (req, res) => {
+    const matchId = req.params.matchId;
+    let deletedStatus: string;
     try {
       const decoded = await getAuthPayload(req, res);
       if (!decoded) {
         return;
       }
 
-      const matchId = req.params.matchId;
+      const rawExpectedStatus = req.query.expectedStatus;
+      if (
+        rawExpectedStatus !== undefined &&
+        !isMatchStatus(rawExpectedStatus)
+      ) {
+        return res
+          .status(400)
+          .json({ error: "expectedStatus가 올바른 경기 상태가 아닙니다." });
+      }
+
+      // expectedStatus를 주면 잠근 행의 상태가 같을 때만 지운다(대진 패널의 예정 경기 삭제)
       const deleted = await matchRepository.deleteRecorded(matchId, {
         deletedByPlayerId: decoded.playerId,
         deletedByAdmin: true,
+        expectedStatus: rawExpectedStatus,
       });
+      deletedStatus = deleted.status;
+    } catch (err) {
+      if (
+        err instanceof MatchRepositoryError &&
+        (err.status === 404 || err.status === 409)
+      ) {
+        return res.status(err.status).json({ error: err.message });
+      }
+      return res.status(400).json({ error: (err as Error).message });
+    }
+
+    // 삭제는 이미 커밋됐으므로 재계산 실패는 삭제 실패와 나눠 500으로 알린다
+    try {
       const recalculation =
-        deleted.status === "completed"
+        deletedStatus === "completed"
           ? await recalculateRatingsAfterMatchDelete(
               matchId,
               "admin-match-delete",
@@ -403,10 +500,10 @@ adminMatchesRouter.delete(
 
       res.json({ deletedMatchId: matchId, ...recalculation });
     } catch (err) {
-      if (err instanceof MatchRepositoryError && err.status === 404) {
-        return res.status(404).json({ error: err.message });
-      }
-      res.status(400).json({ error: (err as Error).message });
+      console.error("[ADMIN] 경기 삭제 후 평점 재계산 실패", matchId, err);
+      res
+        .status(500)
+        .json({ error: ADMIN_DELETE_RATING_RECALCULATION_FAILURE_MESSAGE });
     }
   },
 );

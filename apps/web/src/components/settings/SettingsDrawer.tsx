@@ -14,17 +14,16 @@ import {
 import { useAppUpdate } from "@/context/AppUpdateContext";
 import { useAuth } from "@/context/AuthContext";
 import { useInvalidateData } from "@/context/DataSyncContext";
-import { useSystemNotice } from "@/context/SystemNoticeContext";
 import {
   type TabKey,
   useTabNavigation,
 } from "@/context/TabNavigationContext";
 import { useLayerDepth } from "@/hooks/useLayerDepth";
+import { useSaveFailureRetry } from "@/hooks/useSaveFailureRetry";
 import { createAvatarSourceUrl } from "@/utils/avatar";
 import AvatarCropScreen from "./AvatarCropScreen";
 import PasswordChangeDrawer from "./PasswordChangeDrawer";
 import { type StatusEditInput, StatusEditSheetBody } from "./StatusEditSheet";
-import { isNetworkError } from "@/lib/errors";
 import { getSaveErrorMessage } from "./saveFailure";
 
 export interface SettingsDrawerProps {
@@ -55,7 +54,6 @@ export default function SettingsDrawer({
   const { player, updateProfile, uploadAvatar, logout } = useAuth();
   const { openRulesGuide } = useAppNavigation();
   const invalidateData = useInvalidateData();
-  const { showSaveFailure } = useSystemNotice();
   const {
     appVersion,
     isUpdateAvailable,
@@ -156,28 +154,22 @@ export default function SettingsDrawer({
     invalidateData(["players"]);
   };
 
+  // 다시 시도는 저장 실패 알림이 맡고, 마지막으로 저장하려던 사진·상태메시지로 저장한다.
+  // 그 뒤 같은 종류(사진끼리, 상태메시지끼리) 저장이 성공하면 남은 실패 알림을 닫아 옛 값으로 덮어쓰지 않게 한다
+  const saveAvatarWithRetry = useSaveFailureRetry(saveAvatar);
+  const saveProfileWithRetry = useSaveFailureRetry(saveProfile);
+
   const confirmAvatar = async (dataUrl: string) => {
     if (isAvatarSaving) return;
 
     setAvatarError(null);
     setIsAvatarSaving(true);
     try {
-      await saveAvatar(dataUrl);
+      // 네트워크 오류여도 실패 알림을 띄운 채 조정 화면을 닫는다
+      await saveAvatarWithRetry(dataUrl);
       closeLayer(AVATAR_DEPTH_ID, closeAvatar);
     } catch (error) {
-      if (isNetworkError(error)) {
-        // 다시 시도는 저장 실패 알림이 맡는다
-        showSaveFailure({
-          onRetry: async () => {
-            await saveAvatar(dataUrl);
-          },
-        });
-        closeLayer(AVATAR_DEPTH_ID, closeAvatar);
-      } else {
-        setAvatarError(
-          getSaveErrorMessage(error, "프로필 사진을 바꾸지 못했어요"),
-        );
-      }
+      setAvatarError(getSaveErrorMessage(error, "프로필 사진을 바꾸지 못했어요"));
     } finally {
       setIsAvatarSaving(false);
     }
@@ -195,21 +187,10 @@ export default function SettingsDrawer({
     setStatusError(null);
     setIsStatusSaving(true);
     try {
-      await saveProfile(input);
+      await saveProfileWithRetry(input);
       closeLayer(STATUS_DEPTH_ID, closeStatus);
     } catch (error) {
-      if (isNetworkError(error)) {
-        showSaveFailure({
-          onRetry: async () => {
-            await saveProfile(input);
-          },
-        });
-        closeLayer(STATUS_DEPTH_ID, closeStatus);
-      } else {
-        setStatusError(
-          getSaveErrorMessage(error, "상태메시지를 저장하지 못했습니다."),
-        );
-      }
+      setStatusError(getSaveErrorMessage(error, "상태메시지를 저장하지 못했습니다."));
     } finally {
       setIsStatusSaving(false);
     }

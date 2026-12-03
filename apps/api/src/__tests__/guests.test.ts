@@ -369,16 +369,19 @@ describe("게스트가 낀 경기 기록·수정의 ratingExcluded", () => {
   });
 
   describe("POST /api/matches", () => {
-    let create: MockInstance<MatchRepository["create"]>;
+    let create: MockInstance<MatchRepository["createRecordedMatch"]>;
 
     beforeEach(() => {
       create = vi
-        .spyOn(MatchRepository.prototype, "create")
+        .spyOn(MatchRepository.prototype, "createRecordedMatch")
         .mockImplementation(async (input) => ({
-          ...input,
-          id: "Mmatch01",
-          createdAt: wednesdayMorning,
-          updatedAt: wednesdayMorning,
+          match: {
+            ...input,
+            id: "Mmatch01",
+            createdAt: wednesdayMorning,
+            updatedAt: wednesdayMorning,
+          },
+          duplicate: false,
         }));
     });
 
@@ -651,6 +654,10 @@ describe("평점 반영에서 ratingExcluded 경기 제외", () => {
     storedPlayers.set(guest.id, storedPlayer(guest, null));
 
     vi.spyOn(db.ratingWriteLock, "run").mockImplementation((fn) => fn());
+    // 재계산 쓰기 트랜잭션 저장소 대신 아래에서 감시하는 풀 저장소로 쓴다
+    vi.spyOn(db.ratingWriteTransaction, "run").mockImplementation((fn) =>
+      fn(db),
+    );
     vi.spyOn(db.players, "findAll").mockImplementation(
       async () => [...storedPlayers.values()] as any,
     );
@@ -1194,7 +1201,7 @@ describe("POST /api/admin/players/:playerId/promote", () => {
   });
 
   describe("승급 뒤 경기 평점 반영", () => {
-    let create: MockInstance<MatchRepository["create"]>;
+    let create: MockInstance<MatchRepository["createRecordedMatch"]>;
     let applyMatchResult: MockInstance<
       AuthService["applyMatchResultToRatings"]
     >;
@@ -1240,12 +1247,15 @@ describe("POST /api/admin/players/:playerId/promote", () => {
         "addSessionParticipants",
       ).mockResolvedValue(undefined);
       create = vi
-        .spyOn(MatchRepository.prototype, "create")
+        .spyOn(MatchRepository.prototype, "createRecordedMatch")
         .mockImplementation(async (input) => ({
-          ...input,
-          id: "Mmatch02",
-          createdAt: wednesdayMorning,
-          updatedAt: wednesdayMorning,
+          match: {
+            ...input,
+            id: "Mmatch02",
+            createdAt: wednesdayMorning,
+            updatedAt: wednesdayMorning,
+          },
+          duplicate: false,
         }));
       applyMatchResult = vi
         .spyOn(AuthService.prototype, "applyMatchResultToRatings")

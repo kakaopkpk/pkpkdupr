@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createRemoteInvalidationBatcher,
+  createSubscribeCatchUpTracker,
   parseDataSyncKinds,
   REMOTE_INVALIDATE_MAX_DELAY_MS,
 } from "@/lib/dataSyncSignal";
@@ -74,5 +75,32 @@ describe("createRemoteInvalidationBatcher", () => {
     batcher.cancel();
     vi.runAllTimers();
     expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createSubscribeCatchUpTracker", () => {
+  it("정상 첫 구독에서는 따라잡지 않고 재연결에서만 따라잡는다", () => {
+    const shouldCatchUp = createSubscribeCatchUpTracker();
+
+    expect(shouldCatchUp("SUBSCRIBED")).toBe(false);
+    expect(shouldCatchUp("CHANNEL_ERROR")).toBe(false);
+    expect(shouldCatchUp("SUBSCRIBED")).toBe(true);
+  });
+
+  it("첫 구독 전에 실패가 있었으면 첫 SUBSCRIBED에서 따라잡는다", () => {
+    for (const failure of ["CHANNEL_ERROR", "TIMED_OUT"]) {
+      const shouldCatchUp = createSubscribeCatchUpTracker();
+
+      expect(shouldCatchUp(failure)).toBe(false);
+      expect(shouldCatchUp("SUBSCRIBED")).toBe(true);
+      expect(shouldCatchUp("SUBSCRIBED")).toBe(true);
+    }
+  });
+
+  it("CLOSED만으로는 따라잡지 않는다", () => {
+    const shouldCatchUp = createSubscribeCatchUpTracker();
+
+    expect(shouldCatchUp("CLOSED")).toBe(false);
+    expect(shouldCatchUp("SUBSCRIBED")).toBe(false);
   });
 });

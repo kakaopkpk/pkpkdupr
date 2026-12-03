@@ -197,6 +197,52 @@ describe("admin match sessions", () => {
     });
   });
 
+  it("지운 뒤 평점 재계산이 실패하면 500으로 알린다", async () => {
+    vi.spyOn(MatchRepository.prototype, "deleteRecorded").mockResolvedValue({
+      status: "completed",
+      match: { id: "Mmatch01", status: "completed" } as Match,
+    });
+    vi.spyOn(MatchRepository.prototype, "findAll").mockResolvedValue({
+      matches: [],
+      total: 0,
+    });
+    vi.spyOn(AuthService.prototype, "recalculateDuprRatings").mockRejectedValue(
+      new Error("재계산 실패"),
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    const response = await request(app)
+      .delete("/api/admin/matches/Mmatch01")
+      .set("Authorization", "Bearer admin-token");
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({
+      error:
+        "경기는 지웠지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.",
+    });
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it("삭제가 실패하면 400이고 재계산하지 않는다", async () => {
+    vi.spyOn(MatchRepository.prototype, "deleteRecorded").mockRejectedValue(
+      new Error("삭제 실패"),
+    );
+    const recalculate = vi.spyOn(
+      AuthService.prototype,
+      "recalculateDuprRatings",
+    );
+
+    const response = await request(app)
+      .delete("/api/admin/matches/Mmatch01")
+      .set("Authorization", "Bearer admin-token");
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: "삭제 실패" });
+    expect(recalculate).not.toHaveBeenCalled();
+  });
+
   it("관리자가 아니면 세션 경기를 삭제하지 않는다", async () => {
     vi.spyOn(AuthService.prototype, "authenticateAccessToken").mockResolvedValue({
       ...adminSession,

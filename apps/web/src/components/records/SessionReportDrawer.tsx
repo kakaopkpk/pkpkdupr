@@ -387,6 +387,7 @@ export default function SessionReportDrawer({
           error={participation.getError(session.id)}
           onJoin={() => void participation.change(session.id, "join")}
           onLeave={() => void participation.change(session.id, "leave")}
+          isPlaying={live.myInProgressMatch?.session?.id === session.id}
           onOpenParticipants={openParticipants}
         />
       );

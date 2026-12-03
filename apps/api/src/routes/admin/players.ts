@@ -131,7 +131,7 @@ adminPlayersRouter.patch(
 
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      sendAccountRequestFailure(res, err);
     }
   },
 );

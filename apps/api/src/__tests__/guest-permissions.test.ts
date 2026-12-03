@@ -62,6 +62,7 @@ describe("게스트 로그인 쓰기 제한", () => {
       "authenticateAccessToken",
     ).mockResolvedValue(guestSession);
     vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue();
+    vi.spyOn(MatchRepository.prototype, "findInProgress").mockResolvedValue([]);
     vi.spyOn(MatchRepository.prototype, "findSessionById").mockResolvedValue(
       session,
     );

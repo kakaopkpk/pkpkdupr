@@ -353,11 +353,6 @@
       "count": 2
     }
   },
-  "apps/web/src/components/settings/PasswordChangeDrawer.tsx": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
   "apps/web/src/components/settings/SettingsDrawer.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -481,7 +476,7 @@
   },
   "packages/db/src/repositories/PlayerRatingChangeLogRepository.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/db/src/repositories/PlayerRatingChartProjectionRepository.ts": {

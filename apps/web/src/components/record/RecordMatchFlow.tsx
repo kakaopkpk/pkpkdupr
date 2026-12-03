@@ -17,13 +17,13 @@ import { useAppNavigation } from "@/context/AppNavigationContext";
 import { useAuth } from "@/context/AuthContext";
 import { useInvalidateData } from "@/context/DataSyncContext";
 import { useLiveSession } from "@/context/LiveSessionContext";
-import { useSystemNotice } from "@/context/SystemNoticeContext";
 import {
   type TabKey,
   useTabNavigation,
 } from "@/context/TabNavigationContext";
 import { useLayerDepth } from "@/hooks/useLayerDepth";
 import { usePlayers } from "@/hooks/usePlayers";
+import { useSaveFailureRetry } from "@/hooks/useSaveFailureRetry";
 import { useSpecialMatchPreview } from "@/hooks/useSpecialMatchPreview";
 import { useStartedMatchToast } from "@/hooks/useStartedMatchToast";
 import { apiFetch } from "@/lib/api";
@@ -120,7 +120,6 @@ export default function RecordMatchFlow({
   const invalidateData = useInvalidateData();
   const { player: currentPlayer } = useAuth();
   const { recordingSession, inProgressMatches } = useLiveSession();
-  const { showSaveFailure } = useSystemNotice();
   const showStartedMatchToast = useStartedMatchToast();
   const { closeDepth } = useTabNavigation();
   const {
@@ -234,41 +233,78 @@ export default function RecordMatchFlow({
   };
 
   /**
-   * 저장·시작 공통 처리. 네트워크 오류면 입력을 그대로 두고 저장 실패 알림으로 다시 시도하게 하고,
-   * 서버 오류는 하단 버튼 위 문구로 보인다.
+   * 저장·시작 요청 하나. 성공하면 바뀐 데이터를 무효화하고 (시트가 열려 있으면) 다음 화면으로 간다.
+   * 서버 오류는 하단 버튼 위 문구로 보이고, 오류는 모두 다시 던져 네트워크 오류는 저장 실패 토스트가 맡는다.
    */
-  const attempt = async <T,>(
-    action: () => Promise<T>,
+  const perform = async <T,>(
+    request: () => Promise<T>,
     changedKinds: readonly DataKind[],
     onSuccess: (result: T) => void,
     fallbackMessage: string,
   ) => {
-    const succeed = (result: T) => {
-      invalidateData(changedKinds);
-      if (isActiveRef.current) onSuccess(result);
-    };
+    let result: T;
+    try {
+      result = await request();
+    } catch (err) {
+      if (!isNetworkError(err) && isActiveRef.current) {
+        setError(getErrorMessage(err, fallbackMessage));
+      }
+      throw err;
+    }
+    invalidateData(changedKinds);
+    if (isActiveRef.current) onSuccess(result);
+  };
 
+  // 저장 실패 토스트의 다시 시도도 그 시점 입력(실패 뒤 고친 점수·자리·장소)으로 저장한다
+  const saveCurrentMatch = useSaveFailureRetry(async () => {
+    if (!canSave || !slotTeams || !decidedScore) {
+      throw new Error(SAVE_ERROR_FALLBACK);
+    }
+    const body: RecordMatchRequest = {
+      teams: toTeamRequests(slotTeams),
+      location: trimmedLocation,
+      scores: [decidedScore],
+      // 정기 세션은 서버가 시작 시각 규칙으로 정하므로 회원·대회 세션만 지정한다
+      ...(!editingMatchId &&
+      recordingSession &&
+      recordingSession.kind !== "regular"
+        ? { sessionId: recordingSession.id }
+        : {}),
+      // 마지막으로 본 경기와 그사이 다른 회원이 고쳤으면 서버가 409로 막는다
+      ...(editMatch ? { expectedUpdatedAt: editMatch.updatedAt } : {}),
+    };
+    await perform(
+      () => saveMatch(editingMatchId, body),
+      SAVED_MATCH_DATA_KINDS,
+      (savedMatch) => {
+        setRecordedMatch(savedMatch);
+        setStep("done");
+      },
+      SAVE_ERROR_FALLBACK,
+    );
+  });
+
+  const startMatchWithRetry = useSaveFailureRetry(
+    (body: StartMatchRequest, onStarted?: (match: MatchInfo) => void) =>
+      perform(
+        () => startMatch(body),
+        STARTED_MATCH_DATA_KINDS,
+        (startedMatch) => {
+          goHome();
+          onStarted?.(startedMatch);
+        },
+        START_ERROR_FALLBACK,
+      ),
+  );
+
+  /** 저장·시작 공통 처리. 네트워크 오류면 입력을 그대로 두고 저장 실패 토스트로 다시 시도하게 한다 */
+  const attempt = async (run: () => Promise<unknown>) => {
     setIsBusy(true);
     setError(null);
     try {
-      succeed(await action());
-    } catch (err) {
-      if (isNetworkError(err)) {
-        showSaveFailure({
-          onRetry: async () => {
-            try {
-              succeed(await action());
-            } catch (retryError) {
-              if (!isNetworkError(retryError) && isActiveRef.current) {
-                setError(getErrorMessage(retryError, fallbackMessage));
-              }
-              throw retryError;
-            }
-          },
-        });
-      } else {
-        setError(getErrorMessage(err, fallbackMessage));
-      }
+      await run();
+    } catch {
+      // 서버 오류 문구는 perform이 남겼다
     } finally {
       setIsBusy(false);
     }
@@ -280,42 +316,12 @@ export default function RecordMatchFlow({
     onStarted?: (match: MatchInfo) => void,
   ) => {
     if (isBusy) return;
-    void attempt(
-      () => startMatch(body),
-      STARTED_MATCH_DATA_KINDS,
-      (startedMatch) => {
-        goHome();
-        onStarted?.(startedMatch);
-      },
-      START_ERROR_FALLBACK,
-    );
+    void attempt(() => startMatchWithRetry(body, onStarted));
   };
 
   const handleSave = () => {
-    if (!canSave || !slotTeams || !decidedScore || isBusy) return;
-    const matchId = editingMatchId;
-    const body: RecordMatchRequest = {
-      teams: toTeamRequests(slotTeams),
-      location: trimmedLocation,
-      scores: [decidedScore],
-      // 정기 세션은 서버가 시작 시각 규칙으로 정하므로 회원·대회 세션만 지정한다
-      ...(!matchId &&
-      recordingSession &&
-      recordingSession.kind !== "regular"
-        ? { sessionId: recordingSession.id }
-        : {}),
-      // 마지막으로 본 경기와 그사이 다른 회원이 고쳤으면 서버가 409로 막는다
-      ...(editMatch ? { expectedUpdatedAt: editMatch.updatedAt } : {}),
-    };
-    void attempt(
-      () => saveMatch(matchId, body),
-      SAVED_MATCH_DATA_KINDS,
-      (savedMatch) => {
-        setRecordedMatch(savedMatch);
-        setStep("done");
-      },
-      SAVE_ERROR_FALLBACK,
-    );
+    if (!canSave || isBusy) return;
+    void attempt(() => saveCurrentMatch());
   };
 
   const goToStep = (nextStep: Step) => {

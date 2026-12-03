@@ -59,6 +59,7 @@ import {
   getDevMockUsernames,
   isDevMockDataEnabled,
   type CreateStoredPlayerInput,
+  type RatingWriteRepositories,
 } from "@pkpkdupr/db";
 import { db } from "../db";
 
@@ -1040,8 +1041,9 @@ export class AuthService {
 
   private async insertPlayerRatingChangeLog(
     input: Omit<PlayerRatingChangeLog, "id">,
+    logs: RatingWriteRepositories["playerRatingChangeLogs"] = db.playerRatingChangeLogs,
   ): Promise<PlayerRatingChangeLog> {
-    const log = await db.playerRatingChangeLogs.create({
+    const log = await logs.create({
       id: buildId("player-rating-change-log"),
       ...input,
     });
@@ -1051,9 +1053,10 @@ export class AuthService {
   /**
    * 경기별 변경 로그는 감사 이력이 아니라 현재 전체 재생 결과를 화면에
    * 전달하기 위한 materialized view다. 따라서 재계산 시 기존 값을 남기지
-   * 않고 하나의 트랜잭션으로 교체해 경기·그래프가 같은 계산 결과를 보게 한다.
+   * 않고 재계산 쓰기 트랜잭션 안에서 교체해 경기·그래프가 같은 계산 결과를 보게 한다.
    */
   private async replaceMatchCompletedRatingChangeLogs(
+    repositories: RatingWriteRepositories,
     perMatchChanges: DuprRecalculationResult["perMatchChanges"],
   ): Promise<PlayerRatingChangeLog[]> {
     const logs = perMatchChanges.flatMap((change) => {
@@ -1073,7 +1076,7 @@ export class AuthService {
         );
     });
 
-    await db.playerRatingChangeLogs.replaceMatchCompleted(logs);
+    await repositories.playerRatingChangeLogs.replaceMatchCompleted(logs);
 
     return logs;
   }
@@ -1312,6 +1315,13 @@ export class AuthService {
     nextStatus: PlayerStatus,
     changedByPlayerId: string,
   ): Promise<{ player: Player; log: PlayerStatusChangeLog | null }> {
+    // 비활성이면 로그인이 막혀, 관리자가 자기 자신을 바꾸면 되돌릴 사람이 없을 수 있다
+    if (nextStatus === "inactive" && playerId === changedByPlayerId) {
+      throw new AccountRequestError(
+        400,
+        "자기 자신은 비활성으로 바꿀 수 없어요.",
+      );
+    }
     const stored = await this.getStoredPlayerById(playerId);
     if (!stored) {
       throw new Error("사용자를 찾을 수 없습니다.");
@@ -1362,9 +1372,10 @@ export class AuthService {
   private async updateStoredPlayerDuprState(
     playerId: string,
     duprState: StoredPlayerDupr,
+    players: RatingWriteRepositories["players"] = db.players,
   ): Promise<StoredPlayerRecord> {
     return hydratePlayer(
-      requireStoredPlayer(await db.players.updateDuprState(playerId, duprState)),
+      requireStoredPlayer(await players.updateDuprState(playerId, duprState)),
     );
   }
 
@@ -1762,6 +1773,7 @@ export class AuthService {
 
   private async fillMissingMatchParticipantDuprSnapshots(
     snapshots: MatchParticipantDuprSnapshot[],
+    matches: RatingWriteRepositories["matches"] = db.matches,
   ): Promise<{
     updatedParticipantCount: number;
     updatedMatchCount: number;
@@ -1770,7 +1782,7 @@ export class AuthService {
       return { updatedParticipantCount: 0, updatedMatchCount: 0 };
     }
 
-    return await db.matches.fillMissingParticipantDuprSnapshots(snapshots);
+    return await matches.fillMissingParticipantDuprSnapshots(snapshots);
   }
 
   /**
@@ -1881,6 +1893,52 @@ export class AuthService {
     };
   }
 
+  /** 재계산으로 바뀐 회원 평점과 비어 있는 참가자 스냅샷을 트랜잭션 저장소로 쓴다 */
+  private async writeRecalculatedDuprStates(
+    repositories: RatingWriteRepositories,
+    recalculation: DuprRecalculationResult,
+  ) {
+    for (const [playerId, state] of this.getChangedDuprStates(recalculation)) {
+      await this.updateStoredPlayerDuprState(
+        playerId,
+        state,
+        repositories.players,
+      );
+    }
+    return await this.fillMissingMatchParticipantDuprSnapshots(
+      recalculation.matchParticipantDuprSnapshots,
+      repositories.matches,
+    );
+  }
+
+  /** 재계산 전후 평점이 바뀐 회원마다 집계 로그 하나를 트랜잭션 저장소로 남긴다 */
+  private async insertRecalculationImpactLogs(
+    repositories: RatingWriteRepositories,
+    impacts: OfficialDuprAdjustmentImpact[],
+    source: PlayerRatingChangeSource,
+    sourceLogId: string,
+  ): Promise<PlayerRatingChangeLog[]> {
+    const createdAt = new Date();
+    const logs: PlayerRatingChangeLog[] = [];
+    for (const impact of impacts) {
+      logs.push(
+        await this.insertPlayerRatingChangeLog(
+          {
+            playerId: impact.playerId,
+            source,
+            sourceLogId,
+            previousRating: impact.previousRating,
+            nextRating: impact.nextRating,
+            delta: impact.delta,
+            createdAt,
+          },
+          repositories.playerRatingChangeLogs,
+        ),
+      );
+    }
+    return logs;
+  }
+
   async applyOfficialDuprAdjustment(
     input: {
       playerId: string;
@@ -1933,45 +1991,43 @@ export class AuthService {
       draft,
       reason: input.reason,
     });
-    const log = hydrateOfficialDuprAdjustmentLog(
-      await db.officialDuprAdjustmentLogs.create(
-        pendingLog satisfies OfficialDuprAdjustmentLog,
-      ),
-    );
 
-    const recalculation =
-      await this.calculateDuprRecalculation(completedMatches);
-    const impacts = this.buildOfficialDuprImpacts(recalculation);
+    // 조정 로그부터 경기별 로그까지 한 트랜잭션이라, 재계산이 실패하면 조정 로그도 남지 않는다
+    const { log, recalculation, ratingChangeLogs } =
+      await db.ratingWriteTransaction.run(async (repositories) => {
+        const log = hydrateOfficialDuprAdjustmentLog(
+          await repositories.officialDuprAdjustmentLogs.create(
+            pendingLog satisfies OfficialDuprAdjustmentLog,
+          ),
+        );
+        // 커밋 전이라 풀에서 읽는 계산 입력에는 이 로그가 없으므로, 저장된 값(초 단위 시각)으로 더한다
+        const recalculation = await this.calculateDuprRecalculation(
+          completedMatches,
+          [log],
+        );
+        await this.writeRecalculatedDuprStates(repositories, recalculation);
+        await this.replaceMatchCompletedRatingChangeLogs(
+          repositories,
+          recalculation.perMatchChanges,
+        );
+        const ratingChangeLogs = await this.insertRecalculationImpactLogs(
+          repositories,
+          this.buildOfficialDuprImpacts(recalculation),
+          "official_adjustment_recalculation",
+          log.id,
+        );
+        return { log, recalculation, ratingChangeLogs };
+      });
 
-    for (const [playerId, state] of this.getChangedDuprStates(recalculation)) {
-      await this.updateStoredPlayerDuprState(playerId, state);
-    }
-    await this.fillMissingMatchParticipantDuprSnapshots(
-      recalculation.matchParticipantDuprSnapshots,
-    );
-    await this.replaceMatchCompletedRatingChangeLogs(
-      recalculation.perMatchChanges,
-    );
-
-    const createdAt = new Date();
-    const ratingChangeLogs = await Promise.all(
-      impacts.map((impact) =>
-        this.insertPlayerRatingChangeLog({
-          playerId: impact.playerId,
-          source: "official_adjustment_recalculation",
-          sourceLogId: log.id,
-          previousRating: impact.previousRating,
-          nextRating: impact.nextRating,
-          delta: impact.delta,
-          createdAt,
-        }),
-      ),
-    );
-    await this.refreshPlayerRatingChartProjections(
-      recalculation.perMatchChanges.flatMap((change) =>
+    // 평점 반영 경기가 모두 사라진 회원은 경기별 변경에 없으므로, 평점이 바뀐 회원도 함께 다시 만든다
+    await this.refreshPlayerRatingChartProjections([
+      ...recalculation.perMatchChanges.flatMap((change) =>
         change.players.map((player) => player.playerId),
       ),
-    );
+      ...this.buildOfficialDuprImpacts(recalculation).map(
+        (impact) => impact.playerId,
+      ),
+    ]);
     const recalculated = await this.getStoredPlayerById(stored.id);
 
     return {
@@ -1999,44 +2055,38 @@ export class AuthService {
       await this.calculateDuprRecalculation(completedMatches);
     const impacts = this.buildOfficialDuprImpacts(recalculation);
 
-    for (const [playerId, state] of this.getChangedDuprStates(recalculation)) {
-      await this.updateStoredPlayerDuprState(playerId, state);
-    }
-    const snapshotRestore = await this.fillMissingMatchParticipantDuprSnapshots(
-      recalculation.matchParticipantDuprSnapshots,
-    );
+    // 평점·참가자 스냅샷·집계 로그·경기별 로그를 한 트랜잭션으로 커밋한다
+    const { snapshotRestore, ratingChangeLogs, perMatchLogs } =
+      await db.ratingWriteTransaction.run(async (repositories) => {
+        const snapshotRestore = await this.writeRecalculatedDuprStates(
+          repositories,
+          recalculation,
+        );
+        const ratingChangeLogs =
+          options.source && options.sourceLogId
+            ? await this.insertRecalculationImpactLogs(
+                repositories,
+                impacts,
+                options.source,
+                options.sourceLogId,
+              )
+            : [];
 
-    const createdAt = new Date();
-    const ratingChangeLogs =
-      options.source && options.sourceLogId
-        ? await Promise.all(
-            impacts.map((impact) =>
-              this.insertPlayerRatingChangeLog({
-                playerId: impact.playerId,
-                source: options.source!,
-                sourceLogId: options.sourceLogId!,
-                previousRating: impact.previousRating,
-                nextRating: impact.nextRating,
-                delta: impact.delta,
-                createdAt,
-              }),
-            ),
-          )
-        : [];
+        const perMatchLogs = options.perMatchLogs
+          ? await this.replaceMatchCompletedRatingChangeLogs(
+              repositories,
+              recalculation.perMatchChanges,
+            )
+          : [];
+        return { snapshotRestore, ratingChangeLogs, perMatchLogs };
+      });
 
-    const perMatchLogs = options.perMatchLogs
-      ? await this.replaceMatchCompletedRatingChangeLogs(
-          recalculation.perMatchChanges,
-        )
-      : [];
-
-    await this.refreshPlayerRatingChartProjections(
-      perMatchLogs.length > 0
-        ? perMatchLogs.map((log) => log.playerId)
-        : ratingChangeLogs.length > 0
-          ? ratingChangeLogs.map((log) => log.playerId)
-          : impacts.map((impact) => impact.playerId),
-    );
+    // 마지막 평점 반영 경기가 지워진 회원은 경기별 로그에 없으므로, 평점이 바뀐 회원(impacts)도 함께 다시 만든다
+    await this.refreshPlayerRatingChartProjections([
+      ...perMatchLogs.map((log) => log.playerId),
+      ...ratingChangeLogs.map((log) => log.playerId),
+      ...impacts.map((impact) => impact.playerId),
+    ]);
 
     return {
       ratingChangeLogs,
@@ -2061,7 +2111,6 @@ export class AuthService {
    */
   private async applyMatchResultToRatingsLocked(
     requested: Match,
-    options: { refreshProjection?: boolean } = {},
   ): Promise<MatchRatingApplyResult> {
     const match = await db.matches.findById(requested.id);
     if (!match || match.status !== "completed" || match.ratingExcluded) {
@@ -2076,11 +2125,9 @@ export class AuthService {
       await db.playerRatingChangeLogs.findByMatchId(match.id)
     ).map(hydratePlayerRatingChangeLog);
     if (existingLogs.length > 0) {
-      if (options.refreshProjection !== false) {
-        await this.refreshPlayerRatingChartProjections(
-          existingLogs.map((log) => log.playerId),
-        );
-      }
+      await this.refreshPlayerRatingChartProjections(
+        existingLogs.map((log) => log.playerId),
+      );
       return {
         ratingChangeLogs: existingLogs,
         changedPlayerCount: existingLogs.filter((log) =>
@@ -2190,58 +2237,14 @@ export class AuthService {
       ),
     );
 
-    if (options.refreshProjection !== false) {
-      await this.refreshPlayerRatingChartProjections(
-        ratingChangeLogs.map((log) => log.playerId),
-      );
-    }
+    await this.refreshPlayerRatingChartProjections(
+      ratingChangeLogs.map((log) => log.playerId),
+    );
 
     return {
       ratingChangeLogs,
       changedPlayerCount: changes.filter((change) => hasDuprChange(change.delta))
         .length,
-    };
-  }
-
-  /**
-   * 관리자 일괄 완료 경기에서는 경기별 chart projection을 반복 재생성하지
-   * 않고, 모든 평점 저장 후 고유 참가자별로 한 번만 갱신한다.
-   */
-  async applyMatchResultsToRatings(
-    matches: Match[],
-  ): Promise<MatchRatingApplyResult> {
-    return await this.withRatingWriteLock(() =>
-      this.applyMatchResultsToRatingsLocked(matches),
-    );
-  }
-
-  private async applyMatchResultsToRatingsLocked(
-    matches: Match[],
-  ): Promise<MatchRatingApplyResult> {
-    const ratingResults = [];
-    for (const match of [...matches].sort(
-      (left, right) =>
-        left.completedAt!.getTime() - right.completedAt!.getTime(),
-    )) {
-      ratingResults.push(
-        await this.applyMatchResultToRatingsLocked(match, {
-          refreshProjection: false,
-        }),
-      );
-    }
-    const ratingChangeLogs = ratingResults.flatMap(
-      (result) => result.ratingChangeLogs,
-    );
-    await this.refreshPlayerRatingChartProjections(
-      ratingChangeLogs.map((log) => log.playerId),
-    );
-    return {
-      ratingChangeLogs,
-      changedPlayerCount: new Set(
-        ratingChangeLogs
-          .filter((log) => hasDuprChange(log.delta))
-          .map((log) => log.playerId),
-      ).size,
     };
   }
 

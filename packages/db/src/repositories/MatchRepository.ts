@@ -96,7 +96,7 @@ export class MatchNotFoundError extends Error {
 
 export const MATCH_STALE_UPDATE_ERROR_MESSAGE = "다른 회원이 먼저 고쳤어요";
 
-/** 요청이 기준으로 삼은 updatedAt(expectedUpdatedAt)과 저장된 updated_at이 다르다 */
+/** 요청이 기준으로 삼은 updatedAt(expectedUpdatedAt) 또는 상태(expectedStatus)가 저장된 값과 다르다 */
 export class MatchStaleUpdateError extends Error {
   constructor() {
     super(MATCH_STALE_UPDATE_ERROR_MESSAGE);
@@ -261,6 +261,8 @@ export interface DeleteRecordedMatchInput {
   deletedAt: Date;
   /** 주면 저장된 updated_at(초 단위)과 같을 때만 지우고, 다르면 MatchStaleUpdateError */
   expectedUpdatedAt?: Date;
+  /** 주면 잠근 행의 status가 같을 때만 지우고, 다르면 MatchStaleUpdateError */
+  expectedStatus?: MatchStatus;
 }
 
 export interface DeletedMatchResult {
@@ -481,7 +483,19 @@ const START_IN_PROGRESS_MATCH_LOCK_SQL =
   "SELECT pg_advisory_xact_lock(hashtext('pkpkdupr:start-in-progress-match'))";
 
 /**
+ * START_IN_PROGRESS_MATCH_LOCK_SQL을 얻은 뒤 바쁜 선수 조회의 시작 시각 상한. 넘겨받은 now보다 이르지 않다.
+ * now를 먼저 잡은 요청이 잠금을 나중에 얻으면, 앞 요청이 더 늦은 now로 만든 경기도 진행 중으로 봐야 한다.
+ */
+const getBusyCheckTime = (now: Date) =>
+  new Date(Math.max(Date.now(), now.getTime()));
+
+/** 세션에 경기를 붙이는 트랜잭션에서 세션 행을 읽으며 잠근다. 세션 삭제(deleteSession의 FOR UPDATE)와 순서를 정한다 */
+const LOCK_SESSION_FOR_MATCH_SQL =
+  "SELECT id FROM match_sessions WHERE id = $1 FOR SHARE";
+
+/**
  * playerIds 중 이미 진행 중 경기(findInProgressPlayerIds와 같은 조건)에 있는 첫 선수 id. 없으면 undefined.
+ * 만료 기준은 now, 시작 시각 상한은 busyUntil(getBusyCheckTime)이다.
  * START_IN_PROGRESS_MATCH_LOCK_SQL을 잡은 트랜잭션 안에서 부른다.
  */
 const findFirstBusyPlayerId = async (
@@ -490,6 +504,7 @@ const findFirstBusyPlayerId = async (
   },
   playerIds: string[],
   now: Date,
+  busyUntil: Date,
 ): Promise<string | undefined> => {
   if (playerIds.length === 0) {
     return undefined;
@@ -507,7 +522,7 @@ const findFirstBusyPlayerId = async (
     `,
     args: [
       inProgressExpiryCutoff(now),
-      toUnixTimestampSeconds(now),
+      toUnixTimestampSeconds(busyUntil),
       ...playerIds,
     ],
   });
@@ -520,6 +535,117 @@ const findFirstBusyPlayerId = async (
 /** 트랜잭션처럼 raw SQL 한 문장을 실행하는 대상 */
 type SqlExecutor = {
   execute: (statement: { sql: string; args: unknown[] }) => Promise<RawQueryResult>;
+};
+
+/** 중복 기록 판정에 쓰는 경기 요약: 팀별 선수 id와 점수(scoreA가 팀 0) */
+interface RecordedMatchLineup {
+  teams: [string[], string[]];
+  scores: MatchScore[];
+}
+
+const isSamePlayerSet = (a: readonly string[], b: readonly string[]) => {
+  const bSet = new Set(b);
+  return a.length === b.length && new Set(a).size === bSet.size && a.every((id) => bSet.has(id));
+};
+
+const isSameScores = (
+  a: readonly MatchScore[],
+  b: readonly MatchScore[],
+  swapped: boolean,
+) =>
+  a.length === b.length &&
+  a.every((score, index) => {
+    const other = b[index]!;
+    return swapped
+      ? score.scoreA === other.scoreB && score.scoreB === other.scoreA
+      : score.scoreA === other.scoreA && score.scoreB === other.scoreB;
+  });
+
+/**
+ * 같은 팀(팀 순서·팀 안 순서 무관)과 같은 점수(팀별 점수 대응)면 true.
+ * 팀이 뒤바뀌어 있으면 점수도 뒤바꿔 비교한다.
+ */
+const isSameRecordedMatchLineup = (
+  a: RecordedMatchLineup,
+  b: RecordedMatchLineup,
+): boolean => {
+  if (
+    isSamePlayerSet(a.teams[0], b.teams[0]) &&
+    isSamePlayerSet(a.teams[1], b.teams[1]) &&
+    isSameScores(a.scores, b.scores, false)
+  ) {
+    return true;
+  }
+  return (
+    isSamePlayerSet(a.teams[0], b.teams[1]) &&
+    isSamePlayerSet(a.teams[1], b.teams[0]) &&
+    isSameScores(a.scores, b.scores, true)
+  );
+};
+
+/**
+ * 회원 경기 기록의 중복 확인·저장을 요청자마다 직렬화하는 트랜잭션 잠금.
+ * 잠금을 쥔 동안의 쿼리는 모두 그 트랜잭션 커넥션으로 실행해 풀의 다른 커넥션을 기다리지 않는다.
+ */
+const RECORD_MATCH_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext($1))";
+const recordMatchLockKey = (creatorPlayerId: string) =>
+  `pkpkdupr:record-match:${creatorPlayerId}`;
+
+/**
+ * 요청자가 sinceSeconds 이후 만든 player_created 완료 경기 중 lineup과 같은 첫 경기 id(최신 먼저). 없으면 undefined.
+ * RECORD_MATCH_LOCK_SQL을 잡은 트랜잭션 안에서 부른다.
+ */
+const findRecentDuplicateRecordedMatchId = async (
+  executor: SqlExecutor,
+  creatorPlayerId: string,
+  sinceSeconds: number,
+  lineup: RecordedMatchLineup,
+): Promise<string | undefined> => {
+  const participants = await executor.execute({
+    sql: `
+      SELECT m.id AS match_id, p.team_index, p.player_id
+      FROM matches m
+      INNER JOIN match_participants p ON p.match_id = m.id
+      WHERE m.source = 'player_created'
+        AND m.status = 'completed'
+        AND m.creator_player_id = $1
+        AND m.created_at >= $2
+      ORDER BY m.created_at DESC, m.id DESC
+    `,
+    args: [creatorPlayerId, sinceSeconds],
+  });
+  const candidates = new Map<string, RecordedMatchLineup>();
+  for (const row of participants.rows as Record<string, unknown>[]) {
+    const matchId = String(row.match_id);
+    const candidate = candidates.get(matchId) ?? { teams: [[], []], scores: [] };
+    candidates.set(matchId, candidate);
+    const teamIndex = Number(row.team_index);
+    if (teamIndex === 0 || teamIndex === 1) {
+      candidate.teams[teamIndex].push(String(row.player_id));
+    }
+  }
+  if (candidates.size === 0) {
+    return undefined;
+  }
+  const matchIds = [...candidates.keys()];
+  const scores = await executor.execute({
+    sql: `
+      SELECT match_id, score_a, score_b
+      FROM match_scores
+      WHERE match_id IN (${placeholders(matchIds.length)})
+      ORDER BY id ASC
+    `,
+    args: matchIds,
+  });
+  for (const row of scores.rows as Record<string, unknown>[]) {
+    candidates.get(String(row.match_id))?.scores.push({
+      scoreA: Number(row.score_a),
+      scoreB: Number(row.score_b),
+    });
+  }
+  return matchIds.find((matchId) =>
+    isSameRecordedMatchLineup(candidates.get(matchId)!, lineup),
+  );
 };
 
 /**
@@ -583,14 +709,14 @@ const validateSessionInput = (session: Session) => {
   }
 };
 
-/** 세션 행이 없으면 회원 세션으로 만든다. 같은 id가 동시에 만들어졌으면 그 행을 그대로 쓴다 */
+/** 세션 행을 잠그며 읽고, 없으면 회원 세션으로 만든다. 같은 id가 동시에 만들어졌으면 그 행을 그대로 쓴다 */
 const insertSessionIfMissing = async (
   executor: SqlExecutor,
   session: Session,
   nowSeconds: number,
 ) => {
   const existing = await executor.execute({
-    sql: "SELECT id FROM match_sessions WHERE id = $1",
+    sql: LOCK_SESSION_FOR_MATCH_SQL,
     args: [session.id],
   });
   if (existing.rows.length > 0) {
@@ -1554,6 +1680,25 @@ export class MatchRepository {
    * 한 트랜잭션으로 저장해, 저장이 실패하면(id 충돌 포함) 참여자도 남지 않는다.
    */
   async create(data: CreateMatchInput): Promise<Match> {
+    return (await this.insertMatch(data)).match;
+  }
+
+  /**
+   * 회원이 기록한 완료 경기를 만든다. 같은 요청자가 duplicateWindowSeconds 안에 같은 팀·같은 점수의
+   * player_created 완료 경기를 이미 만들었으면 새로 저장하지 않고 그 경기를 duplicate: true로 돌려준다.
+   * 확인과 저장은 요청자 단위 트랜잭션 잠금 안의 한 트랜잭션이라, 같은 요청이 동시에 와도 하나만 만든다.
+   */
+  async createRecordedMatch(
+    data: CreateMatchInput,
+    duplicateWindowSeconds: number,
+  ): Promise<{ match: Match; duplicate: boolean }> {
+    return await this.insertMatch(data, duplicateWindowSeconds);
+  }
+
+  private async insertMatch(
+    data: CreateMatchInput,
+    duplicateWindowSeconds?: number,
+  ): Promise<{ match: Match; duplicate: boolean }> {
     if (!isEntityId(data.id, "match")) {
       throw new Error("유효한 매치 ID가 필요합니다.");
     }
@@ -1572,6 +1717,34 @@ export class MatchRepository {
     let committed = false;
     try {
       const nowSeconds = toUnixTimestampSeconds(new Date());
+      if (duplicateWindowSeconds != null) {
+        await transaction.execute({
+          sql: RECORD_MATCH_LOCK_SQL,
+          args: [recordMatchLockKey(data.creatorPlayerId)],
+        });
+        const duplicateMatchId = await findRecentDuplicateRecordedMatchId(
+          transaction,
+          data.creatorPlayerId,
+          nowSeconds - duplicateWindowSeconds,
+          {
+            teams: [
+              data.teams[0].players.map((player) => player.id),
+              data.teams[1].players.map((player) => player.id),
+            ],
+            scores: data.scores ?? [],
+          },
+        );
+        if (duplicateMatchId) {
+          // 저장한 것이 없으므로 커밋으로 잠금만 놓고, 그 경기는 커밋 뒤 풀 커넥션으로 읽는다
+          await transaction.commit();
+          committed = true;
+          const existing = await this.findById(duplicateMatchId);
+          if (!existing) {
+            throw new Error("중복 기록 경기를 읽지 못했습니다.");
+          }
+          return { match: existing, duplicate: true };
+        }
+      }
       if (session) {
         await insertSessionIfMissing(transaction, session, nowSeconds);
         // 경기 저장 전에 참여자를 넣어, 저장된 세션 경기의 선수는 항상 참여자이게 한다.
@@ -1682,10 +1855,10 @@ export class MatchRepository {
     if (!created) {
       throw new Error("매치 생성에 실패했습니다.");
     }
-    return created;
+    return { match: created, duplicate: false };
   }
 
-  /** 세션이 지정된 완료 경기를 단일 transaction으로 일괄 생성한다. */
+  /** 완료 경기를 단일 transaction으로 일괄 생성한다. 세션이 있는 경기는 팀 선수를 그 세션 참여자로 넣는다. */
   async createCompletedBatch(data: CreateMatchInput[]): Promise<Match[]> {
     if (data.length === 0) {
       return [];
@@ -1699,13 +1872,12 @@ export class MatchRepository {
       if (matchIds.has(match.id)) {
         throw new Error("중복된 매치 ID가 있습니다.");
       }
-      if (!match.session || !isEntityId(match.session.id, "session")) {
-        throw new Error("유효한 세션 정보가 필요합니다.");
-      }
       if (
-        !match.session.name?.trim() ||
-        !match.session.location?.trim() ||
-        Number.isNaN(new Date(match.session.date).getTime())
+        match.session &&
+        (!isEntityId(match.session.id, "session") ||
+          !match.session.name?.trim() ||
+          !match.session.location?.trim() ||
+          Number.isNaN(new Date(match.session.date).getTime()))
       ) {
         throw new Error("유효한 세션 정보가 필요합니다.");
       }
@@ -1718,7 +1890,11 @@ export class MatchRepository {
       matchIds.add(match.id);
     }
 
-    const sessionIds = [...new Set(data.map((match) => match.session!.id))];
+    const sessionIds = [
+      ...new Set(
+        data.flatMap((match) => (match.session ? [match.session.id] : [])),
+      ),
+    ];
     const transaction = await this.client.transaction("write");
     let committed = false;
 
@@ -1727,7 +1903,7 @@ export class MatchRepository {
       const nowSeconds = toUnixTimestampSeconds(now);
       for (const sessionId of sessionIds) {
         const session = await transaction.execute({
-          sql: "SELECT id FROM match_sessions WHERE id = $1",
+          sql: LOCK_SESSION_FOR_MATCH_SQL,
           args: [sessionId],
         });
         if (session.rows.length === 0) {
@@ -1757,13 +1933,9 @@ export class MatchRepository {
 
       const scoreColumns = await this.getMatchScoreColumns();
       for (const match of data) {
-        const session = match.session!;
-        const sessionDate = new Date(session.date);
+        const session = match.session;
         const matchStartsAt = new Date(match.matchStartsAt);
         const courtName = match.courtName?.trim();
-        if (Number.isNaN(sessionDate.getTime())) {
-          throw new Error("유효한 세션 정보가 필요합니다.");
-        }
 
         await transaction.execute({
           sql: `
@@ -1795,9 +1967,9 @@ export class MatchRepository {
             match.source ?? "admin_created",
             match.creatorPlayerId,
             match.name?.trim() || null,
-            session.id,
-            session.name?.trim() || null,
-            toUnixTimestampSeconds(sessionDate),
+            session?.id ?? null,
+            session?.name?.trim() || null,
+            session ? toUnixTimestampSeconds(new Date(session.date)) : null,
             match.status,
             match.location,
             courtName || null,
@@ -1852,7 +2024,10 @@ export class MatchRepository {
       // 저장된 세션 경기의 선수는 항상 참여자다. 경기와 같은 트랜잭션이라 저장이 실패하면 참여자도 남지 않는다.
       const playerIdsBySessionId = new Map<string, string[]>();
       for (const match of data) {
-        const sessionId = match.session!.id;
+        const sessionId = match.session?.id;
+        if (!sessionId) {
+          continue;
+        }
         playerIdsBySessionId.set(sessionId, [
           ...(playerIdsBySessionId.get(sessionId) ?? []),
           ...getTeamPlayerIds(match.teams),
@@ -1886,7 +2061,7 @@ export class MatchRepository {
    * 점수 없는 진행 중 경기 여러 개를 한 트랜잭션으로 만든다(전부 만들거나 하나도 만들지 않는다).
    * 선수 중 누구든 이미 진행 중 경기(findInProgressPlayerIds와 같은 조건)에 있으면 아무것도 쓰지 않고 겹치는 첫 선수 id를 돌려준다.
    * 확인과 생성(세션 참여자 추가 포함)을 advisory 트랜잭션 잠금 하나로 직렬화해, 같은 선수로 동시에 와도 하나만 생긴다.
-   * data.session은 이미 있는 세션이어야 하고, 한 선수가 두 경기에 들어 있으면 오류다.
+   * data.session은 이미 있는 세션이어야 하고(세션 행을 잠그며 확인한다), 없거나 한 선수가 두 경기에 들어 있으면 오류다.
    */
   async createInProgressMatches(
     dataList: CreateMatchInput[],
@@ -1936,9 +2111,24 @@ export class MatchRepository {
         transaction,
         allPlayerIds,
         now,
+        getBusyCheckTime(now),
       );
       if (conflictPlayerId) {
         return { conflictPlayerId };
+      }
+
+      const sessionIds = [
+        ...new Set(dataList.flatMap((data) => (data.session ? [data.session.id] : []))),
+      ];
+      for (const sessionId of sessionIds) {
+        const lockedSession = await transaction.execute({
+          sql: LOCK_SESSION_FOR_MATCH_SQL,
+          args: [sessionId],
+        });
+        // 확인 뒤 세션이 지워졌으면 없는 세션을 가리키는 경기를 만들지 않는다
+        if (lockedSession.rows.length === 0) {
+          throw new Error("세션을 찾을 수 없습니다.");
+        }
       }
 
       const nowSeconds = toUnixTimestampSeconds(now);
@@ -2092,6 +2282,7 @@ export class MatchRepository {
         transaction,
         playerIds,
         now,
+        getBusyCheckTime(now),
       );
       if (conflictPlayerId) {
         return { reason: "player_busy", conflictPlayerId };
@@ -2466,6 +2657,9 @@ export class MatchRepository {
       ) {
         throw toRecordedMatchWriteError(lockedRow, input.expectedUpdatedAt);
       }
+      if (input.expectedStatus && lockedRow.status !== input.expectedStatus) {
+        throw new MatchStaleUpdateError();
+      }
 
       // 풀의 다른 커넥션을 기다리면 동시 삭제가 풀을 다 점유했을 때 교착하므로 트랜잭션 커넥션으로 읽는다.
       const snapshot = await this.findByIdWith(transaction.db, matchId);
@@ -2530,7 +2724,8 @@ export class MatchRepository {
     let committed = false;
     try {
       const session = await transaction.execute({
-        sql: "SELECT id, regular_date_key, auto_created FROM match_sessions WHERE id = $1",
+        // 경기 수를 세기 전에 행을 잠가, 이 세션에 경기를 붙이는 트랜잭션(FOR SHARE)과 순서를 정한다
+        sql: "SELECT id, regular_date_key, auto_created FROM match_sessions WHERE id = $1 FOR UPDATE",
         args: [sessionId],
       });
       if (!session.rows.length) {
