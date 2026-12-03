@@ -20,6 +20,7 @@ import {
 } from "@pkpkdupr/shared/match";
 import {
   DEFAULT_MATCH_LOCATION,
+  EXPIRED_IN_PROGRESS_MATCH_MESSAGE,
   isInProgressMatchExpired,
   isRegularSessionTime,
   isSessionOnToday,
@@ -949,9 +950,14 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
     const now = new Date();
     await matchRepository.cleanupExpired(now);
     const existing = await matchRepository.findById(matchId);
-    // 정리가 실패해 남아 있어도 만료된 진행 중 경기는 없는 경기로 본다.
-    if (!existing || isExpiredInProgressMatch(existing, now)) {
+    if (!existing) {
       return res.status(404).json({ error: "매치를 찾을 수 없습니다." });
+    }
+    // 정리가 실패해 남아 있어도 만료된 진행 중 경기는 없는 경기로 보되, 남아 있으니 이유를 알린다.
+    if (isExpiredInProgressMatch(existing, now)) {
+      return res
+        .status(404)
+        .json({ error: EXPIRED_IN_PROGRESS_MATCH_MESSAGE });
     }
     if (
       expectedUpdatedAt &&

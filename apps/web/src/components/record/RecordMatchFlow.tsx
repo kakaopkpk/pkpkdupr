@@ -11,6 +11,7 @@ import {
   type StartMatchRequest,
 } from "@pkpkdupr/shared/match";
 import type { DataKind } from "@pkpkdupr/shared/dataSync";
+import { EXPIRED_IN_PROGRESS_MATCH_MESSAGE } from "@pkpkdupr/shared/session";
 import type { MatchInfo } from "@/types/match";
 import type { AvatarPlayer } from "@/components/ui/PlayerAvatar";
 import { useAppNavigation } from "@/context/AppNavigationContext";
@@ -38,6 +39,7 @@ import RecordDoneStep from "./RecordDoneStep";
 import {
   getErrorMessage,
   getSlotTeams,
+  isExpiredInProgressEditMatch,
   removeSlotPlayer,
   toDecidedScore,
   type RecordSlots,
@@ -81,19 +83,28 @@ export interface RecordMatchFlowProps {
 type Step = "pick" | "score" | "done";
 
 const saveMatch = async (
-  editingMatchId: string | null,
+  editMatch: MatchInfo | null,
   body: RecordMatchRequest,
 ): Promise<MatchInfo> => {
   const res = await apiFetch(
-    editingMatchId
-      ? `/api/matches/${encodeURIComponent(editingMatchId)}`
+    editMatch
+      ? `/api/matches/${encodeURIComponent(editMatch.id)}`
       : "/api/matches",
     {
-      method: editingMatchId ? "PUT" : "POST",
+      method: editMatch ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     },
   );
+
+  // 서버 정리가 행을 먼저 지웠으면 404 문구로는 이유를 알 수 없어 불러온 경기로 판정한다
+  if (
+    res.status === 404 &&
+    editMatch &&
+    isExpiredInProgressEditMatch(editMatch, new Date())
+  ) {
+    throw new Error(EXPIRED_IN_PROGRESS_MATCH_MESSAGE);
+  }
 
   if (!res.ok) {
     const errorData = (await res.json().catch(() => ({}))) as {
@@ -274,7 +285,7 @@ export default function RecordMatchFlow({
       ...(editMatch ? { expectedUpdatedAt: editMatch.updatedAt } : {}),
     };
     await perform(
-      () => saveMatch(editingMatchId, body),
+      () => saveMatch(editMatch, body),
       SAVED_MATCH_DATA_KINDS,
       (savedMatch) => {
         setRecordedMatch(savedMatch);

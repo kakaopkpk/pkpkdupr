@@ -31,6 +31,9 @@ export const MATCH_SESSION_NAME_MAX_LENGTH = 30;
 export const MATCH_SESSION_LOCATION_MAX_LENGTH = 30;
 /** 점수 없는 진행 중 경기가 무효로 삭제되기까지의 시간(시작 시각 기준) */
 export const IN_PROGRESS_MATCH_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+/** 시작 2시간이 지나 무효가 된 진행 중 경기에 점수를 넣으려 할 때 api·web이 보이는 문구 */
+export const EXPIRED_IN_PROGRESS_MATCH_MESSAGE =
+  "시작한 지 2시간이 지나 사라진 경기예요";
 
 /** 세션 종류: 정기(regular)·회원(custom)·대회(tournament) */
 export type MatchSessionKind = "regular" | "custom" | "tournament";

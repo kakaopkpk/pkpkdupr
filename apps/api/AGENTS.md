@@ -78,6 +78,9 @@
 - 수정 `PUT /api/matches/:matchId`
   - 관리자는 24시간 검사 없이 고친다.
   - 관리자 전용 `sessionId`(문자열이면 그 세션으로 옮기고 null이면 세션에서 뺌)·`matchStartsAt`(완료 경기면 `completedAt`도 같은 만큼 옮김)으로 세션·경기 시각을 바꾼다. 회원이 이 둘을 보내면 403.
+  - 없는 경기면 404 "매치를 찾을 수 없습니다.".
+  - 조회 전 정리(`cleanupExpired`) 뒤에도 행이 남은 만료 진행 중 경기(라운드·점수 없는 created, 시작 2시간 지남)면 404 `EXPIRED_IN_PROGRESS_MATCH_MESSAGE`("시작한 지 2시간이 지나 사라진 경기예요").
+    - 정리가 행을 지운 뒤에는 구분할 수 없어 위 404 문구다. 웹 점수 입력 시트는 불러온 경기로 만료를 판정해 같은 문구를 보인다.
   - 선택적 `expectedUpdatedAt`이 서버 `updatedAt`과 다르면 409.
   - 대진 예정 경기(`scheduled`)에 점수를 넣으면 진행 중 경기 첫 점수와 같은 규칙으로 completed가 되고, 수정 기록(`match_edit_logs`)은 남기지 않는다.
   - 대진 예정 경기에 바로 점수를 넣는 것은 관리자만 한다. 회원이면 409, `POST /api/matches/:matchId/start`로 시작한 뒤 넣는다.
