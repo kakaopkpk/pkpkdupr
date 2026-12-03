@@ -14,6 +14,11 @@ import type {
 import { apiFetch } from "@/lib/api";
 import { ACCOUNT_NOT_LINKED_NOTICE } from "@/lib/authMessages";
 import {
+  clearPasswordChangePending,
+  isPasswordChangePending,
+  markPasswordChangePending,
+} from "@/lib/pendingPasswordChange";
+import {
   getAccessToken,
   signOut,
   supabase,
@@ -106,9 +111,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const validateSessionRef = useRef<(() => Promise<void>) | null>(null);
   // 강제 변경을 완료할 때마다 올린다. 그 전에 시작한 /api/me 응답(isFirstLogin=true)은 버린다.
   const meGenerationRef = useRef(0);
-  // 강제 변경에서 updateUser까지 성공했고 password-changed가 아직 끝나지 않은 사용자.
-  // 이 사용자가 같은 비밀번호로 다시 제출하면 same_password를 성공으로 본다.
-  const pendingPasswordChangeUserIdRef = useRef<string | null>(null);
 
   const clearSessionRetry = useCallback((resetAttempt = true) => {
     if (retryTimeoutRef.current !== null) {
@@ -123,7 +125,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const resetToSignedOut = useCallback(() => {
     clearSessionRetry();
     sessionUserIdRef.current = null;
-    pendingPasswordChangeUserIdRef.current = null;
     clearUserCaches();
     setPlayer(null);
     setStatus("signedOut");
@@ -308,19 +309,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       throw new Error(ONLINE_REQUIRED_MESSAGE);
     }
     const userId = sessionUserIdRef.current;
+    // updateUser 뒤 password-changed 전에 끊겼던 같은 사용자의 재제출이면 same_password를 성공으로 본다
     await updatePassword(newPassword, {
-      allowSamePassword:
-        userId !== null && pendingPasswordChangeUserIdRef.current === userId,
+      allowSamePassword: isPasswordChangePending(userId),
     });
-    pendingPasswordChangeUserIdRef.current = userId;
+    markPasswordChangePending(userId);
 
     const res = await apiFetch("/api/me/password-changed", { method: "POST" });
     if (res.ok) {
+      clearPasswordChangePending(userId);
       const me = (await res.json()) as MeResponse;
       if (sessionUserIdRef.current !== userId) {
         return;
       }
-      pendingPasswordChangeUserIdRef.current = null;
       meGenerationRef.current += 1;
       applyMe(me);
       return;
