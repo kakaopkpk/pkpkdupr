@@ -4,6 +4,8 @@ import {
   getMatchSessionStatus,
   isMatchRecordDeletable,
   isMatchRecordEditable,
+  isMatchScoreBelowWinMinimum,
+  isStandardMatchScore,
   isValidBracketRound,
   isWithinMatchEditWindow,
   MATCH_EDIT_WINDOW_MS,
@@ -254,5 +256,70 @@ describe("isValidBracketRound", () => {
     for (const value of [0, -1, 1.5, Number.NaN, "1", null, undefined]) {
       expect(isValidBracketRound(value)).toBe(false);
     }
+  });
+});
+
+describe("isMatchScoreBelowWinMinimum", () => {
+  it("이긴 팀 점수가 11점 미만이면 true다", () => {
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 1, scoreB: 0 })).toBe(true);
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 8, scoreB: 10 })).toBe(true);
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 10, scoreB: 9 })).toBe(true);
+  });
+
+  it("어느 팀이든 11점 이상이면 false다", () => {
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 11, scoreB: 0 })).toBe(false);
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 9, scoreB: 11 })).toBe(false);
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 11, scoreB: 10 })).toBe(
+      false,
+    );
+    expect(isMatchScoreBelowWinMinimum({ scoreA: 15, scoreB: 21 })).toBe(
+      false,
+    );
+  });
+});
+
+describe("isStandardMatchScore", () => {
+  const isStandard = (scoreA: number, scoreB: number) =>
+    isStandardMatchScore({ scoreA, scoreB });
+
+  it("11:0~11:9는 11점제 점수다", () => {
+    for (let loserScore = 0; loserScore <= 9; loserScore += 1) {
+      expect(isStandard(11, loserScore)).toBe(true);
+      expect(isStandard(loserScore, 11)).toBe(true);
+    }
+  });
+
+  it("듀스는 2점 차로 끝나고 15점이 상한이다", () => {
+    expect(isStandard(12, 10)).toBe(true);
+    expect(isStandard(13, 11)).toBe(true);
+    expect(isStandard(14, 12)).toBe(true);
+    expect(isStandard(15, 13)).toBe(true);
+    expect(isStandard(15, 14)).toBe(true);
+    expect(isStandard(14, 15)).toBe(true);
+  });
+
+  it("11점제로 끝날 수 없는 점수는 아니다", () => {
+    expect(isStandard(11, 10)).toBe(false);
+    expect(isStandard(13, 10)).toBe(false);
+    expect(isStandard(12, 11)).toBe(false);
+    expect(isStandard(12, 5)).toBe(false);
+    expect(isStandard(14, 13)).toBe(false);
+    expect(isStandard(15, 12)).toBe(false);
+    expect(isStandard(15, 0)).toBe(false);
+    expect(isStandard(16, 14)).toBe(false);
+    expect(isStandard(21, 15)).toBe(false);
+  });
+
+  it("이긴 팀이 11점 미만이거나 승패가 없는 점수는 아니다", () => {
+    expect(isStandard(10, 8)).toBe(false);
+    expect(isStandard(1, 0)).toBe(false);
+    expect(isStandard(11, 11)).toBe(false);
+    expect(isStandard(15, 15)).toBe(false);
+  });
+
+  it("정수가 아니거나 음수인 점수는 아니다", () => {
+    expect(isStandard(11, -1)).toBe(false);
+    expect(isStandard(11, 8.5)).toBe(false);
+    expect(isStandard(Number.NaN, 5)).toBe(false);
   });
 });

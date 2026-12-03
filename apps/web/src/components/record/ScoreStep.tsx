@@ -14,8 +14,12 @@ import { ChevronRightIcon } from "@/components/ui/Icons";
 import { SheetTitle } from "@/components/ui/SheetTitle";
 import { SpecialMatchLabel } from "@/components/ui/SpecialMatchLabel";
 import { cx } from "@/components/ui/cx";
-import { isScoreTie, type ScoreDraft } from "./recordMatch.utils";
-import { FooterError } from "./RecordMatchParts";
+import {
+  getScoreBlockMessage,
+  isScoreTie,
+  type ScoreDraft,
+} from "./recordMatch.utils";
+import { FooterError, FooterNotice } from "./RecordMatchParts";
 
 // 듀스 연장·대회 룰로 11점을 넘을 수 있어 0~30을 고른다
 const SCORE_OPTIONS = Array.from({ length: 31 }, (_, n) => n);
@@ -36,6 +40,8 @@ export interface ScoreStepProps {
   error: string | null;
   canSave: boolean;
   isSaving: boolean;
+  /** 11점제 밖 점수라 저장 전에 한 번 묻는 중. 한 번 더 길게 누르면 저장한다 */
+  isConfirmingScore: boolean;
   /** 플레이어 선택으로 돌아간다. 고른 점수·장소는 그대로 남는다 */
   onBack: () => void;
   onSave: () => void;
@@ -52,6 +58,7 @@ export default function ScoreStep({
   error,
   canSave,
   isSaving,
+  isConfirmingScore,
   onBack,
   onSave,
   specialMatchKind = null,
@@ -67,6 +74,10 @@ export default function ScoreStep({
         : 1;
   const trimmedLocation = location.trim();
   const isSaveEnabled = canSave && !isTie && !isSaving;
+  const errorMessage = getScoreBlockMessage(score) ?? error;
+  // 오류를 보이는 동안에는 묻지 않는다. 버튼 문구도 묻는 중일 때만 바뀐다
+  const isAskingScore = isConfirmingScore && !errorMessage;
+  const saveLabel = isAskingScore ? "한 번 더 길게 눌러 저장" : "길게 눌러 저장";
 
   const setTeamScore = (teamIndex: 0 | 1, value: number) => {
     onScoreChange(
@@ -133,8 +144,11 @@ export default function ScoreStep({
         ))}
       </BottomSheet.Body>
       <BottomSheet.Footer>
-        <FooterError
-          message={isTie ? "같은 점수는 저장할 수 없어요" : error}
+        <FooterError message={errorMessage} />
+        <FooterNotice
+          message={
+            isAskingScore ? "11점제 점수가 아니에요. 이 점수가 맞나요?" : null
+          }
         />
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
           <PkButton
@@ -146,12 +160,12 @@ export default function ScoreStep({
             이전
           </PkButton>
           <HoldToConfirmButton
-            ariaLabel="길게 눌러 저장"
+            ariaLabel={saveLabel}
             holdDurationMs={HOLD_TO_CONFIRM_DURATION_MS}
             isDisabled={!isSaveEnabled}
             onComplete={onSave}
           >
-            길게 눌러 저장
+            {saveLabel}
           </HoldToConfirmButton>
         </div>
       </BottomSheet.Footer>

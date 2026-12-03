@@ -62,6 +62,8 @@
   - `playerId`가 있으면 경기마다 그 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 프로필 요약 `matches`도 같다. 웹 한 사람의 경기 목록이 경기별 평점 변화로 쓴다.
 - 경기 목록 정렬: `GET /api/matches`·`GET /api/match-feed`·세션 경기 목록은 기록 시각(`getMatchRecordedAt`, 완료 경기는 점수를 입력한 `completedAt`, 그 밖은 `matchStartsAt`) 최신순
 - 경기 기록 `POST /api/matches`
+  - 이긴 팀 점수가 11점(`MATCH_WIN_MIN_SCORE`) 미만이면 400 "이긴 팀 점수는 11점 이상이어야 해요."다(`isMatchScoreBelowWinMinimum`). 요청자가 관리자여도 같다.
+    - 11점 이상이면 11점제 밖 점수(11:10, 21:15 등)도 받는다. 저장 전 확인은 웹이 한다(`isStandardMatchScore`).
   - 저장 전에 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 판정 실패면 null).
   - 평점 반영 뒤 `settleSpecialMatchForSavedMatch`로 결과를 정해 응답 `specialMatch.outcome`에 담고, 업적은 그 뒤 계산한다(리벤지 업적이 결과를 읽음).
   - 응답 `specialMatchCelebration`은 수정 `PUT`과 같은 규칙이다(결과가 처음 `rival_overtaken`·`streak_stopped`·`champions_won`·`challenge_success`로 정해졌을 때만).
@@ -77,6 +79,7 @@
   - GET이라 데이터 변경 신호를 보내지 않는다.
 - 수정 `PUT /api/matches/:matchId`
   - 관리자는 24시간 검사 없이 고친다.
+  - 회원이 넣는 점수(진행 중 경기 첫 점수·수정)는 기록과 같이 이긴 팀 11점 미만이면 400이다. 관리자 정정은 11점 미만도 받는다(옛 경기에 그런 점수가 있다).
   - 관리자 전용 `sessionId`(문자열이면 그 세션으로 옮기고 null이면 세션에서 뺌)·`matchStartsAt`(완료 경기면 `completedAt`도 같은 만큼 옮김)으로 세션·경기 시각을 바꾼다. 회원이 이 둘을 보내면 403.
   - 선택적 `expectedUpdatedAt`이 서버 `updatedAt`과 다르면 409.
   - 대진 예정 경기(`scheduled`)에 점수를 넣으면 진행 중 경기 첫 점수와 같은 규칙으로 completed가 되고, 수정 기록(`match_edit_logs`)은 남기지 않는다.
@@ -382,6 +385,7 @@
 - 전체 목록 `GET /api/admin/matches`: 대진 예정 경기 포함
 - 일괄 등록 `POST /api/admin/matches/batch`: 201 `AdminBatchMatchResponse`
   - 세션은 `sessionId`로만 지정하고 그 세션 참여자로 선수를 넣는다. `session` 입력을 보내면 400 "세션은 sessionId로 지정해 주세요."
+  - 점수는 0 이상 정수이고 서로 다르기만 하면 된다. 회원 기록의 이긴 팀 11점 이상 규칙은 적용하지 않는다.
   - 세션 유무와 상관없이 요청의 모든 경기를 한 트랜잭션(`createCompletedBatch`)으로 저장한다. 저장이 실패하면 아무 경기도 남지 않고 400이다.
   - `matchStartsAt`이 서버 지금보다 미래인 경기가 하나라도 있으면 저장하지 않고 400 "N번째 경기: 미래 시각 경기는 등록할 수 없어요."다(허용 오차 없음, 생략하면 지금).
   - 요청 안에서 시각(초 단위)이 같은 경기는 입력 순서대로 1초씩 뒤로 벌려 `matchStartsAt`·`completedAt`·`resultSubmittedAt`에 저장한다. 첫 경기는 입력 시각 그대로이고, 민 시각이 다른 경기와 겹치면 더 민다. 이미 DB에 있는 경기와의 동률은 벌리지 않는다.
