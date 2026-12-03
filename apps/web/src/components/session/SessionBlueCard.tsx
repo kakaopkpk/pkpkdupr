@@ -285,14 +285,15 @@ export const LiveSessionCard: React.FC<{
 
 /**
  * 참여 중이면 "✓ 참여 중 … 취소" 버튼 하나(누르면 참여 취소), 아니면 참여하기.
- * 요청 중에는 버튼을 막고 진행 문구를 보인다
+ * 요청 중에는 버튼을 막고 진행 문구를 보인다. 내가 이 세션 진행 중 경기에 있으면(isPlaying) 참여 취소를 막는다(서버도 409)
  */
 export const ParticipationControls: React.FC<{
   isJoined: boolean;
   pendingAction: ParticipationAction | null;
   onJoin: () => void;
   onLeave: () => void;
-}> = ({ isJoined, pendingAction, onJoin, onLeave }) => {
+  isPlaying?: boolean;
+}> = ({ isJoined, pendingAction, onJoin, onLeave, isPlaying = false }) => {
   const isPending = pendingAction !== null;
   if (!isJoined) {
     return (
@@ -306,7 +307,7 @@ export const ParticipationControls: React.FC<{
     <button
       type="button"
       onClick={onLeave}
-      disabled={isPending}
+      disabled={isPending || isPlaying}
       aria-label={isLeaving ? undefined : "참여 중, 누르면 참여 취소"}
       className={cx(
         blueCardButtonClassName,

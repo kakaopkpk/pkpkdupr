@@ -492,6 +492,7 @@ const Home: React.FC = () => {
             getError={participation.getError}
             onJoin={(sessionId) => void participation.change(sessionId, "join")}
             onLeave={(sessionId) => void participation.change(sessionId, "leave")}
+            playingSessionId={myInProgressMatch?.session?.id ?? null}
             onOpenParticipants={(session) => openParticipants(session, EMPTY_IDS)}
             onOpenSession={openSessionReport}
           />

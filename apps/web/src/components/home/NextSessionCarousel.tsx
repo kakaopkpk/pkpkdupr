@@ -50,6 +50,8 @@ interface NextSessionCarouselProps {
   getError: (sessionId: string) => string | null;
   onJoin: (sessionId: string) => void;
   onLeave: (sessionId: string) => void;
+  /** 내가 든 진행 중 경기의 세션 id. 그 세션 카드는 참여 취소를 막는다 */
+  playingSessionId: string | null;
   onOpenParticipants: (session: MatchSessionDetailInfo) => void;
   /** 카드 빈 곳을 누르면. 세션 상세 열기 */
   onOpenSession: (sessionId: string) => void;
@@ -67,6 +69,7 @@ const NextSessionCarousel: React.FC<NextSessionCarouselProps> = ({
   getError,
   onJoin,
   onLeave,
+  playingSessionId,
   onOpenParticipants,
   onOpenSession,
 }) => {
@@ -93,6 +96,7 @@ const NextSessionCarousel: React.FC<NextSessionCarouselProps> = ({
       pendingAction={getPendingAction(session.id)}
       onJoin={() => onJoin(session.id)}
       onLeave={() => onLeave(session.id)}
+      isPlaying={session.id === playingSessionId}
       onOpenParticipants={() => onOpenParticipants(session)}
       onPress={() => onOpenSession(session.id)}
       className={className}
