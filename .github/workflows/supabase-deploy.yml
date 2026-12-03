@@ -3,7 +3,7 @@ name: supabase-deploy
 # 원격 Supabase 프로젝트에 마이그레이션을 적용하고 Edge Function `api`를 배포한다.
 # 필요한 GitHub secrets·variables와 함수 secrets는 docs/deploy.md를 따른다.
 # 운영 배포는 GitHub Release를 발행할 때만 한다(pages.yml과 같은 릴리즈에서 함께 돈다).
-# 수동 실행은 고르는 브랜치·태그로 배포한다.
+# 수동 실행은 main 또는 릴리즈 태그(v로 시작)만 배포하고, 다른 ref면 첫 step에서 실패한다.
 on:
   release:
     types:
@@ -25,6 +25,20 @@ jobs:
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
 
     steps:
+      # 머지 전 브랜치 등이 운영 DB·함수에 배포되지 않도록 Checkout 전에 ref를 확인한다.
+      # 건너뛰지 않고 실패해야 잘못 고른 실행이 성공처럼 보이지 않는다.
+      - name: Check deploy ref
+        env:
+          DEPLOY_REF: ${{ github.ref }}
+        run: |
+          case "$DEPLOY_REF" in
+            refs/heads/main | refs/tags/v*) ;;
+            *)
+              echo "::error::main 또는 릴리즈 태그(v로 시작)만 배포할 수 있습니다: $DEPLOY_REF (docs/deploy.md 참고)"
+              exit 1
+              ;;
+          esac
+
       # release 이벤트면 릴리즈 태그 커밋을 체크아웃한다.
       - name: Checkout
         uses: actions/checkout@v4
