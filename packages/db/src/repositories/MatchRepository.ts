@@ -483,7 +483,19 @@ const START_IN_PROGRESS_MATCH_LOCK_SQL =
   "SELECT pg_advisory_xact_lock(hashtext('pkpkdupr:start-in-progress-match'))";
 
 /**
+ * START_IN_PROGRESS_MATCH_LOCK_SQL을 얻은 뒤 바쁜 선수 조회의 시작 시각 상한. 넘겨받은 now보다 이르지 않다.
+ * now를 먼저 잡은 요청이 잠금을 나중에 얻으면, 앞 요청이 더 늦은 now로 만든 경기도 진행 중으로 봐야 한다.
+ */
+const getBusyCheckTime = (now: Date) =>
+  new Date(Math.max(Date.now(), now.getTime()));
+
+/** 세션에 경기를 붙이는 트랜잭션에서 세션 행을 읽으며 잠근다. 세션 삭제(deleteSession의 FOR UPDATE)와 순서를 정한다 */
+const LOCK_SESSION_FOR_MATCH_SQL =
+  "SELECT id FROM match_sessions WHERE id = $1 FOR SHARE";
+
+/**
  * playerIds 중 이미 진행 중 경기(findInProgressPlayerIds와 같은 조건)에 있는 첫 선수 id. 없으면 undefined.
+ * 만료 기준은 now, 시작 시각 상한은 busyUntil(getBusyCheckTime)이다.
  * START_IN_PROGRESS_MATCH_LOCK_SQL을 잡은 트랜잭션 안에서 부른다.
  */
 const findFirstBusyPlayerId = async (
@@ -492,6 +504,7 @@ const findFirstBusyPlayerId = async (
   },
   playerIds: string[],
   now: Date,
+  busyUntil: Date,
 ): Promise<string | undefined> => {
   if (playerIds.length === 0) {
     return undefined;
@@ -509,7 +522,7 @@ const findFirstBusyPlayerId = async (
     `,
     args: [
       inProgressExpiryCutoff(now),
-      toUnixTimestampSeconds(now),
+      toUnixTimestampSeconds(busyUntil),
       ...playerIds,
     ],
   });
@@ -696,14 +709,14 @@ const validateSessionInput = (session: Session) => {
   }
 };
 
-/** 세션 행이 없으면 회원 세션으로 만든다. 같은 id가 동시에 만들어졌으면 그 행을 그대로 쓴다 */
+/** 세션 행을 잠그며 읽고, 없으면 회원 세션으로 만든다. 같은 id가 동시에 만들어졌으면 그 행을 그대로 쓴다 */
 const insertSessionIfMissing = async (
   executor: SqlExecutor,
   session: Session,
   nowSeconds: number,
 ) => {
   const existing = await executor.execute({
-    sql: "SELECT id FROM match_sessions WHERE id = $1",
+    sql: LOCK_SESSION_FOR_MATCH_SQL,
     args: [session.id],
   });
   if (existing.rows.length > 0) {
@@ -1890,7 +1903,7 @@ export class MatchRepository {
       const nowSeconds = toUnixTimestampSeconds(now);
       for (const sessionId of sessionIds) {
         const session = await transaction.execute({
-          sql: "SELECT id FROM match_sessions WHERE id = $1",
+          sql: LOCK_SESSION_FOR_MATCH_SQL,
           args: [sessionId],
         });
         if (session.rows.length === 0) {
@@ -2048,7 +2061,7 @@ export class MatchRepository {
    * 점수 없는 진행 중 경기 여러 개를 한 트랜잭션으로 만든다(전부 만들거나 하나도 만들지 않는다).
    * 선수 중 누구든 이미 진행 중 경기(findInProgressPlayerIds와 같은 조건)에 있으면 아무것도 쓰지 않고 겹치는 첫 선수 id를 돌려준다.
    * 확인과 생성(세션 참여자 추가 포함)을 advisory 트랜잭션 잠금 하나로 직렬화해, 같은 선수로 동시에 와도 하나만 생긴다.
-   * data.session은 이미 있는 세션이어야 하고, 한 선수가 두 경기에 들어 있으면 오류다.
+   * data.session은 이미 있는 세션이어야 하고(세션 행을 잠그며 확인한다), 없거나 한 선수가 두 경기에 들어 있으면 오류다.
    */
   async createInProgressMatches(
     dataList: CreateMatchInput[],
@@ -2098,9 +2111,24 @@ export class MatchRepository {
         transaction,
         allPlayerIds,
         now,
+        getBusyCheckTime(now),
       );
       if (conflictPlayerId) {
         return { conflictPlayerId };
+      }
+
+      const sessionIds = [
+        ...new Set(dataList.flatMap((data) => (data.session ? [data.session.id] : []))),
+      ];
+      for (const sessionId of sessionIds) {
+        const lockedSession = await transaction.execute({
+          sql: LOCK_SESSION_FOR_MATCH_SQL,
+          args: [sessionId],
+        });
+        // 확인 뒤 세션이 지워졌으면 없는 세션을 가리키는 경기를 만들지 않는다
+        if (lockedSession.rows.length === 0) {
+          throw new Error("세션을 찾을 수 없습니다.");
+        }
       }
 
       const nowSeconds = toUnixTimestampSeconds(now);
@@ -2254,6 +2282,7 @@ export class MatchRepository {
         transaction,
         playerIds,
         now,
+        getBusyCheckTime(now),
       );
       if (conflictPlayerId) {
         return { reason: "player_busy", conflictPlayerId };
@@ -2695,7 +2724,8 @@ export class MatchRepository {
     let committed = false;
     try {
       const session = await transaction.execute({
-        sql: "SELECT id, regular_date_key, auto_created FROM match_sessions WHERE id = $1",
+        // 경기 수를 세기 전에 행을 잠가, 이 세션에 경기를 붙이는 트랜잭션(FOR SHARE)과 순서를 정한다
+        sql: "SELECT id, regular_date_key, auto_created FROM match_sessions WHERE id = $1 FOR UPDATE",
         args: [sessionId],
       });
       if (!session.rows.length) {

@@ -861,7 +861,13 @@ export class MatchRepository {
               now,
             ),
           500,
-          (error) => (isUniqueViolation(error) ? 409 : undefined),
+          (error) =>
+            isUniqueViolation(error)
+              ? 409
+              : // 확인 뒤 그 세션이 지워졌다
+                (error as Error).message === "세션을 찾을 수 없습니다."
+                ? 404
+                : undefined,
         );
         if (result.conflictPlayerId !== undefined) {
           return { conflictPlayerId: result.conflictPlayerId };
