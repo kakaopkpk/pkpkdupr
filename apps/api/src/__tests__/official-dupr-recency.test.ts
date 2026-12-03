@@ -103,6 +103,10 @@ describe("official DUPR recency propagation", () => {
     replacedMatchCompletedLogs = [];
 
     vi.spyOn(db.ratingWriteLock, "run").mockImplementation((fn) => fn());
+    // 재계산 쓰기 트랜잭션 저장소 대신 아래에서 감시하는 풀 저장소로 쓴다
+    vi.spyOn(db.ratingWriteTransaction, "run").mockImplementation((fn) =>
+      fn(db),
+    );
     vi.spyOn(db.players, "findAll").mockImplementation(
       async () => [...storedPlayerById.values()] as any,
     );
@@ -116,10 +120,8 @@ describe("official DUPR recency propagation", () => {
     writeSpies.push(
       vi
         .spyOn(db.officialDuprAdjustmentLogs, "create")
-        .mockImplementation(async (log) => {
-          storedOfficialLogs.push(log);
-          return log;
-        }),
+        // 트랜잭션 커밋 전 로그라 풀 조회(findAll)에는 보이지 않는다
+        .mockImplementation(async (log) => log),
       vi
         .spyOn(db.matches, "fillMissingParticipantDuprSnapshots")
         .mockResolvedValue({

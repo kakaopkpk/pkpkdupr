@@ -481,7 +481,7 @@
   },
   "packages/db/src/repositories/PlayerRatingChangeLogRepository.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/db/src/repositories/PlayerRatingChartProjectionRepository.ts": {
