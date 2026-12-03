@@ -2,6 +2,7 @@ import type {
   AdminBatchMatchItemRequest,
   MatchType,
 } from "@pkpkdupr/shared/match";
+import { normalizeUsername } from "@pkpkdupr/shared/auth";
 import type { AdminPlayer } from "@pkpkdupr/shared/player";
 import { parseLineupScore } from "./matchLineup";
 
@@ -159,7 +160,12 @@ export const buildImportedPreview = (
 
   const getCell = (columns: string[], header: ImportHeader) =>
     columns[headerIndexByKey.get(normalizeHeader(header)) ?? -1]?.trim() ?? "";
-  const playerByUsername = new Map(players.map((player) => [player.username, player]));
+  // 아이디는 대소문자를 가리지 않고 유일하므로 정규화한 값으로 대조한다. 문구에는 시트에 적힌 원문을 보인다
+  const playerByUsername = new Map(
+    players.map((player) => [normalizeUsername(player.username), player]),
+  );
+  const findPlayer = (username: string) =>
+    playerByUsername.get(normalizeUsername(username));
 
   const rows = lines.slice(1).map((line): ImportedPreviewRow => {
     const columns = line.text.split("\t");
@@ -184,7 +190,7 @@ export const buildImportedPreview = (
         issues.push(`${index + 1}번째 선수 아이디가 비어 있어요.`);
         return;
       }
-      const player = playerByUsername.get(username);
+      const player = findPlayer(username);
       if (!player) {
         issues.push(`없는 아이디예요: ${username}`);
       } else if (player.status !== "active") {
@@ -192,7 +198,7 @@ export const buildImportedPreview = (
       }
     });
 
-    const filledUsernames = usernames.filter(Boolean);
+    const filledUsernames = usernames.filter(Boolean).map(normalizeUsername);
     if (new Set(filledUsernames).size !== filledUsernames.length) {
       issues.push("한 경기에 같은 선수가 두 번 있어요.");
     }
@@ -210,7 +216,9 @@ export const buildImportedPreview = (
       issues.push(`날짜를 읽지 못했어요: ${dateLabel || "(빈칸)"}`);
     }
 
-    const participants = usernames.map((username) => playerByUsername.get(username));
+    const participants = usernames.map((username) =>
+      username ? findPlayer(username) : undefined,
+    );
     const resolved = participants.every(Boolean)
       ? (participants as ImportPlayer[])
       : null;
