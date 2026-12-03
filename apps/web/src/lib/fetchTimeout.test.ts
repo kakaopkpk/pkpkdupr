@@ -88,4 +88,25 @@ describe("fetchWithGetTimeout", () => {
     expect(err).not.toBeInstanceOf(RequestTimeoutError);
     expect((err as Error).name).toBe("AbortError");
   });
+
+  it("응답을 받은 뒤 호출부 signal로 중단하면 본문 읽기도 중단된다", async () => {
+    const controller = new AbortController();
+    let fetchSignal: AbortSignal | undefined;
+    const fetchImpl = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        fetchSignal = init?.signal ?? undefined;
+        return new Response("ok");
+      },
+    );
+
+    await fetchWithGetTimeout(
+      "/api/me",
+      { signal: controller.signal },
+      { timeoutMs: 100, fetchImpl },
+    );
+    expect(fetchSignal?.aborted).toBe(false);
+
+    controller.abort();
+    expect(fetchSignal?.aborted).toBe(true);
+  });
 });

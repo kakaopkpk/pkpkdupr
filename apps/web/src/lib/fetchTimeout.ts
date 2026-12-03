@@ -17,7 +17,7 @@ const isGetRequest = (init: RequestInit) =>
 /**
  * GET 요청에만 타임아웃을 건 fetch.
  * 쓰기 요청은 끊으면 서버는 저장했는데 웹은 실패로 보고 다시 보낼 수 있어 타임아웃을 걸지 않는다.
- * 호출부가 넘긴 signal로 중단하면 원래 중단 오류를 그대로 던진다.
+ * 호출부가 넘긴 signal로 중단하면(본문을 읽는 중 포함) 원래 중단 오류를 그대로 던진다.
  */
 export const fetchWithGetTimeout = async (
   input: string,
@@ -49,12 +49,13 @@ export const fetchWithGetTimeout = async (
   try {
     return await fetchImpl(input, { ...init, signal: controller.signal });
   } catch (err) {
+    callerSignal?.removeEventListener("abort", abortFromCaller);
     if (timedOut) {
       throw new RequestTimeoutError(timeoutMs);
     }
     throw err;
   } finally {
+    // 타임아웃은 응답 헤더까지만 센다. 호출부 signal 연결은 응답 뒤에도 남겨 본문 읽기도 중단할 수 있게 한다.
     clearTimeout(timer);
-    callerSignal?.removeEventListener("abort", abortFromCaller);
   }
 };

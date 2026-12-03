@@ -4,7 +4,7 @@ import { PkButton } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 
 /** 로딩이 이만큼 이어지면 연결 실패 안내를 보인다(당겨서 새로고침의 응답 지연 기준과 같은 8초) */
-export const AUTH_LOADING_SLOW_MS = 8_000;
+const AUTH_LOADING_SLOW_MS = 8_000;
 
 /**
  * 인증 확인(세션 복원·`/api/me`) 중 화면. 원인과 상관없이 8초가 넘으면 안내와 다시 시도·로그아웃 버튼을 보인다.

@@ -15,7 +15,9 @@ export type NullSessionAction = "signOut" | "retryRestore";
  * 저장된 세션이 있는데 토큰 갱신이 네트워크 오류로 실패한 경우만 재시도할 수 있는 오류(`AuthRetryableFetchError`)이고,
  * supabase-js는 이때 저장된 세션을 지우지 않으므로 신호가 돌아오면 다시 로그인하지 않고 복원된다.
  */
-export const decideNullSessionAction = (sessionError: unknown): NullSessionAction =>
+export const decideNullSessionAction = (
+  sessionError: unknown,
+): NullSessionAction =>
   isAuthRetryableFetchError(sessionError) ? "retryRestore" : "signOut";
 
 /**
