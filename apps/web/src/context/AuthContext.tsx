@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import type { Session } from "@supabase/supabase-js";
 import type { AuthErrorResponse, MeResponse } from "@pkpkdupr/shared/auth";
 import type {
   PlayerAffiliation,
@@ -13,6 +14,10 @@ import type {
 } from "@pkpkdupr/shared/player";
 import { apiFetch } from "@/lib/api";
 import { ACCOUNT_NOT_LINKED_NOTICE } from "@/lib/authMessages";
+import {
+  decideNullSessionAction,
+  shouldCheckSessionError,
+} from "@/lib/authRestore";
 import {
   clearPasswordChangePending,
   isPasswordChangePending,
@@ -42,7 +47,7 @@ export interface PlayerInfo {
 }
 
 /**
- * - loading: Supabase 세션 복원 또는 첫 /api/me 확인 중
+ * - loading: Supabase 세션 복원 또는 첫 /api/me 확인 중. 네트워크 때문에 복원·확인이 늦어지는 동안에도 이 상태다
  * - signedOut: Supabase 세션 없음 → /login
  * - mustChangePassword: /api/me 200이지만 isFirstLogin=true → /force-change-password
  * - authenticated: /api/me 200, isFirstLogin=false
@@ -73,6 +78,8 @@ interface AuthContextType {
   uploadAvatar: (imageDataUrl: string) => Promise<PlayerInfo>;
   deleteAvatar: () => Promise<PlayerInfo>;
   refreshMe: () => Promise<PlayerInfo>;
+  /** 세션 복원(앱을 켤 때 네트워크로 실패한 경우)이나 /api/me 확인을 바로 다시 한다 */
+  retryConnection: () => void;
   logout: () => Promise<void>;
 }
 
@@ -109,6 +116,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const retryAttemptRef = useRef(0);
   const validationInFlightRef = useRef(false);
   const validateSessionRef = useRef<(() => Promise<void>) | null>(null);
+  // 앱을 켤 때 토큰 갱신이 네트워크 오류로 실패해 저장된 세션을 아직 복원하지 못했다.
+  const restorePendingRef = useRef(false);
+  const restoreInFlightRef = useRef(false);
+  const restoreSessionRef = useRef<(() => Promise<void>) | null>(null);
+  // 인증 이벤트마다 올린다. 복원 중에 이벤트가 오면 그 복원 결과는 버린다.
+  const authEventGenerationRef = useRef(0);
   // 강제 변경을 완료할 때마다 올린다. 그 전에 시작한 /api/me 응답(isFirstLogin=true)은 버린다.
   const meGenerationRef = useRef(0);
 
@@ -122,8 +135,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
+  const scheduleSessionRetry = useCallback(
+    (retry: () => Promise<void> | void) => {
+      const retryDelay =
+        SESSION_RETRY_DELAYS_MS[retryAttemptRef.current] ??
+        SESSION_RETRY_INTERVAL_MS;
+      retryAttemptRef.current += 1;
+      retryTimeoutRef.current = window.setTimeout(() => {
+        retryTimeoutRef.current = null;
+        void retry();
+      }, retryDelay);
+    },
+    [],
+  );
+
   const resetToSignedOut = useCallback(() => {
     clearSessionRetry();
+    restorePendingRef.current = false;
     sessionUserIdRef.current = null;
     clearUserCaches();
     setPlayer(null);
@@ -224,17 +252,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     // 현재 화면(로딩·비밀번호 변경·메인)을 그대로 둔 채 재시도한다.
-    const retryDelay =
-      SESSION_RETRY_DELAYS_MS[retryAttemptRef.current] ??
-      SESSION_RETRY_INTERVAL_MS;
-    retryAttemptRef.current += 1;
-    retryTimeoutRef.current = window.setTimeout(() => {
-      retryTimeoutRef.current = null;
-      void validateSessionRef.current?.();
-    }, retryDelay);
-  }, [clearSessionRetry, fetchMe]);
+    scheduleSessionRetry(() => validateSessionRef.current?.());
+  }, [clearSessionRetry, fetchMe, scheduleSessionRetry]);
 
   validateSessionRef.current = validateSession;
+
+  const restoreSession = useCallback(async () => {
+    if (!restorePendingRef.current || restoreInFlightRef.current) {
+      return;
+    }
+
+    clearSessionRetry(false);
+    restoreInFlightRef.current = true;
+    const generation = authEventGenerationRef.current;
+    let session: Session | null = null;
+    let sessionError: unknown = null;
+    try {
+      const result = await supabase.auth.getSession();
+      session = result.data.session;
+      sessionError = result.error;
+    } catch (err) {
+      sessionError = err;
+    } finally {
+      restoreInFlightRef.current = false;
+    }
+
+    // 그 사이 온 인증 이벤트(갱신 성공의 TOKEN_REFRESHED, SIGNED_OUT 등)가 이미 상태를 정했다.
+    if (
+      generation !== authEventGenerationRef.current ||
+      !restorePendingRef.current
+    ) {
+      return;
+    }
+
+    if (session) {
+      restorePendingRef.current = false;
+      clearSessionRetry();
+      sessionUserIdRef.current = session.user.id;
+      void validateSessionRef.current?.();
+      return;
+    }
+
+    if (decideNullSessionAction(sessionError) === "signOut") {
+      resetToSignedOut();
+      return;
+    }
+
+    // 로딩 화면을 그대로 둔 채 재시도한다. 저장된 세션과 오프라인 캐시는 지우지 않는다.
+    scheduleSessionRetry(() => restoreSessionRef.current?.());
+  }, [clearSessionRetry, resetToSignedOut, scheduleSessionRetry]);
+
+  restoreSessionRef.current = restoreSession;
+
+  const retryConnection = useCallback(() => {
+    if (restorePendingRef.current) {
+      void restoreSessionRef.current?.();
+      return;
+    }
+    void validateSessionRef.current?.();
+  }, []);
 
   useEffect(() => {
     LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
@@ -242,10 +318,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      authEventGenerationRef.current += 1;
       if (!session) {
+        // 앱을 켤 때 세션이 없으면 첫 방문인지, 갱신이 네트워크로 실패했는지 getSession() 오류로 가른다.
+        // 콜백 안에서 supabase 호출을 기다리면 교착될 수 있어 다음 틱으로 미룬다.
+        if (shouldCheckSessionError(event)) {
+          restorePendingRef.current = true;
+          window.setTimeout(() => {
+            void restoreSessionRef.current?.();
+          }, 0);
+          return;
+        }
         resetToSignedOut();
         return;
       }
+      restorePendingRef.current = false;
 
       const previousUserId = sessionUserIdRef.current;
       const isNewUser = previousUserId !== session.user.id;
@@ -276,7 +363,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     });
 
     const validateWhenActive = () => {
-      void validateSessionRef.current?.();
+      retryConnection();
     };
     const validateWhenVisible = () => {
       if (document.visibilityState === "visible") {
@@ -295,7 +382,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       window.removeEventListener("focus", validateWhenActive);
       document.removeEventListener("visibilitychange", validateWhenVisible);
     };
-  }, [clearSessionRetry, resetToSignedOut]);
+  }, [clearSessionRetry, resetToSignedOut, retryConnection]);
 
   const changePassword = async (newPassword: string) => {
     if (!isOnline()) {
@@ -424,6 +511,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         uploadAvatar,
         deleteAvatar,
         refreshMe,
+        retryConnection,
         logout,
       }}
     >
