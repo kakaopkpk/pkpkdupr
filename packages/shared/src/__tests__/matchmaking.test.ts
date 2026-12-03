@@ -875,3 +875,179 @@ describe("recommendDoublesMatches 같은 팀·맞대결 감쇠", () => {
     expect(maxGap).toBeLessThanOrEqual(0.5 + 1e-9);
   });
 });
+
+describe("recommendDoublesMatches 늦게 온 사람의 선발용 경기 수", () => {
+  const LATE_ID = "late";
+
+  /**
+   * 모든 코트가 동시에 끝나는 라운드 방식으로 추천을 이어 돌려 라운드별 쉬는 사람을 돌려준다.
+   * 라운드 r은 r*10에 시작해 r*10+5에 끝나고, lateAt 라운드부터 LATE_ID가 참여한다
+   */
+  const playRounds = (options: {
+    base: number;
+    courts: number;
+    rounds: number;
+    seed: number;
+    lateAt?: number;
+  }): string[][] => {
+    let participants = players(options.base);
+    const completedMatches: MatchmakingPlayedMatch[] = [];
+    const resting: string[][] = [];
+    for (let round = 0; round < options.rounds; round += 1) {
+      if (round === options.lateAt) {
+        participants = [...participants, { id: LATE_ID, doublesRating: 3.3 }];
+      }
+      const plan = recommend({
+        participants,
+        completedMatches,
+        courts: options.courts,
+        seed: options.seed + round,
+      });
+      resting.push(plan.restingPlayerIds);
+      for (const court of plan.courts) {
+        completedMatches.push({
+          teams: court.teams,
+          startedAt: round * 10,
+          completedAt: round * 10 + 5,
+        });
+      }
+    }
+    return resting;
+  };
+
+  const quartet = ["p01", "p02", "p03", "p04"];
+
+  /** 네 명이 한 코트에서 뛴 완료 경기 */
+  const game = (
+    ids: readonly string[],
+    times?: { startedAt: number; completedAt: number },
+  ): MatchmakingPlayedMatch => ({
+    teams: [
+      [ids[0], ids[1]],
+      [ids[2], ids[3]],
+    ],
+    ...times,
+  });
+
+  it("늦게 온 사람이 없는 세션은 쉬는 사람이 보정을 넣기 전과 같다", () => {
+    // 보정이 없던 구현으로 같은 입력(seed 7, 12라운드)을 돌려 얻은 라운드별 쉬는 사람
+    const expected: Array<[number, number, string[]]> = [
+      [9, 2, ["p03", "p07", "p08", "p02", "p05", "p04", "p01", "p09", "p06", "p07", "p06", "p05"]],
+      [10, 2, ["p03 p10", "p04 p07", "p02 p08", "p01 p05", "p06 p09", "p04 p10", "p01 p09", "p03 p07", "p02 p06", "p05 p08", "p06 p10", "p05 p07"]],
+      [13, 3, ["p03", "p07", "p08", "p10", "p05", "p04", "p12", "p09", "p06", "p01", "p11", "p02"]],
+      [14, 3, ["p03 p13", "p04 p07", "p08 p14", "p10 p11", "p05 p12", "p01 p09", "p02 p06", "p09 p10", "p07 p14", "p01 p03", "p06 p11", "p02 p05"]],
+    ];
+    for (const [base, courts, resting] of expected) {
+      expect(
+        playRounds({ base, courts, rounds: 12, seed: 7 }).map((ids) =>
+          ids.join(" "),
+        ),
+      ).toEqual(resting);
+    }
+  });
+
+  it("늦게 온 사람은 합류 직후 반드시 뽑히고 그 뒤로는 기존 사람들과 같은 범위에서 쉰다", () => {
+    const lateAt = 6;
+    for (const [base, courts] of [
+      [10, 2],
+      [13, 3],
+    ] as const) {
+      for (const seed of [100, 200, 300]) {
+        const afterJoin = playRounds({
+          base,
+          courts,
+          rounds: 18,
+          seed,
+          lateAt,
+        }).slice(lateAt);
+        const gamesOf = (id: string): number =>
+          afterJoin.filter((resting) => !resting.includes(id)).length;
+        const others = players(base).map((player) => gamesOf(player.id));
+        const average =
+          others.reduce((sum, games) => sum + games, 0) / others.length;
+        const lateGames = gamesOf(LATE_ID);
+
+        expect(afterJoin[0]).not.toContain(LATE_ID);
+        // 보정이 없으면 합류 뒤 12라운드를 한 번도 쉬지 않는다
+        expect(lateGames).toBeLessThan(afterJoin.length);
+        expect(lateGames).toBeGreaterThanOrEqual(Math.min(...others));
+        expect(lateGames).toBeLessThanOrEqual(Math.max(...others) + 1);
+        expect(lateGames - average).toBeLessThan(2);
+      }
+    }
+  });
+
+  it("안 뛴 사람은 가장 적게 뛴 사람과 같은 경기 수로 치고, 같으면 안 뛴 사람을 먼저 뽑는다", () => {
+    for (const plan of seedPlans({
+      participants: players(5),
+      completedMatches: [game(quartet), game(quartet)],
+      courts: 1,
+    })) {
+      expect(plan.restingPlayerIds).not.toContain("p05");
+    }
+  });
+
+  it("첫 경기를 뛴 뒤로는 그때의 최소 경기 수에 실제 경기 수를 더해 센다", () => {
+    // p05는 모두 3경기일 때 와서 한 경기를 뛰었다. p04만 3경기, 나머지는 4경기(p05는 3 + 1)다
+    const completedMatches = [
+      game(quartet),
+      game(quartet),
+      game(quartet),
+      game(["p01", "p02", "p03", "p05"]),
+    ];
+    const plans = seedPlans({
+      participants: players(5),
+      completedMatches,
+      courts: 1,
+    });
+    const resting = plans.map((plan) => plan.restingPlayerIds[0]);
+    expect(resting).not.toContain("p04");
+    expect(resting).toContain("p05");
+
+    // 참여만 누르고 안 뛴 사람(이번 추천에서도 뺀 사람)은 기준에 들어가지 않는다
+    const noShow: MatchmakingParticipant = { id: "p99", doublesRating: 3 };
+    expect(
+      seedPlans({
+        participants: [...players(5), noShow],
+        excludedPlayerIds: [noShow.id],
+        completedMatches,
+        courts: 1,
+      }).map(assignedIds),
+    ).toEqual(plans.map(assignedIds));
+  });
+
+  it("가장 적게 뛴 사람이 1경기 이하면 보정하지 않는다", () => {
+    // 1라운드에 밀려 쉰 p09는 2라운드에 첫 경기를 뛰어도 1경기로 센다
+    const completedMatches = [
+      game(["p01", "p02", "p03", "p04"]),
+      game(["p05", "p06", "p07", "p08"]),
+      game(["p09", "p01", "p02", "p03"]),
+      game(["p04", "p05", "p06", "p07"]),
+    ];
+    for (const plan of seedPlans({
+      participants: players(9),
+      completedMatches,
+      courts: 2,
+    })) {
+      expect(["p01", "p02", "p03", "p04", "p05", "p06", "p07"]).toContain(
+        plan.restingPlayerIds[0],
+      );
+    }
+  });
+
+  it("기준은 첫 경기를 시작할 때 이미 끝나 있던 경기로만 정한다", () => {
+    const shortGames = ["p05", "p06", "p07", "p08"];
+    // 옆 코트가 세 경기를 끝내는 동안 첫 경기가 이어진 네 명은 1경기로 센다
+    const plan = recommend({
+      participants: players(8),
+      completedMatches: [
+        game(shortGames, { startedAt: 0, completedAt: 20 }),
+        game(shortGames, { startedAt: 20, completedAt: 40 }),
+        game(shortGames, { startedAt: 40, completedAt: 60 }),
+        game(quartet, { startedAt: 0, completedAt: 100 }),
+      ],
+      courts: 1,
+    });
+    expect([...assignedIds(plan)].sort()).toEqual(quartet);
+  });
+});

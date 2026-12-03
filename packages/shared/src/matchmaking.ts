@@ -41,6 +41,11 @@ export const MATCHMAKING_CANDIDATE_PENALTY_MARGIN = 5;
 export const MATCHMAKING_ALL_NR_FALLBACK_RATING = 3.5;
 /** 게스트 복식 평점. 게스트는 보통 정회원보다 실력이 낮아 NR 대체 중앙값 대신 이 값으로 친다 */
 export const MATCHMAKING_GUEST_RATING = 2.5;
+/**
+ * 가장 적게 뛴 사람의 경기 수가 이 값 이하이면 세션 초반으로 보고, 아직 안 뛴 사람의 선발용 경기 수를 보정하지 않는다.
+ * 처음부터 있던 사람이 첫 라운드에 밀려 쉰 것을 한 경기 뛴 것으로 굳히지 않으려는 것이다(docs/product.md "세션·경기")
+ */
+export const MATCHMAKING_EARLY_SESSION_MAX_GAMES = 1;
 
 export interface MatchmakingParticipant {
   id: string;
@@ -56,6 +61,12 @@ export interface MatchmakingPlayedMatch {
   teams: [string[], string[]];
   /** 이긴 팀. 코트의 리벤지 표시 판정에 쓰고, 없으면 승패 없는 경기로 본다 */
   winningTeamIndex?: 0 | 1 | null;
+  /**
+   * 경기 시작·완료 시각(ms). 선발용 경기 수 보정이 "이 경기를 시작할 때 이미 끝나 있던 경기"를 가리는 데 쓴다.
+   * 시각이 없으면 목록에서 앞선 경기가 모두 끝난 뒤 시작한 것으로 본다
+   */
+  startedAt?: number;
+  completedAt?: number;
 }
 
 export interface RecommendDoublesMatchesInput {
@@ -68,7 +79,7 @@ export interface RecommendDoublesMatchesInput {
    * NR 대체 중앙값은 이들을 포함한 참여자 전체로 계산한다
    */
   excludedPlayerIds?: readonly string[];
-  /** 오늘 이 세션의 완료 경기, 완료 시각 오름차순. 경기 수·같은 팀·맞대결 집계 기준이고 감쇠가 이 순서를 쓴다 */
+  /** 오늘 이 세션의 완료 경기, 완료 시각 오름차순. 경기 수·같은 팀·맞대결 집계 기준이고 감쇠와 선발용 경기 수 보정이 이 순서를 쓴다 */
   completedMatches: MatchmakingPlayedMatch[];
   /** 요청 코트 수. 정수로 내리고 1~4로 자른다 */
   courts: number;
@@ -174,7 +185,6 @@ const increment = (counts: Map<string, number>, key: string): void => {
 };
 
 interface TodayHistory {
-  gamesPlayed: Map<string, number>;
   /** 쌍별 같은 팀 감쇠 가중치 합. 오늘 한 번이라도 같은 팀이었으면 0보다 크다 */
   partnerWeights: Map<string, number>;
   /** 쌍별 맞대결 감쇠 가중치 합. 오늘 한 번이라도 맞붙었으면 0보다 크다 */
@@ -219,8 +229,48 @@ const collectTodayHistory = (
     }
   }
 
-  // 모든 경기를 훑고 나면 각 선수의 '뒤에 뛴 경기 수'가 오늘 경기 수다
-  return { gamesPlayed: gamesAfter, partnerWeights, opponentWeights };
+  return { partnerWeights, opponentWeights };
+};
+
+interface SelectionGames {
+  /** 한 경기라도 뛴 선수의 선발용 경기 수(첫 경기를 시작할 때의 기준 경기 수 + 실제 경기 수) */
+  played: Map<string, number>;
+  /** 아직 한 경기도 안 뛴 사람이 지금 받는 선발용 경기 수 */
+  unplayed: number;
+}
+
+/**
+ * 선발용 경기 수. 세션 중간에 온 사람이 0경기에서 시작해 따라잡을 때까지 매번 뽑히지 않게,
+ * 안 뛴 사람은 뛴 사람들 중 가장 적은 선발용 경기 수(기준)에서 시작하고 첫 경기를 시작할 때의 기준이 그대로 굳는다.
+ * 기준은 한 경기라도 뛴 사람만 보므로 참여만 누르고 안 온 사람은 영향을 주지 않는다.
+ * matches는 완료 시각 오름차순이다
+ */
+const collectSelectionGames = (
+  matches: MatchmakingPlayedMatch[],
+): SelectionGames => {
+  const played = new Map<string, number>();
+  // baselineAfter[k]: 앞 k경기가 끝난 시점에 안 뛴 사람이 받는 경기 수
+  const baselineAfter = [0];
+  matches.forEach((match, index) => {
+    const startedAt = match.startedAt ?? Number.POSITIVE_INFINITY;
+    let completedBeforeStart = 0;
+    while (
+      completedBeforeStart < index &&
+      (matches[completedBeforeStart].completedAt ??
+        Number.NEGATIVE_INFINITY) <= startedAt
+    ) {
+      completedBeforeStart += 1;
+    }
+    const baseline = baselineAfter[completedBeforeStart];
+    for (const id of new Set(match.teams.flat())) {
+      played.set(id, (played.get(id) ?? baseline) + 1);
+    }
+    const fewest = Math.min(...played.values());
+    baselineAfter.push(
+      fewest <= MATCHMAKING_EARLY_SESSION_MAX_GAMES ? 0 : fewest,
+    );
+  });
+  return { played, unplayed: baselineAfter[matches.length] };
 };
 
 /** NR 대체값: 게스트를 뺀 참여자 non-null 평점의 중앙값, 전원 NR이면 고정값 */
@@ -420,14 +470,24 @@ export const recommendDoublesMatches = (
 
   const random = createRandom(input.seed);
 
-  // 선발: 오늘 경기 수 오름차순. 같은 경기 수끼리만 난수로 순서를 정한다
+  // 선발: 선발용 경기 수 오름차순. 같으면 아직 안 뛴 사람이 먼저고, 그다음만 난수로 순서를 정한다
+  const selectionGames = collectSelectionGames(input.completedMatches);
   const selectionOrder = eligible
-    .map((participant) => ({
-      id: participant.id,
-      games: history.gamesPlayed.get(participant.id) ?? 0,
-      tieBreak: random(),
-    }))
-    .sort((a, b) => a.games - b.games || a.tieBreak - b.tieBreak);
+    .map((participant) => {
+      const games = selectionGames.played.get(participant.id);
+      return {
+        id: participant.id,
+        games: games ?? selectionGames.unplayed,
+        hasPlayed: games !== undefined,
+        tieBreak: random(),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.games - b.games ||
+        Number(a.hasPlayed) - Number(b.hasPlayed) ||
+        a.tieBreak - b.tieBreak,
+    );
   const selectedIds = new Set(
     selectionOrder.slice(0, selectedCount).map((entry) => entry.id),
   );

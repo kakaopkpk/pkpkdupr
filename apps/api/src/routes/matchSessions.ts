@@ -1,6 +1,7 @@
 import express from "express";
 import {
   compareMatchesByRecordedAtDesc,
+  getMatchRecordedAt,
   getWinningTeamIndex,
 } from "@pkpkdupr/shared/match";
 import {
@@ -402,7 +403,7 @@ matchSessionsRouter.post(
                 detail.participants,
               )
             : undefined;
-          // 같은 팀·맞대결 감쇠가 경기 순서를 쓰므로 완료 시각 오름차순으로 넘긴다
+          // 같은 팀·맞대결 감쇠와 선발용 경기 수 보정이 경기 순서를 쓰므로 완료 시각 오름차순으로 넘긴다
           const completedMatches: MatchmakingPlayedMatch[] = sessionMatches
             .filter((match) => match.status === "completed")
             .sort((a, b) => compareMatchesByRecordedAtDesc(b, a))
@@ -412,6 +413,8 @@ matchSessionsRouter.post(
                 match.teams[1].players.map((player) => player.id),
               ],
               winningTeamIndex: getWinningTeamIndex(match),
+              startedAt: match.matchStartsAt.getTime(),
+              completedAt: getMatchRecordedAt(match).getTime(),
             }));
           const plan = recommendDoublesMatches({
             participants: detail.participants.map((member) => ({
