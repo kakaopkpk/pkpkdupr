@@ -378,6 +378,7 @@
   - 쿼리 `expectedStatus`(`MatchStatus`)를 주면 잠근 행의 `status`가 같을 때만 지우고, 다르면 아무것도 지우지 않고 409다. `MatchStatus`가 아닌 값은 400이다.
   - 대진 패널은 `expectedStatus=scheduled`로 예정 경기만 지운다. 경기 정정 패널은 조건 없이 지운다.
   - 없는 경기는 404, 저장소 409(`expectedStatus` 불일치)는 409로 응답한다.
+    - 409 본문은 수정 충돌과 같은 `MATCH_STALE_UPDATE_ERROR_MESSAGE`("다른 회원이 먼저 고쳤어요")라, 관리자 화면은 본문 대신 자체 안내를 띄운다.
 - 삭제 기록 `GET /api/admin/match-deletion-logs`: 지운 시각 내림차순
 - 수정 기록 `GET /api/admin/match-edit-logs`: 응답 `AdminMatchEditLogsResponse`(수정 전·후 경기 스냅샷 `before`·`after`, 고친 회원 아이디), 고친 시각 내림차순
 - 경기 정정은 `PUT /api/matches/:matchId`를 같이 쓴다.

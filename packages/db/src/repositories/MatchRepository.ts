@@ -96,7 +96,7 @@ export class MatchNotFoundError extends Error {
 
 export const MATCH_STALE_UPDATE_ERROR_MESSAGE = "다른 회원이 먼저 고쳤어요";
 
-/** 요청이 기준으로 삼은 updatedAt(expectedUpdatedAt)과 저장된 updated_at이 다르다 */
+/** 요청이 기준으로 삼은 updatedAt(expectedUpdatedAt) 또는 상태(expectedStatus)가 저장된 값과 다르다 */
 export class MatchStaleUpdateError extends Error {
   constructor() {
     super(MATCH_STALE_UPDATE_ERROR_MESSAGE);
