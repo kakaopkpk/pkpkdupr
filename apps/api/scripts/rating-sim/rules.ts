@@ -2,6 +2,7 @@ import type { MatchReplayInput } from "../../src/services/RatingContract";
 import {
   getDecayedConfidenceByInactivity,
   getExpectedPointShare,
+  getTeamPointShares,
   ScorePerformanceRatingService,
 } from "../../src/services/ScorePerformanceRatingService";
 import {
@@ -59,17 +60,17 @@ export type RatingResult = Record<string, { rating: number; confidence: number }
 /** 경기 한 건을 받아 참가자별 새 평점·confidence를 돌려주는 계산기 */
 export type RatingEngine = (match: SimMatch) => RatingResult;
 
-const clamp = (value: number, min: number, max: number) =>
+export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-const average = (values: number[]) =>
+export const average = (values: number[]) =>
   values.length
     ? values.reduce((sum, value) => sum + value, 0) / values.length
     : 0;
 
 const K_FACTOR_CONFIDENCE_BOUNDS = [20, 50, 80, Infinity];
 
-export const getRuleKFactor = (rules: RatingRules, confidence: number) => {
+const getRuleKFactor = (rules: RatingRules, confidence: number) => {
   const normalized = clamp(Math.round(confidence), 0, 100);
   const index = K_FACTOR_CONFIDENCE_BOUNDS.findIndex(
     (maxExclusive) => normalized < maxExclusive,
@@ -97,11 +98,12 @@ export const createRulesEngine =
           .map((participant) => participant.rating),
       ),
     );
-    const totalPoints = match.scoreA + match.scoreB;
-    const actualShares = [
-      match.scoreA / totalPoints,
-      match.scoreB / totalPoints,
-    ];
+    const actualShares = getTeamPointShares([
+      { scoreA: match.scoreA, scoreB: match.scoreB },
+    ]);
+    if (!actualShares) {
+      throw new Error("점수가 없는 경기는 계산하지 않아요.");
+    }
     const expectedShares = [
       getExpectedPointShare(teamRatings[0], teamRatings[1], rules.scoreScale),
       getExpectedPointShare(teamRatings[1], teamRatings[0], rules.scoreScale),

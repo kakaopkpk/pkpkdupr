@@ -17,7 +17,6 @@ const OPTIONS: WorldOptions = {
   initialRating: 2.5,
   initialConfidence: 100,
   matching: "balanced",
-  trueScale: null,
   formNoise: 0,
   newcomers: {
     everyWeeks: 5,

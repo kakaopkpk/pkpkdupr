@@ -1,7 +1,7 @@
 import { NEW_MEMBER_MILESTONES, type VariantSummary } from "./world";
 
-export type ReportFormat = "text" | "md";
-export type DiffKind = "abs" | "signed";
+type ReportFormat = "text" | "md";
+type DiffKind = "abs" | "signed";
 
 /** 한 가정(예: 신규 실력 2.5) 아래에서 돌린 변형들의 결과 */
 export interface ReportGroup {
@@ -65,7 +65,7 @@ const renderText = (table: Table) => {
 
 const renderMarkdown = (table: Table) => {
   const row = (cells: string[]) =>
-    `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
+    `| ${cells.map((cell) => cell.replace(/\|/g, "\\|")).join(" | ")} |`;
   const columnCount = table.header.length;
   return [
     `**${table.title}**`,
@@ -113,32 +113,26 @@ export const renderReport = (
     (read: (checkpoint: VariantSummary["checkpoints"][number]) => string) =>
     (summary: VariantSummary) =>
       summary.checkpoints.map(read);
-  const lastCheckpoint = (summary: VariantSummary) =>
-    summary.checkpoints[summary.checkpoints.length - 1];
+  const table = (
+    title: string,
+    header: string[],
+    cells: (summary: VariantSummary) => string[],
+  ) => buildTable(title, header, groups, format, cells);
+  const signed = diff === "signed";
 
   const tables = [
-    diff === "abs"
-      ? buildTable(
-          "|평점 − 실력| 평균",
-          months,
-          groups,
-          format,
-          perMonth((checkpoint) => formatNumber(checkpoint.meanAbsDiff)),
-        )
-      : buildTable(
-          "(평점 − 실력) 평균",
-          months,
-          groups,
-          format,
-          perMonth((checkpoint) =>
-            formatNumber(checkpoint.meanSignedDiff, true),
-          ),
-        ),
-    buildTable(
+    table(
+      signed ? "(평점 − 실력) 평균" : "|평점 − 실력| 평균",
+      months,
+      perMonth((checkpoint) =>
+        signed
+          ? formatNumber(checkpoint.meanSignedDiff, true)
+          : formatNumber(checkpoint.meanAbsDiff),
+      ),
+    ),
+    table(
       "전체 평균 평점",
       months,
-      groups,
-      format,
       perMonth((checkpoint) => formatNumber(checkpoint.meanRating)),
     ),
   ];
@@ -146,7 +140,7 @@ export const renderReport = (
   if (detail) {
     const lastMonth = months[months.length - 1];
     tables.push(
-      buildTable(
+      table(
         `${lastMonth} 시점 자세히`,
         [
           "(평점−실력) 평균",
@@ -156,10 +150,8 @@ export const renderReport = (
           "|차| 반복 편차",
           "평균 평점 반복 편차",
         ],
-        groups,
-        format,
         (summary) => {
-          const last = lastCheckpoint(summary);
+          const last = summary.checkpoints[summary.checkpoints.length - 1];
           return [
             formatNumber(last.meanSignedDiff, true),
             formatNumber(last.meanSkill),
@@ -170,11 +162,9 @@ export const renderReport = (
           ];
         },
       ),
-      buildTable(
+      table(
         "신규로 시작한 회원의 |평점 − 실력| 평균",
         NEW_MEMBER_MILESTONES.map((milestone) => `${milestone}경기 뒤`),
-        groups,
-        format,
         (summary) =>
           NEW_MEMBER_MILESTONES.map((milestone) =>
             formatNumber(summary.newMemberAbsDiffAt[milestone]),

@@ -12,19 +12,23 @@
  */
 import { parseArgs } from "node:util";
 import { renderReport, type ReportGroup } from "./report";
-import { describeRules } from "./rules";
+import { describeRules, type RatingRules } from "./rules";
 import { DEFAULT_VARIANT_IDS, RULE_VARIANTS, type RuleVariant } from "./variants";
 import {
+  CHECKPOINT_EVERY_MONTHS,
+  INITIAL_SKILL_RANGE,
   summarizeVariant,
   type SkillAssumption,
   type WorldOptions,
 } from "./world";
 
+const SKILL_RANGE_LABEL = `실력 ${INITIAL_SKILL_RANGE.min.toFixed(1)}~${INITIAL_SKILL_RANGE.max.toFixed(1)}`;
+
 const HELP = `평점 규칙 시뮬레이션
 
 세계
-  --members <n>             초기 회원 수 (기본 30, 실력 2.0~4.0 균등)
-  --months <n>              기간, 3개월마다 표에 나온다 (기본 12)
+  --members <n>             초기 회원 수 (기본 30, ${SKILL_RANGE_LABEL} 균등)
+  --months <n>              기간, ${CHECKPOINT_EVERY_MONTHS}개월마다 표에 나온다 (기본 12)
   --matches-per-month <n>   1인당 한 달 경기 수 (기본 25)
   --matches-spread <n>      그 ± 폭 (기본 10)
   --initial-rating <값>     초기 회원 시작 평점. 숫자면 전원 그 값에서 신규처럼 시작,
@@ -122,36 +126,28 @@ if (values.help) {
   process.exit(0);
 }
 
-const confGain = values["conf-gain"];
-const season = values.season;
+const ruleOverrides: Partial<RatingRules> = {};
+if (values["conf-gain"] != null) {
+  ruleOverrides.confidenceGain =
+    values["conf-gain"] === "peer"
+      ? "peer"
+      : parseNumber("conf-gain", values["conf-gain"]);
+}
+if (values.season != null) {
+  ruleOverrides.seasonMonths =
+    values.season === "off" ? null : parseNumber("season", values.season);
+  if ((ruleOverrides.seasonMonths ?? 1) <= 0) {
+    fail("--season은 off이거나 0보다 커야 해요.");
+  }
+}
 
 const variants: RuleVariant[] = values.variants.split(",").map((id) => {
   const variant =
     RULE_VARIANTS.find((candidate) => candidate.id === id.trim()) ??
     fail(`모르는 변형이에요: ${id}`);
-  if (!variant.rules) {
-    return variant;
-  }
-  return {
-    ...variant,
-    rules: {
-      ...variant.rules,
-      ...(confGain == null
-        ? {}
-        : {
-            confidenceGain:
-              confGain === "peer"
-                ? ("peer" as const)
-                : parseNumber("conf-gain", confGain),
-          }),
-      ...(season == null
-        ? {}
-        : {
-            seasonMonths:
-              season === "off" ? null : parseNumber("season", season),
-          }),
-    },
-  };
+  return variant.rules
+    ? { ...variant, rules: { ...variant.rules, ...ruleOverrides } }
+    : variant;
 });
 
 const initialRating = values["initial-rating"];
@@ -171,7 +167,7 @@ const newcomerRating = parseNumber(
 );
 const trueScale =
   values["true-scale"] == null
-    ? null
+    ? undefined
     : parseNumber("true-scale", values["true-scale"]);
 
 const baseOptions: Omit<WorldOptions, "newcomers"> = {
@@ -201,8 +197,11 @@ const baseOptions: Omit<WorldOptions, "newcomers"> = {
 const runs = parseNumber("runs", values.runs);
 const seed = parseNumber("seed", values.seed);
 
-if (baseOptions.months < 3 || baseOptions.months % 3 !== 0) {
-  fail("--months는 3의 배수여야 해요.");
+if (
+  baseOptions.months < CHECKPOINT_EVERY_MONTHS ||
+  baseOptions.months % CHECKPOINT_EVERY_MONTHS !== 0
+) {
+  fail(`--months는 ${CHECKPOINT_EVERY_MONTHS}의 배수여야 해요.`);
 }
 if (!Number.isInteger(baseOptions.members) || baseOptions.members < 4) {
   fail("--members는 4 이상의 정수여야 해요.");
@@ -215,9 +214,6 @@ if (newcomerEveryWeeks <= 0) {
 }
 if (!Number.isInteger(runs) || runs < 1) {
   fail("--runs는 1 이상의 정수여야 해요.");
-}
-if (variants.some((variant) => (variant.rules?.seasonMonths ?? 1) <= 0)) {
-  fail("--season은 off이거나 0보다 커야 해요.");
 }
 const format = parseChoice("format", values.format, ["text", "md"] as const);
 const diff = parseChoice("diff", values.diff, ["abs", "signed"] as const);
@@ -264,7 +260,7 @@ const describeWorld = () => {
     : "신규 유입 끔";
   const played = groups[0].summaries[0].meanMatchesPerMemberMonth.toFixed(1);
   return [
-    `${baseOptions.members}명(실력 2.0~4.0) · ${start} · ${inflow}`,
+    `${baseOptions.members}명(${SKILL_RANGE_LABEL}) · ${start} · ${inflow}`,
     `1인당 한 달 ${baseOptions.matchesPerMonth}±${baseOptions.matchesSpread}경기(실제 평균 ${played}) · ${
       baseOptions.matching === "balanced" ? "평점 균형" : "무작위"
     } 복식 · 득점률 곡선 ${trueScale ?? "운영 산식과 같음"}${

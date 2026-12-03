@@ -1,5 +1,7 @@
 import { getExpectedPointShare } from "../../src/services/ScorePerformanceRatingService";
 import {
+  average as mean,
+  clamp,
   createProductionEngine,
   createRulesEngine,
   type RatingEngine,
@@ -30,8 +32,8 @@ export interface WorldOptions {
   initialConfidence: number;
   /** 팀 나누기. balanced는 네 명의 평점으로 팀 평균 차가 가장 작은 조합이다 */
   matching: "balanced" | "random";
-  /** 실제 실력 차를 득점률로 바꾸는 곡선의 폭. null이면 운영 산식과 같은 곡선이다 */
-  trueScale: number | null;
+  /** 실제 실력 차를 득점률로 바꾸는 곡선의 폭. 없으면 운영 산식과 같은 곡선이다 */
+  trueScale?: number;
   /** 경기마다 선수 실력에 더하는 그날 컨디션의 표준편차 */
   formNoise: number;
   newcomers: {
@@ -60,7 +62,6 @@ export const NEW_MEMBER_MILESTONES = [10, 20, 40] as const;
 
 export interface RunResult {
   checkpoints: Checkpoint[];
-  matchCount: number;
   /** 회원·달마다 실제로 뛴 경기 수의 평균 */
   meanMatchesPerMemberMonth: number;
   newMemberAbsDiffAt: Record<number, number[]>;
@@ -69,9 +70,9 @@ export interface RunResult {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_MS = 30 * DAY_MS;
 const WEEK_MS = 7 * DAY_MS;
-const CHECKPOINT_EVERY_MONTHS = 3;
-/** 자리 잡은 회원은 상승 배수 대상이 아니도록 충분히 큰 경기 수에서 시작한다 */
-const ESTABLISHED_RATED_MATCHES = 1000;
+export const CHECKPOINT_EVERY_MONTHS = 3;
+/** 초기 회원의 실제 실력은 이 구간에서 고르게 뽑는다 */
+export const INITIAL_SKILL_RANGE = { min: 2, max: 4 };
 const GAME_POINTS = 11;
 
 export type Random = () => number;
@@ -156,8 +157,7 @@ export const getPointProbability = (expectedShare: number) => {
       (_, index) => solvePointProbability(index / POINT_PROBABILITY_STEPS),
     );
   }
-  const position =
-    Math.min(1, Math.max(0, expectedShare)) * POINT_PROBABILITY_STEPS;
+  const position = clamp(expectedShare, 0, 1) * POINT_PROBABILITY_STEPS;
   const index = Math.min(POINT_PROBABILITY_STEPS - 1, Math.floor(position));
   const fraction = position - index;
   return (
@@ -244,11 +244,6 @@ const splitTeams = (
   return best;
 };
 
-const mean = (values: number[]) =>
-  values.length
-    ? values.reduce((sum, value) => sum + value, 0) / values.length
-    : 0;
-
 const meanOrNull = (values: number[]) => (values.length ? mean(values) : null);
 
 const takeCheckpoint = (month: number, members: Member[]): Checkpoint => {
@@ -285,7 +280,6 @@ export const runWorld = (
     ? createRulesEngine(variant.rules)
     : createProductionEngine();
   const seasonMonths = variant.rules?.seasonMonths ?? null;
-  const trueScale = options.trueScale ?? undefined;
   let nextMemberNumber = 0;
 
   const createMember = (
@@ -296,14 +290,19 @@ export const runWorld = (
     skill,
     rating: start.rating,
     confidence: start.confidence,
-    ratedMatches: start.startedNew ? 0 : ESTABLISHED_RATED_MATCHES,
+    // 자리 잡은 회원은 경기 수를 따지는 규칙(상승 배수)의 대상이 아니다
+    ratedMatches: start.startedNew ? 0 : Infinity,
     lastPlayedAt: null,
     startedNew: start.startedNew,
     remaining: 0,
   });
 
   const members: Member[] = Array.from({ length: options.members }, () => {
-    const skill = uniform(worldRandom, 2, 4);
+    const skill = uniform(
+      worldRandom,
+      INITIAL_SKILL_RANGE.min,
+      INITIAL_SKILL_RANGE.max,
+    );
     return options.initialRating === "skill"
       ? createMember(skill, {
           rating: skill,
@@ -399,7 +398,7 @@ export const runWorld = (
       const expectedShare = getExpectedPointShare(
         teamSkill(split[0], split[1]),
         teamSkill(split[2], split[3]),
-        trueScale,
+        options.trueScale,
       );
       const { scoreA, scoreB } = playGame(
         playRandom,
@@ -448,7 +447,6 @@ export const runWorld = (
 
   return {
     checkpoints,
-    matchCount,
     meanMatchesPerMemberMonth: (matchCount * 4) / memberMonths,
     newMemberAbsDiffAt,
   };
