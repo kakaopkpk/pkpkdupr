@@ -8,6 +8,7 @@ import {
   type Match,
 } from "@pkpkdupr/shared/match";
 import type { Player, PlayerRatingChangeLog } from "@pkpkdupr/shared/player";
+import { EXPIRED_IN_PROGRESS_MATCH_MESSAGE } from "@pkpkdupr/shared/session";
 import type { SpecialMatch } from "@pkpkdupr/shared/specialMatch";
 import request from "supertest";
 import {
@@ -424,7 +425,7 @@ describe("PUT /api/matches/:matchId", () => {
     ]);
   });
 
-  it("시작 2시간이 지난 점수 없는 진행 중 경기는 404를 반환한다", async () => {
+  it("시작 2시간이 지난 점수 없는 진행 중 경기가 남아 있으면 만료 문구와 함께 404를 반환한다", async () => {
     existing = buildExistingMatch({
       status: "created",
       scores: [],
@@ -437,6 +438,7 @@ describe("PUT /api/matches/:matchId", () => {
     const response = await putMatch();
 
     expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: EXPIRED_IN_PROGRESS_MATCH_MESSAGE });
     expect(updateRecordedMatch).not.toHaveBeenCalled();
     expect(applyMatchResult).not.toHaveBeenCalled();
   });
@@ -654,6 +656,7 @@ describe("PUT /api/matches/:matchId", () => {
     const response = await putMatch(validBody, "match-missing");
 
     expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: "매치를 찾을 수 없습니다." });
     expect(updateRecordedMatch).not.toHaveBeenCalled();
   });
 
