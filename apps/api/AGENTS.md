@@ -164,7 +164,7 @@
     - 탐색 난수 seed는 세션 id와 완료 경기 수(`getMatchmakingSeed`)다. 같은 상황이면 같은 결과.
     - 선발은 선발용 경기 수 오름차순이고, 같으면 이 세션에서 아직 안 뛴 사람이 먼저다. 그다음만 난수로 순서를 정한다(1판 차이도 뒤집히지 않는다).
       - 선발용 경기 수는 이 세션 완료 경기 수에 첫 경기를 시작할 때의 기준 경기 수를 더한 값이다(`collectSelectionGames`). 세션 완료 경기 기록만으로 매번 계산하고 저장하지 않는다.
-      - 기준 경기 수는 이 세션에서 한 경기라도 뛴 사람들의 선발용 경기 수 중 최소다. 최소가 1 이하(`MATCHMAKING_EARLY_SESSION_MAX_GAMES`)면 0이다.
+      - 기준 경기 수는 이 세션 완료 경기에 나온 사람들(지금 참여자가 아니어도 포함)의 선발용 경기 수 중 최소다. 최소가 1 이하(`MATCHMAKING_EARLY_SESSION_MAX_GAMES`)면 0이다.
       - 아직 안 뛴 사람은 지금의 기준 경기 수로 친다. 참여만 누르고 안 뛴 사람은 기준에 들어가지 않는다.
       - 첫 경기의 기준은 그 경기를 시작할 때 이미 완료돼 있던 경기로 정한다. 경기의 `matchStartsAt`·`completedAt`을 `MatchmakingPlayedMatch.startedAt`·`completedAt`으로 넘긴다.
     - 대진 감점은 코트마다 팀 평균 차·같은 팀 반복·맞대결 반복·코트 평점 폭의 합이다(`MATCHMAKING_PENALTY_WEIGHTS`).
