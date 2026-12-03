@@ -373,18 +373,43 @@ export class MatchRepository {
 
   /** 신규 경기 추가. 세션이 있으면 저장소가 같은 트랜잭션에서 팀 선수를 세션 참여자로 넣는다 */
   async create(match: NewMatchInput): Promise<Match> {
+    return (
+      await this.insertWithIdRetry(match, async (input) => ({
+        match: await db.matches.create(input),
+        duplicate: false,
+      }))
+    ).match;
+  }
+
+  /**
+   * 회원이 기록한 완료 경기를 만든다. 같은 요청자가 duplicateWindowSeconds 안에 같은 팀·같은 점수의 경기를
+   * 이미 기록했으면 새로 만들지 않고 그 경기를 duplicate: true로 돌려준다(응답 유실 뒤 재전송·연타 방지).
+   */
+  async createRecordedMatch(
+    match: NewMatchInput,
+    duplicateWindowSeconds: number,
+  ): Promise<{ match: Match; duplicate: boolean }> {
+    return await this.insertWithIdRetry(match, (input) =>
+      db.matches.createRecordedMatch(input, duplicateWindowSeconds),
+    );
+  }
+
+  /** 새 id가 기존 경기와 겹치면(id를 주지 않은 경우만) 새 id로 다시 시도한다 */
+  private async insertWithIdRetry(
+    match: NewMatchInput,
+    insert: (input: CreateMatchInput) => Promise<{ match: unknown; duplicate: boolean }>,
+  ): Promise<{ match: Match; duplicate: boolean }> {
     for (let attempt = 0; attempt < 8; attempt += 1) {
       try {
-        const created = hydrateMatch(
-          await this.run(
-            () => db.matches.create(toCreateMatchInput(match)),
-            500,
-            (error) => (isUniqueViolation(error) ? 409 : undefined),
-          ),
+        const result = await this.run(
+          () => insert(toCreateMatchInput(match)),
+          500,
+          (error) => (isUniqueViolation(error) ? 409 : undefined),
         );
+        const created = hydrateMatch(result.match);
         // 세션 정보로 저장하면 그 세션이 새로 만들어질 수 있다(관리자 일괄 등록 등)
         this.notifySessionsChanged([created.session?.id]);
-        return created;
+        return { match: created, duplicate: result.duplicate };
       } catch (error) {
         if (
           match.id ||

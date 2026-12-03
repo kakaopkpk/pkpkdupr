@@ -369,16 +369,19 @@ describe("게스트가 낀 경기 기록·수정의 ratingExcluded", () => {
   });
 
   describe("POST /api/matches", () => {
-    let create: MockInstance<MatchRepository["create"]>;
+    let create: MockInstance<MatchRepository["createRecordedMatch"]>;
 
     beforeEach(() => {
       create = vi
-        .spyOn(MatchRepository.prototype, "create")
+        .spyOn(MatchRepository.prototype, "createRecordedMatch")
         .mockImplementation(async (input) => ({
-          ...input,
-          id: "Mmatch01",
-          createdAt: wednesdayMorning,
-          updatedAt: wednesdayMorning,
+          match: {
+            ...input,
+            id: "Mmatch01",
+            createdAt: wednesdayMorning,
+            updatedAt: wednesdayMorning,
+          },
+          duplicate: false,
         }));
     });
 
@@ -1194,7 +1197,7 @@ describe("POST /api/admin/players/:playerId/promote", () => {
   });
 
   describe("승급 뒤 경기 평점 반영", () => {
-    let create: MockInstance<MatchRepository["create"]>;
+    let create: MockInstance<MatchRepository["createRecordedMatch"]>;
     let applyMatchResult: MockInstance<
       AuthService["applyMatchResultToRatings"]
     >;
@@ -1240,12 +1243,15 @@ describe("POST /api/admin/players/:playerId/promote", () => {
         "addSessionParticipants",
       ).mockResolvedValue(undefined);
       create = vi
-        .spyOn(MatchRepository.prototype, "create")
+        .spyOn(MatchRepository.prototype, "createRecordedMatch")
         .mockImplementation(async (input) => ({
-          ...input,
-          id: "Mmatch02",
-          createdAt: wednesdayMorning,
-          updatedAt: wednesdayMorning,
+          match: {
+            ...input,
+            id: "Mmatch02",
+            createdAt: wednesdayMorning,
+            updatedAt: wednesdayMorning,
+          },
+          duplicate: false,
         }));
       applyMatchResult = vi
         .spyOn(AuthService.prototype, "applyMatchResultToRatings")

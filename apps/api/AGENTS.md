@@ -65,6 +65,10 @@
   - 저장 전에 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 판정 실패면 null).
   - 평점 반영 뒤 `settleSpecialMatchForSavedMatch`로 결과를 정해 응답 `specialMatch.outcome`에 담고, 업적은 그 뒤 계산한다(리벤지 업적이 결과를 읽음).
   - 응답 `specialMatchCelebration`은 수정 `PUT`과 같은 규칙이다(결과가 처음 `rival_overtaken`·`streak_stopped`·`champions_won`·`challenge_success`로 정해졌을 때만).
+  - 중복 방지: 같은 요청자(`creatorPlayerId`)·같은 팀(팀별 선수 집합, 팀 순서·팀 안 순서 무관)·같은 점수(팀별 점수 대응)인 `player_created` 완료 경기가 서버 시각으로 최근 60초(`RECORDED_MATCH_DUPLICATE_WINDOW_SECONDS`) 안에 만들어져 있으면 새로 저장하지 않고 그 경기로 응답한다.
+    - 응답은 새 기록과 같은 201 `RecordedMatchResponse`이고, 평점 반영·특수 매치 결과·업적 단계를 그 경기로 그대로 거친다(이미 반영된 평점은 다시 반영하지 않고, 이미 정해진 특수 매치 결과는 큰 연출을 싣지 않는다).
+    - 확인과 저장은 한 트랜잭션에서 요청자 단위 advisory 트랜잭션 잠금으로 직렬화해, 같은 요청이 동시에 와도 하나만 만든다(`db.matches.createRecordedMatch`).
+    - 60초가 지났거나 요청자·팀·점수 중 하나라도 다르면 새로 만든다.
 - 특수 매치 미리보기 `GET /api/special-match-preview?teamA=&teamB=&type=&sessionId=`: 응답 `SpecialMatchPreviewResponse`
   - `teamA`·`teamB`는 쉼표로 나눈 선수 id다. 팀 구성 검증은 기록과 같아 맞지 않으면 400이다.
   - 기록·시작과 같은 판정(`judgeSpecialMatch`)을 저장 없이 돌려준다(`outcome` null). 판정 실패면 `specialMatch` null로 200이다.

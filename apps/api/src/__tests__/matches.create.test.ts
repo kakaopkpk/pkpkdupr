@@ -210,10 +210,10 @@ describe("POST /api/matches", () => {
     vi.spyOn(AuthService.prototype, "getPublicPlayers").mockResolvedValue(
       players,
     );
-    vi.spyOn(MatchRepository.prototype, "create").mockImplementation(
+    vi.spyOn(MatchRepository.prototype, "createRecordedMatch").mockImplementation(
       async (input) => {
         capturedCreatePayload = input;
-        return buildCreatedMatch(input);
+        return { match: buildCreatedMatch(input), duplicate: false };
       },
     );
   });
@@ -412,6 +412,59 @@ describe("POST /api/matches", () => {
       status: "completed",
     });
     expect(response.body.status).toBe("completed");
+    expect(response.body.ratingChanges).toEqual([
+      expect.objectContaining({ id: ratingChangeLog.id }),
+    ]);
+  });
+
+  it("60초 중복 확인으로 저장하고, 이미 기록된 경기면 그 경기로 같은 201 응답을 준다", async () => {
+    const existing = buildCreatedMatch({
+      id: "match-existing-001",
+      type: "mixed-doubles",
+      source: "player_created",
+      creatorPlayerId: creator.id,
+      status: "completed",
+      teams: [
+        {
+          id: "team-a",
+          name: "Team A",
+          players: [creator, playersById.get("player-f-1")!],
+        },
+        {
+          id: "team-b",
+          name: "Team B",
+          players: [
+            playersById.get("player-m-1")!,
+            playersById.get("player-f-2")!,
+          ],
+        },
+      ],
+      scores: [{ scoreA: 11, scoreB: 9 }],
+      location: "PKELO Court A",
+      matchStartsAt: now,
+      completedAt: now,
+    });
+    const createRecordedMatch = vi
+      .spyOn(MatchRepository.prototype, "createRecordedMatch")
+      .mockResolvedValue({ match: existing, duplicate: true });
+
+    const response = await request(app)
+      .post("/api/matches")
+      .set("Authorization", "Bearer test-token")
+      .send({
+        teams: validDoublesTeams,
+        location: "PKELO Court A",
+        scores: [{ scoreA: 11, scoreB: 9 }],
+      });
+
+    expect(response.status).toBe(201);
+    expect(createRecordedMatch.mock.calls[0]?.[1]).toBe(60);
+    expect(response.body.id).toBe("match-existing-001");
+    // 두 번째 단계는 그대로 거치고, 이미 반영된 경기의 재반영 여부는 applyMatchResultToRatings가 정한다
+    expect(applyMatchResult).toHaveBeenCalledTimes(1);
+    expect(applyMatchResult.mock.calls[0]?.[0]).toMatchObject({
+      id: "match-existing-001",
+    });
     expect(response.body.ratingChanges).toEqual([
       expect.objectContaining({ id: ratingChangeLog.id }),
     ]);
