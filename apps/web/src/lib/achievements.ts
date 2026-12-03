@@ -153,7 +153,7 @@ export const getAchievementProgressRatio = (
 
 /**
  * 못 받은 업적 진행으로 보일 값과 진행을 보일지. 모범생은 서버가 장 수를 모르므로
- * 내 업적이면 이 기기에서 본 장 수(rulesGuideSeenCount)로 바꾸고, 남의 업적이면 진행을 보이지 않는다
+ * 내 업적이면 지금 회원이 본 장 수(rulesGuideSeenCount)로 바꾸고, 남의 업적이면 진행을 보이지 않는다
  */
 export const getDisplayedAchievementProgress = (
   definition: AchievementDefinition,

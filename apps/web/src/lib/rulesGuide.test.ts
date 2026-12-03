@@ -14,10 +14,12 @@ const createStorage = (initial: Record<string, string> = {}) => {
   };
 };
 
-// 본 장·닫음을 모듈 안에도 기억하므로 테스트마다 새로 불러온다
-const loadModule = async () => {
+// 본 장·닫음을 모듈 안에도 기억하므로 테스트마다 새로 불러온다. playerId가 null이면 회원을 알리지 않는다
+const loadModule = async (playerId: string | null = "Palice01") => {
   vi.resetModules();
-  return import("./rulesGuide");
+  const module = await import("./rulesGuide");
+  module.setRulesGuidePlayerId(playerId);
+  return module;
 };
 
 describe("rulesGuide", () => {
@@ -63,10 +65,10 @@ describe("rulesGuide", () => {
     vi.stubGlobal("localStorage", storage);
     const {
       RULES_GUIDE_CARD_COUNT,
-      RULES_GUIDE_SEEN_STORAGE_KEY,
       getRulesGuideSeenCount,
       isRulesGuideCardHidden,
       markRulesGuideCardSeen,
+      rulesGuideSeenStorageKey,
     } = await loadModule();
 
     markRulesGuideCardSeen(0);
@@ -74,7 +76,7 @@ describe("rulesGuide", () => {
     markRulesGuideCardSeen(RULES_GUIDE_CARD_COUNT - 1);
     expect(getRulesGuideSeenCount()).toBe(2);
     expect(isRulesGuideCardHidden()).toBe(false);
-    expect(storage.values.get(RULES_GUIDE_SEEN_STORAGE_KEY)).toBe(
+    expect(storage.values.get(rulesGuideSeenStorageKey("Palice01"))).toBe(
       JSON.stringify([0, RULES_GUIDE_CARD_COUNT - 1]),
     );
 
@@ -102,23 +104,25 @@ describe("rulesGuide", () => {
     const storage = createStorage();
     vi.stubGlobal("localStorage", storage);
     const {
-      RULES_GUIDE_CLOSED_STORAGE_KEY,
       closeRulesGuideCard,
       isRulesGuideCardHidden,
+      rulesGuideClosedStorageKey,
     } = await loadModule();
     expect(isRulesGuideCardHidden()).toBe(false);
 
     closeRulesGuideCard();
 
     expect(isRulesGuideCardHidden()).toBe(true);
-    expect(storage.values.get(RULES_GUIDE_CLOSED_STORAGE_KEY)).toBe("1");
+    expect(storage.values.get(rulesGuideClosedStorageKey("Palice01"))).toBe("1");
   });
 
   it("reads progress saved earlier and ignores invalid card numbers", async () => {
     vi.stubGlobal(
       "localStorage",
       createStorage({
-        "pkpkdupr:rules-guide-seen-v2": JSON.stringify([0, 3, 3, 15, -1, 1.5, "2"]),
+        "pkpkdupr:rules-guide-seen-v2:Palice01": JSON.stringify([
+          0, 3, 3, 15, -1, 1.5, "2",
+        ]),
       }),
     );
     const { getRulesGuideSeenCount, isRulesGuideCardHidden } =
@@ -177,5 +181,76 @@ describe("rulesGuide", () => {
     expect(getRulesGuideSeenCount()).toBe(1);
     expect(() => closeRulesGuideCard()).not.toThrow();
     expect(isRulesGuideCardHidden()).toBe(true);
+  });
+
+  it("keeps progress per player and shows nothing before the player is known", async () => {
+    const storage = createStorage();
+    vi.stubGlobal("localStorage", storage);
+    const {
+      RULES_GUIDE_CARD_COUNT,
+      closeRulesGuideCard,
+      getRulesGuideSeenCount,
+      isRulesGuideCardHidden,
+      isRulesGuideRead,
+      markRulesGuideCardSeen,
+      setRulesGuidePlayerId,
+    } = await loadModule(null);
+
+    // 회원이 정해지기 전에는 카드를 숨기고 기록도 남기지 않는다
+    expect(isRulesGuideCardHidden()).toBe(true);
+    markRulesGuideCardSeen(0);
+    closeRulesGuideCard();
+    expect([...storage.values.keys()]).toEqual([]);
+
+    setRulesGuidePlayerId("Palice01");
+    for (let index = 0; index < RULES_GUIDE_CARD_COUNT; index += 1) {
+      markRulesGuideCardSeen(index);
+    }
+    expect(isRulesGuideRead()).toBe(true);
+
+    setRulesGuidePlayerId("Pbob0001");
+    expect(getRulesGuideSeenCount()).toBe(0);
+    expect(isRulesGuideRead()).toBe(false);
+    expect(isRulesGuideCardHidden()).toBe(false);
+    markRulesGuideCardSeen(2);
+
+    // 로그아웃 뒤 같은 회원으로 다시 들어오면 그 회원의 기록이 그대로다
+    setRulesGuidePlayerId(null);
+    expect(getRulesGuideSeenCount()).toBe(0);
+    setRulesGuidePlayerId("Palice01");
+    expect(getRulesGuideSeenCount()).toBe(RULES_GUIDE_CARD_COUNT);
+
+    const reloaded = await loadModule("Pbob0001");
+    expect(reloaded.getRulesGuideSeenCount()).toBe(1);
+    reloaded.setRulesGuidePlayerId("Palice01");
+    expect(reloaded.isRulesGuideRead()).toBe(true);
+  });
+
+  it("moves the device record to the first player to log in and removes the device keys", async () => {
+    const storage = createStorage({
+      "pkpkdupr:rules-guide-seen-v2": JSON.stringify([0, 1, 2]),
+      "pkpkdupr:rules-guide-closed-v2": "1",
+    });
+    vi.stubGlobal("localStorage", storage);
+    const {
+      getRulesGuideSeenCount,
+      isRulesGuideCardHidden,
+      setRulesGuidePlayerId,
+    } = await loadModule("Palice01");
+
+    expect(getRulesGuideSeenCount()).toBe(3);
+    expect(isRulesGuideCardHidden()).toBe(true);
+    expect(storage.values.has("pkpkdupr:rules-guide-seen-v2")).toBe(false);
+    expect(storage.values.has("pkpkdupr:rules-guide-closed-v2")).toBe(false);
+    expect(storage.values.get("pkpkdupr:rules-guide-seen-v2:Palice01")).toBe(
+      JSON.stringify([0, 1, 2]),
+    );
+    expect(storage.values.get("pkpkdupr:rules-guide-closed-v2:Palice01")).toBe(
+      "1",
+    );
+
+    setRulesGuidePlayerId("Pbob0001");
+    expect(getRulesGuideSeenCount()).toBe(0);
+    expect(isRulesGuideCardHidden()).toBe(false);
   });
 });

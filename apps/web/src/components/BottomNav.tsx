@@ -90,6 +90,7 @@ import {
   completeMatchSession,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
+import { setRulesGuidePlayerId } from "@/lib/rulesGuide";
 import { syncRulesGuideCompletion } from "@/lib/rulesGuideCompletion";
 import { useDimmedThemeColor } from "@/lib/themeColor";
 import Home from "@/pages/Home";
@@ -306,7 +307,12 @@ const BottomNavShell: React.FC = () => {
   const playerId = player?.id;
 
   const rulesGuideCompletedAt = player?.rulesGuideCompletedAt;
-  // 이 기기에서 규칙 안내를 다 읽었는데 서버에 완독이 없으면(전에 보내다 실패) 앱 진입 때 다시 보낸다
+  // 규칙 안내 본 장·닫음은 회원별 기록이라 지금 회원을 알린다. 아래 완독 동기화보다 먼저 실행돼야 한다
+  useEffect(() => {
+    setRulesGuidePlayerId(playerId ?? null);
+    return () => setRulesGuidePlayerId(null);
+  }, [playerId]);
+  // 이 회원이 규칙 안내를 다 읽었는데 서버에 완독이 없으면(전에 보내다 실패) 앱 진입 때 다시 보낸다
   useEffect(() => {
     if (!playerId) return;
     void syncRulesGuideCompletion(playerId, rulesGuideCompletedAt).then((isSent) => {
