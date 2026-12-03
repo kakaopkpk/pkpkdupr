@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { MemberListPlayer, Player } from "@pkpkdupr/shared/player";
 import { useAuth } from "@/context/AuthContext";
 import { useDataVersion } from "@/context/DataSyncContext";
@@ -145,6 +145,16 @@ export const fetchPlayers = (ownerId: string): Promise<void> => {
   return request;
 };
 
+/**
+ * 소비처가 마운트될 때와 players 데이터 버전이 오를 때 부른다. 이미 ready여도 목록을 다시 받는다.
+ * 소비처는 열 때만 마운트돼 닫혀 있는 동안의 변경 신호를 받지 못하므로, 열 때마다 받아 따라잡는다.
+ * 보이던 목록은 응답이 올 때까지 그대로 두고, 여러 호출은 진행 중 요청을 공유해 요청은 한 번이다
+ */
+export const refreshPlayers = (ownerId: string): Promise<void> => {
+  ensureOwner(ownerId);
+  return fetchPlayers(ownerId);
+};
+
 /** GET /api/players 회원 목록. 컴포넌트 간 메모리로 공유하고 localStorage에 캐시한다 */
 export const usePlayers = (): {
   players: MemberListPlayerInfo[];
@@ -158,25 +168,16 @@ export const usePlayers = (): {
   const isCurrentOwner = ownerId !== null && snapshot.ownerId === ownerId;
 
   const dataVersion = useDataVersion(PLAYERS_DATA_KINDS);
-  const lastDataVersionRef = useRef(dataVersion);
 
+  // 마운트(첫 실행)와 데이터 버전 변화, 계정 변화마다 다시 받는다
   useEffect(() => {
-    const isVersionChanged = lastDataVersionRef.current !== dataVersion;
-    lastDataVersionRef.current = dataVersion;
     if (!ownerId) return;
-    const isFirstLoad = state.ownerId !== ownerId;
-    ensureOwner(ownerId);
-    // 첫 로드이거나 이전 요청이 실패했거나 players 데이터 버전이 올랐으면 다시 받는다.
-    // 여러 화면이 같은 버전 변화를 보아도 진행 중 요청을 공유해 요청은 한 번이다
-    if (isFirstLoad || state.status === "error" || isVersionChanged) {
-      void fetchPlayers(ownerId);
-    }
+    void refreshPlayers(ownerId);
   }, [ownerId, dataVersion]);
 
   const reload = useCallback(async () => {
     if (!ownerId) return;
-    ensureOwner(ownerId);
-    await fetchPlayers(ownerId);
+    await refreshPlayers(ownerId);
   }, [ownerId]);
 
   return {

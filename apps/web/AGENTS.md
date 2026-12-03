@@ -275,7 +275,10 @@
   - 경기 상세: `matches`·`ratings`·`achievements`
   - 나 탭·회원 프로필(`useProfileOverview`): `matches`·`ratings`·`achievements`·`players`
   - 랭킹 복식·단식: `ratings`·`players`, 업적 랭킹: `achievements`·`players`. 보고 있는 분류만 다시 받고 나머지는 볼 때 받습니다.
-  - 회원 목록(`usePlayers`, 기록 시트·경기 상세·프로필·참여자 시트가 공유): `players`. 버전이 오르면 보이던 목록을 둔 채 다시 받고 요청은 한 번만 나갑니다. 로그아웃·계정 전환의 `clearUserCaches()`가 메모리 목록도 비웁니다.
+  - 회원 목록(`usePlayers`, 기록 시트·경기 상세·프로필·참여자 시트가 공유): `players`. 보이던 목록을 둔 채 다시 받고, 동시에 부르면 진행 중 요청을 공유해 요청은 한 번만 나갑니다.
+    - 소비처가 마운트될 때마다(이미 ready여도) 다시 받습니다. 소비처는 열 때만 마운트돼 닫혀 있는 동안의 신호를 받지 못하기 때문입니다.
+    - 버전이 오를 때도 다시 받습니다.
+    - 로그아웃·계정 전환의 `clearUserCaches()`가 메모리 목록도 비웁니다.
   - 회원 경기 전체: `matches`, 업적 전체 보기·업적 축하: `achievements`
   - 칭찬 팝업: `sessions`·`matches`. 떠 있는 동안 고르기 전이면 `sessions`가 바뀔 때 그 세션 칭찬을 다시 읽어 칭찬 수를 갱신한다. 칭찬 저장은 `sessions`·`achievements`를 무효화한다(칭찬 수·칭찬 업적).
 - 참여 버튼은 무효화 뒤 그 화면의 `dataVersion`이 오른 값 이상으로 새로 받은 데이터가 올 때 풀립니다(`useSessionParticipation`의 `dataVersion`·`loadedVersion`).
