@@ -55,6 +55,9 @@ const SHEET_LAYER = 70;
 const GUEST_CONFIRM_LAYER = SHEET_LAYER + 5;
 const EMPTY_IDS: readonly string[] = [];
 
+const toIdSet = (members: readonly { id: string }[]) =>
+  new Set(members.map((member) => member.id));
+
 const compareUsername = (a: { username: string }, b: { username: string }) =>
   a.username.localeCompare(b.username, "ko");
 
@@ -89,8 +92,8 @@ interface ParticipantsEditFormProps {
   tabKey: TabKey;
   session: MatchSessionDetailInfo;
   /**
-   * 이름·사진을 채우는 데 쓰는 최신 참여자. 폼을 연 뒤 다른 회원이 바꾼 참여도 반영돼 내려오므로
-   * 추가·삭제 계산의 기준으로 쓰지 않는다(기준은 폼 안의 `baselineRef`)
+   * 최신 참여자. 폼을 연 뒤 다른 회원이 바꾼 참여도 반영돼 내려온다. 이름·사진 채우기와 저장 뒤
+   * 보기 목록에만 쓰고, 추가·삭제 계산의 기준으로 쓰지 않는다(기준은 폼 안의 `baselineRef`)
    */
   participants: readonly MatchSessionParticipant[];
   lockedPlayerIds: readonly string[];
@@ -124,12 +127,19 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
   const { showSaveFailure, showToast } = useSystemNotice();
   const { selectedTab } = useTabNavigation();
   const [query, setQuery] = useState("");
-  // 폼을 연 시점의 참여자 id. 이후 `participants` prop이 바뀌어도 따라가지 않고, 이 폼이 서버에
-  // 반영한 저장·게스트 추가 뒤에만 갱신한다. 체크 상태와 비교한 차이만 저장 요청이 된다
+  // 폼을 연 시점의 참여자 id. 체크 초기값·정렬 기준과 `baselineRef`의 초기값으로만 쓴다
   const [initialIds] = useState(
     () => new Set(participants.map((member) => member.id)),
   );
+  // 저장 요청의 차이 계산 기준. `participants` prop을 따라가지 않고, 이 폼이 서버에 반영한
+  // 저장·게스트 추가 뒤에만 갱신한다. 체크 상태와 비교한 차이만 저장 요청이 된다
   const baselineRef = useRef<ReadonlySet<string>>(initialIds);
+  // 보기 모드에 올릴 목록은 최신 참여자에 이 폼의 반영분을 더해 만든다. 게스트 추가 다시 시도는
+  // 옛 렌더의 함수로 들어오므로 ref로 최신 값을 읽는다
+  const participantsRef = useRef(participants);
+  useEffect(() => {
+    participantsRef.current = participants;
+  }, [participants]);
   const [selectedIds, setSelectedIds] = useState(() => new Set(initialIds));
   const [isSaving, setIsSaving] = useState(false);
   const [isAddingGuest, setIsAddingGuest] = useState(false);
@@ -165,7 +175,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
     (ids: ReadonlySet<string>, extraRows: readonly ParticipantRow[] = []) => {
       // 회원 목록을 아직 못 받았어도 지금 참여자로 이름·사진을 채운다
       const byId = new Map<string, MatchSessionParticipant>(
-        participants.map((member) => [member.id, member]),
+        participantsRef.current.map((member) => [member.id, member]),
       );
       for (const row of [...allRows, ...extraRows]) byId.set(row.id, row);
       onSavedParticipantsChange(
@@ -174,7 +184,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
           .filter((member) => member !== undefined),
       );
     },
-    [allRows, onSavedParticipantsChange, participants],
+    [allRows, onSavedParticipantsChange],
   );
 
   const rows = useMemo(() => {
@@ -253,11 +263,12 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
     setIsSaving(false);
     const didApplyAny = applied.length > 0;
     if (didApplyAny) {
-      // 저장 중에는 게스트 추가가 막혀 있어 기준값에 반영분만 더하면 이 폼이 아는 서버 상태와 같다.
-      // 그사이 다른 회원이 바꾼 참여는 기준값에 없고, 다음 저장의 변경에도 들어가지 않는다
-      const next = applyParticipantChanges(baselineRef.current, applied);
-      baselineRef.current = next;
-      reportSavedParticipants(next);
+      // 그사이 다른 회원이 바꾼 참여는 기준값에 없어 다음 저장의 변경에도 들어가지 않는다.
+      // 보기 모드는 그 변경도 보이도록 최신 참여자에 반영분을 더한다
+      baselineRef.current = applyParticipantChanges(baselineRef.current, applied);
+      reportSavedParticipants(
+        applyParticipantChanges(toIdSet(participantsRef.current), applied),
+      );
     }
 
     if (!networkError && !serverError) {
@@ -294,10 +305,12 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
         setAddedGuests((current) => [...current, guest]);
         setSortAnchorIds((current) => new Set(current).add(guest.id));
         setSelectedIds((current) => new Set(current).add(guest.id));
-        // 다시 시도로 들어와도 호출 시점의 최신 기준값에 더한다
-        const next = new Set(baselineRef.current).add(guest.id);
-        baselineRef.current = next;
-        reportSavedParticipants(next, [guest]);
+        // 다시 시도로 들어와도 호출 시점의 최신 기준값·참여자에 더한다
+        baselineRef.current = new Set(baselineRef.current).add(guest.id);
+        reportSavedParticipants(
+          toIdSet(participantsRef.current).add(guest.id),
+          [guest],
+        );
         void reloadPlayers();
         onChanged();
         // 게스트 계정은 추가와 함께 만들어지므로 추가한 회원이 로그인 정보를 전해 준다

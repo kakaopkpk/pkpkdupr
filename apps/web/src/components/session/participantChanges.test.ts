@@ -40,27 +40,27 @@ describe("computeParticipantChanges", () => {
     ).toEqual([{ playerId: "b", action: "remove" }]);
   });
 
-  it("폼을 연 뒤 남이 참여한 회원은 기준값에 없어도 체크가 없으면 삭제하지 않는다", () => {
-    // 기준값은 열 때의 {a}. 남이 b를 참여시켜도 기준값·체크는 그대로다
-    const baselineIds = ids("a");
+  it("폼을 연 뒤 남이 바꾼 참여는 요청에 섞이지 않고 사용자가 바꾼 체크만 나온다", () => {
+    // 열 때 {a, b}. 그사이 남이 b를 취소하고 c를 참여시켜 최신 참여자는 {a, c}다.
+    // 사용자는 b·c 체크를 그대로 두고 d만 체크했다
+    const baselineIds = ids("a", "b");
+    const latestIds = ids("a", "c");
+    const selectedIds = ids("a", "b", "d");
+    expect(
+      computeParticipantChanges({ baselineIds, selectedIds, lockedIds: ids() }),
+    ).toEqual([{ playerId: "d", action: "add" }]);
+    // 최신 참여자를 기준으로 삼으면 남의 취소(b)를 되살리고 남의 참여(c)를 지운다
     expect(
       computeParticipantChanges({
-        baselineIds,
-        selectedIds: ids("a"),
+        baselineIds: latestIds,
+        selectedIds,
         lockedIds: ids(),
       }),
-    ).toEqual([]);
-  });
-
-  it("폼을 연 뒤 남이 취소한 회원은 체크가 남아 있어도 기준값에 있으면 추가하지 않는다", () => {
-    // 기준값 {a, b}, 체크 {a, b}. 남이 b를 취소해도 요청에는 변경이 없다
-    expect(
-      computeParticipantChanges({
-        baselineIds: ids("a", "b"),
-        selectedIds: ids("a", "b"),
-        lockedIds: ids(),
-      }),
-    ).toEqual([]);
+    ).toEqual([
+      { playerId: "b", action: "add" },
+      { playerId: "d", action: "add" },
+      { playerId: "c", action: "remove" },
+    ]);
   });
 });
 
