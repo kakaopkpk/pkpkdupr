@@ -41,7 +41,7 @@ export interface LiveSessionState {
    */
   recordingSession: MatchSessionDetailInfo | null;
   /**
-   * 지금 회원이 완료할 수 있는 오늘 세션(`isSessionCompletable`, 종료 10분 전 ≤ 지금 < 자동 완료(정기 22:00, 회원·대회는 종료 1시간 뒤), 완료 전). 없으면 null.
+   * 지금 회원이 완료할 수 있는 오늘 세션(`isSessionCompletable`, 종료 10분 전 ≤ 지금 < 자동 완료(정기 22:00, 종료 시각이 있는 회원·대회는 종료 1시간 뒤), 완료 전, 시각 없는 세션 제외). 없으면 null.
    * 셸이 이 세션으로 하단 세션 완료 바를 띄운다
    */
   completableSession: MatchSessionDetailInfo | null;
