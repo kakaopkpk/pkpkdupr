@@ -305,7 +305,9 @@ Google 로그인으로 운영 중인 프로젝트를 아이디·비밀번호 로
 ## 6. 배포
 
 - 자동: GitHub Release를 발행하면 `supabase-deploy` workflow가 릴리즈 태그 커밋으로 실행됩니다(아래 "릴리즈로 배포").
-- 수동: Actions → `supabase-deploy` → Run workflow (`gh workflow run supabase-deploy.yml`). main 또는 릴리즈 태그(`v`로 시작)만 배포하고 다른 ref를 고르면 첫 step(`Check deploy ref`)에서 실패합니다. 릴리즈 없이 급히 고칠 때만 씁니다.
+- 수동: Actions → `supabase-deploy` → Run workflow (`gh workflow run supabase-deploy.yml`). 릴리즈 없이 급히 고칠 때만 씁니다.
+  - main 또는 `v`로 시작하는 태그만 배포하고, 다른 ref를 고르면 첫 step(`Check deploy ref`)에서 실패합니다.
+  - 이 검사는 실수 방지용이며 접근 통제가 아닙니다. 고른 ref의 workflow 파일로 실행되므로 브랜치에서 이 step을 지우거나, 머지되지 않은 커밋에 `v` 태그를 붙여도 통과합니다.
 
 ### 릴리즈로 배포
 
