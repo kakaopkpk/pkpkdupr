@@ -137,6 +137,48 @@ describe("MatchRepository.deleteRecordedMatch 커넥션 사용", () => {
     ).toBe(false);
   });
 
+  it.each(["created", "completed"])(
+    "expectedStatus가 scheduled인데 잠근 행이 %s면 롤백하고 삭제하지 않는다",
+    async (status) => {
+      const { repository, transaction, execute } = createRepository({
+        lockedRows: [{ status, updated_at: UPDATED_AT_SECONDS }],
+      });
+
+      await expect(
+        repository.deleteRecordedMatch("Mdelete1", {
+          ...input,
+          expectedStatus: "scheduled",
+        }),
+      ).rejects.toBeInstanceOf(MatchStaleUpdateError);
+      expect(transaction.commit).not.toHaveBeenCalled();
+      expect(transaction.close).toHaveBeenCalledTimes(1);
+      expect(
+        execute.mock.calls.some(([{ sql }]) => sql.includes("DELETE FROM")),
+      ).toBe(false);
+    },
+  );
+
+  it("expectedStatus가 잠근 행의 상태와 같으면 지운다", async () => {
+    const { repository, transaction, execute } = createRepository({
+      lockedRows: [{ status: "scheduled", updated_at: UPDATED_AT_SECONDS }],
+      deletedRows: [{ status: "scheduled" }],
+      matchRows: [{ ...storedMatch, status: "scheduled", completedAt: null }],
+    });
+
+    const result = await repository.deleteRecordedMatch("Mdelete1", {
+      ...input,
+      expectedStatus: "scheduled",
+    });
+
+    expect(result.status).toBe("scheduled");
+    expect(transaction.commit).toHaveBeenCalledTimes(1);
+    expect(
+      execute.mock.calls.some(([{ sql }]) =>
+        sql.includes("DELETE FROM matches"),
+      ),
+    ).toBe(true);
+  });
+
   it("없는 경기는 MatchNotFoundError로 롤백한다", async () => {
     const { repository, transaction } = createRepository({ lockedRows: [] });
 

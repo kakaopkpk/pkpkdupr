@@ -6,6 +6,7 @@ import type {
   AdminMatchEditLog,
   AdminMatchEditLogsResponse,
   Match,
+  MatchStatus,
   RecordedMatchResponse,
   RecordMatchRequest,
 } from "@pkpkdupr/shared/match";
@@ -23,9 +24,18 @@ export const updateMatch = (matchId: string, body: RecordMatchRequest) =>
     body,
   });
 
-/** 응답 본문(평점 재계산 요약)은 버린다. */
-export const deleteMatchAsAdmin = async (matchId: string): Promise<void> => {
-  await apiJson<unknown>(`/api/admin/matches/${matchPath(matchId)}`, {
+/**
+ * 응답 본문(평점 재계산 요약)은 버린다.
+ * expectedStatus를 주면 서버는 경기가 그 상태일 때만 지우고, 아니면 409다.
+ */
+export const deleteMatchAsAdmin = async (
+  matchId: string,
+  options: { expectedStatus?: MatchStatus } = {},
+): Promise<void> => {
+  const query = options.expectedStatus
+    ? `?expectedStatus=${encodeURIComponent(options.expectedStatus)}`
+    : "";
+  await apiJson<unknown>(`/api/admin/matches/${matchPath(matchId)}${query}`, {
     method: "DELETE",
   });
 };

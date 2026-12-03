@@ -1004,7 +1004,7 @@ export class MatchRepository {
 
   /**
    * 경기를 지우고 감사 로그를 남긴다. 이미 지워졌으면 404(notFoundMessage),
-   * expectedUpdatedAt이 저장된 값과 다르면 409로 응답한다.
+   * expectedUpdatedAt이 저장된 값과 다르거나 expectedStatus가 잠근 행의 상태와 다르면 409로 응답한다.
    * 반환하는 status는 실제로 지운 행의 상태라 평점 재계산 여부는 이 값으로 정한다.
    */
   async deleteRecorded(
@@ -1013,6 +1013,7 @@ export class MatchRepository {
       deletedByPlayerId: string;
       deletedByAdmin: boolean;
       expectedUpdatedAt?: Date;
+      expectedStatus?: MatchStatus;
       notFoundMessage?: string;
     },
   ): Promise<{ status: MatchStatus; match: Match }> {
