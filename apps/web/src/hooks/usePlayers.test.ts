@@ -5,7 +5,12 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
-import { ensureOwner, fetchPlayers, getSnapshot } from "@/hooks/usePlayers";
+import {
+  ensureOwner,
+  fetchPlayers,
+  getSnapshot,
+  refreshPlayers,
+} from "@/hooks/usePlayers";
 import { clearUserCaches } from "@/lib/userCache";
 
 const mockedFetch = vi.mocked(apiFetch);
@@ -128,6 +133,56 @@ describe("usePlayers 상태 전이", () => {
 
     mockedFetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await fetchPlayers(ownerId);
+
+    expect(getSnapshot()).toMatchObject({ status: "ready", error: null });
+    expect(getSnapshot().players).toHaveLength(1);
+  });
+});
+
+describe("usePlayers 마운트 재조회", () => {
+  it("이미 ready인 상태에서 새 소비처가 마운트되면 보이던 목록을 둔 채 다시 받고 응답으로 교체한다", async () => {
+    mockedFetch.mockResolvedValueOnce(okResponse([makeMember("a")]));
+    await fetchPlayers(ownerId);
+
+    let resolveRefresh: (res: Response) => void = () => {};
+    mockedFetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+    const refresh = refreshPlayers(ownerId);
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(getSnapshot()).toMatchObject({ status: "ready", error: null });
+    expect(getSnapshot().players).toHaveLength(1);
+
+    resolveRefresh(okResponse([makeMember("a"), makeMember("b")]));
+    await refresh;
+
+    expect(getSnapshot().status).toBe("ready");
+    expect(getSnapshot().players).toHaveLength(2);
+  });
+
+  it("동시에 마운트해도 요청은 한 번이다", async () => {
+    mockedFetch.mockResolvedValueOnce(okResponse([makeMember("a")]));
+    await fetchPlayers(ownerId);
+
+    mockedFetch.mockReturnValueOnce(new Promise<Response>(() => {}));
+    const first = refreshPlayers(ownerId);
+    const second = refreshPlayers(ownerId);
+    const third = refreshPlayers(ownerId);
+
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("마운트 재조회가 실패해도 보이던 목록을 지우거나 오류 상태로 바꾸지 않는다", async () => {
+    mockedFetch.mockResolvedValueOnce(okResponse([makeMember("a")]));
+    await fetchPlayers(ownerId);
+
+    mockedFetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await refreshPlayers(ownerId);
 
     expect(getSnapshot()).toMatchObject({ status: "ready", error: null });
     expect(getSnapshot().players).toHaveLength(1);
