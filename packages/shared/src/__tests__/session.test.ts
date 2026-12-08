@@ -5,6 +5,7 @@ import {
   getEmptySessionExpiresAt,
   getEmptySessionExpiryCutoff,
   getSessionEndsAt,
+  getSessionStartsAt,
   getSessionCompleteWindow,
   getRegularSessionEndAt,
   isSessionCompletable,
@@ -416,6 +417,33 @@ describe("세션 시각", () => {
     expect(isOvernightSessionTimeRange({ startTime: null, endTime: null })).toBe(false);
   });
 
+});
+
+describe("getSessionStartsAt", () => {
+  it("회원·대회 세션은 세션 시각(그날 0시)이 아니라 저장한 시작 시각에 시작한다", () => {
+    const sessionDate = new Date("2026-11-09T00:00:00+09:00");
+    const range = { startTime: "18:00", endTime: "21:00" };
+    expect(getSessionStartsAt("custom", sessionDate, range)).toEqual(
+      new Date("2026-11-09T18:00:00+09:00"),
+    );
+    expect(getSessionStartsAt("tournament", sessionDate, range)).toEqual(
+      new Date("2026-11-09T18:00:00+09:00"),
+    );
+  });
+
+  it("시각 없는 회원 세션은 세션 시각에, 정기 세션은 18:00에 시작한다", () => {
+    const sessionDate = new Date("2026-11-09T00:00:00+09:00");
+    expect(getSessionStartsAt("custom", sessionDate, null)).toEqual(
+      sessionDate,
+    );
+    expect(
+      getSessionStartsAt(
+        "regular",
+        new Date("2026-11-09T18:00:00+09:00"),
+        null,
+      ),
+    ).toEqual(new Date("2026-11-09T18:00:00+09:00"));
+  });
 });
 
 describe("getSessionEndsAt", () => {
