@@ -37,7 +37,7 @@ export interface LiveSessionState {
   liveSession: MatchSessionDetailInfo | null;
   /**
    * 경기 기록 시트가 새 경기를 붙이는 세션. liveSession이 있으면 그 세션이고, 없으면 끝을 빈 세션 만료 시각으로 잡아
-   * 종료 시각이 지난 회원·대회 세션도 그날 자정까지 기록이 그 세션에 붙는다
+   * 종료 시각이 지난 회원·대회 세션도 그날 자정까지 기록이 그 세션에 붙는다. 회원 세션은 시작 시각 전에도 그날 0시부터 붙는다
    */
   recordingSession: MatchSessionDetailInfo | null;
   /**
@@ -65,26 +65,39 @@ export interface LiveSessionState {
 const LiveSessionContext = createContext<LiveSessionState | null>(null);
 
 /**
- * 세션이 LIVE가 되는 시각. 대회 세션은 시작 시각(startTime이 있으면 그날 그 시각, 없으면 date)이고,
- * 정기·회원 세션은 세션 시각(date)이다
+ * 세션이 LIVE가 되는 시각. 정기 세션은 세션 시각(date, 18:00)이고,
+ * 회원·대회 세션은 시작 시각(startTime이 있으면 그날 그 시각, 없으면 date)이다.
+ * 회원·대회 세션의 date는 시작 시각과 상관없이 그날 0시라 startTime으로 구한다
  */
 export const getLiveSessionStartsAt = (
   session: Pick<MatchSessionDetailInfo, "kind" | "date" | "startTime">,
 ): Date => {
   const sessionDate = new Date(session.date);
-  if (session.kind !== "tournament" || !session.startTime) return sessionDate;
+  if (session.kind === "regular" || !session.startTime) return sessionDate;
   return kstDateKeyTimeToDate(toKstDateKey(sessionDate), session.startTime);
 };
 
-/** 시작 시각 ≤ now < getEndsAt인 첫 세션(정기 우선) */
+/**
+ * 새 경기가 그 세션에 붙기 시작하는 시각. 회원 세션은 시작 전에도 그날 0시(date)부터 붙는다(서버도 그날 기록을 받음).
+ * 정기·대회 세션은 LIVE 시작 시각과 같다
+ */
+const getRecordingSessionStartsAt = (
+  session: Pick<MatchSessionDetailInfo, "kind" | "date" | "startTime">,
+): Date =>
+  session.kind === "custom"
+    ? new Date(session.date)
+    : getLiveSessionStartsAt(session);
+
+/** getStartsAt ≤ now < getEndsAt인 첫 세션(정기 우선) */
 const pickSessionBetween = (
   sessions: MatchSessionDetailInfo[],
   now: Date,
+  getStartsAt: typeof getLiveSessionStartsAt,
   getEndsAt: typeof getSessionEndsAt,
 ): MatchSessionDetailInfo | null => {
   const candidates = sessions.filter(
     (session) =>
-      getLiveSessionStartsAt(session).getTime() <= now.getTime() &&
+      getStartsAt(session).getTime() <= now.getTime() &&
       now.getTime() <
         getEndsAt(session.kind, new Date(session.date), session).getTime(),
   );
@@ -100,15 +113,23 @@ export const pickLiveSession = (
   sessions: MatchSessionDetailInfo[],
   now: Date = new Date(),
 ): MatchSessionDetailInfo | null =>
-  pickSessionBetween(sessions, now, getSessionEndsAt);
+  pickSessionBetween(sessions, now, getLiveSessionStartsAt, getSessionEndsAt);
 
-/** 진행 중 세션이 있으면 그 세션, 없으면 종료 시각이 지났어도 만료 전인 세션 */
+/**
+ * 진행 중 세션이 있으면 그 세션, 없으면 기록 시작 시각(getRecordingSessionStartsAt) 뒤 만료 전인 세션.
+ * 종료 시각이 지난 세션과 시작 전 회원 세션이 여기 든다
+ */
 export const pickRecordingSession = (
   sessions: MatchSessionDetailInfo[],
   now: Date = new Date(),
 ): MatchSessionDetailInfo | null =>
   pickLiveSession(sessions, now) ??
-  pickSessionBetween(sessions, now, getEmptySessionExpiresAt);
+  pickSessionBetween(
+    sessions,
+    now,
+    getRecordingSessionStartsAt,
+    getEmptySessionExpiresAt,
+  );
 
 /** 지금 완료할 수 있는 첫 세션 */
 export const pickCompletableSession = (

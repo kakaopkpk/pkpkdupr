@@ -52,17 +52,28 @@ describe("pickLiveSession", () => {
     expect(pickLiveSession([tournament], at("00:00"))?.id).toBe("T");
   });
 
-  it("회원 세션은 시작 시각과 상관없이 세션 시각(date)부터 진행 중이다", () => {
+  it("회원 세션도 세션 시각(그날 0시)이 아니라 시작 시각부터 진행 중이다", () => {
     const custom = makeSession({
       id: "C",
       kind: "custom",
       date: at("00:00").toISOString(),
-      startTime: "10:00",
-      endTime: "12:00",
+      startTime: "18:00",
+      endTime: "21:00",
     });
 
-    expect(pickLiveSession([custom], at("09:59"))?.id).toBe("C");
-    expect(pickLiveSession([custom], at("10:00"))?.id).toBe("C");
+    expect(pickLiveSession([custom], at("08:00"))).toBeNull();
+    expect(pickLiveSession([custom], at("17:59"))).toBeNull();
+    expect(pickLiveSession([custom], at("18:00"))?.id).toBe("C");
+  });
+
+  it("시작 시각 없는 회원 세션은 세션 시각(date)부터 진행 중이다", () => {
+    const untimed = makeSession({
+      id: "U",
+      kind: "custom",
+      date: at("00:00").toISOString(),
+    });
+
+    expect(pickLiveSession([untimed], at("00:00"))?.id).toBe("U");
   });
 
   it("회원 세션은 종료 1시간 뒤에 끝나고, 종료 시각이 없으면 자정까지 진행 중이다", () => {
@@ -100,6 +111,32 @@ describe("pickLiveSession", () => {
 });
 
 describe("pickRecordingSession", () => {
+  it("시작 전 회원 세션도 그날 0시부터 기록 세션이다", () => {
+    const custom = makeSession({
+      id: "C",
+      kind: "custom",
+      date: at("00:00").toISOString(),
+      startTime: "18:00",
+      endTime: "21:00",
+    });
+
+    expect(pickRecordingSession([custom], at("00:00"))?.id).toBe("C");
+    expect(pickRecordingSession([custom], at("08:00"))?.id).toBe("C");
+  });
+
+  it("시작 전 대회 세션은 기록 세션이 아니다", () => {
+    const tournament = makeSession({
+      id: "T",
+      kind: "tournament",
+      date: at("00:00").toISOString(),
+      startTime: "10:00",
+      endTime: "17:00",
+    });
+
+    expect(pickRecordingSession([tournament], at("09:59"))).toBeNull();
+    expect(pickRecordingSession([tournament], at("10:00"))?.id).toBe("T");
+  });
+
   it("종료 시각이 지난 회원·대회 세션도 자정까지 기록 세션이다", () => {
     const custom = makeSession({
       id: "C",
@@ -149,7 +186,7 @@ describe("getNextLiveSessionBoundary", () => {
     );
   });
 
-  it("회원 세션은 시작 시각이 아니라 세션 시각·완료 가능 시각·자동 완료 시각을 경계로 쓴다", () => {
+  it("회원 세션은 시작 시각·완료 가능 시각·자동 완료 시각을 경계로 쓴다", () => {
     const custom = makeSession({
       id: "C",
       kind: "custom",
@@ -159,6 +196,9 @@ describe("getNextLiveSessionBoundary", () => {
     });
 
     expect(getNextLiveSessionBoundary([custom], at("09:00"))).toEqual(
+      at("10:00"),
+    );
+    expect(getNextLiveSessionBoundary([custom], at("10:00"))).toEqual(
       at("11:50"),
     );
     expect(getNextLiveSessionBoundary([custom], at("11:50"))).toEqual(
