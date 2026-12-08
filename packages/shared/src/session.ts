@@ -311,6 +311,18 @@ export const getEmptySessionExpiresAt = (
 };
 
 /**
+ * 세션이 시작하는 시각. 정기 18:00, 회원·대회는 저장한 시작 시각이다.
+ * 시각 없는 회원·대회 세션은 세션 시각(date)이다. 회원·대회 세션의 date는 시작 시각과 상관없이 그날 0시다
+ */
+export const getSessionStartsAt = (
+  kind: MatchSessionKind,
+  sessionDate: Date,
+  timeRange?: SessionTimeRange | null,
+): Date =>
+  getScheduledSessionTimes(kind, sessionDate, timeRange)?.startAt ??
+  sessionDate;
+
+/**
  * 세션이 끝나는 시각. 종료 시각이 있으면(정기 세션 포함) 자동 완료 시각(종료 1시간 뒤)이고,
  * 시각 없는 회원·대회 세션은 빈 세션 만료 시각(getEmptySessionExpiresAt, 다음 날 0시)이다.
  * 회원이 그 전에 세션을 완료했으면 완료 시각이다.
