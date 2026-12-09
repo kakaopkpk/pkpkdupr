@@ -104,3 +104,87 @@ describe("TournamentRankCard", () => {
     expect(unrated).not.toContain("0.000");
   });
 });
+
+describe("TournamentRankCard 평점 상승 방식", () => {
+  const rise = (rank: number, id: string, ratingDelta: number) => ({
+    rank,
+    player: member(id),
+    ratingDelta,
+    wins: 1,
+    pointDiff: 0,
+  });
+  const ratingRiseSession = (
+    placements: TournamentPlacement[] = [
+      { place: 1, players: [member("colin")], record: { wins: 3, losses: 0 } },
+      { place: 2, players: [member("dana")], record: null },
+      { place: 3, players: [member("erin")], record: null },
+    ],
+  ): MatchSessionDetailInfo => ({
+    ...makeSession(placements),
+    placementMethod: "rating_rise",
+    ratingRiseRanking: [
+      rise(1, "colin", 0.142),
+      rise(2, "dana", 0.05),
+      rise(3, "erin", 0.01),
+      rise(4, "alice", -0.02),
+    ] as MatchSessionDetailInfo["ratingRiseRanking"],
+  });
+
+  it("라벨 없이 승패 대신 상승폭, mine null이면 내 줄·띠 없음", () => {
+    const html = render(ratingRiseSession(), null);
+    expect(html).not.toContain("평점 상승 순위");
+    expect(html).toContain("+0.142");
+    expect(html).not.toContain("3승 0패");
+    expect(html).not.toContain("bg-white/[0.12]");
+  });
+
+  it("2명 단위이거나 순위에 없는 단위는 오른쪽을 비운다", () => {
+    const html = render(
+      ratingRiseSession([
+        { place: 1, players: [member("colin"), member("dana")], record: null },
+        { place: 2, players: [member("zed")], record: null },
+      ]),
+      null,
+    );
+    expect(html).not.toContain("on-deep");
+    expect(html).not.toContain("+0.");
+  });
+
+  it("3위 밖이면 '내 기록' 대신 내 순위·변화 줄", () => {
+    const html = render(ratingRiseSession(), makeMine());
+    expect(html).not.toContain("내 기록");
+    expect(html).toContain(">alice<");
+    expect(html).toContain("−0.020");
+    expect(html).toContain("text-white/60");
+  });
+
+  it("1~3위면 내 줄 없이 그 줄에 띠", () => {
+    const html = render(
+      ratingRiseSession(),
+      makeMine({ player: { id: "dana", username: "dana" } } as Partial<SessionPlayerReport>),
+    );
+    expect(html.match(/bg-white\/\[0\.12\]/g)).toHaveLength(1);
+    expect(html.match(/>dana</g)).toHaveLength(1);
+    expect(html).not.toContain("내 기록");
+  });
+
+  it("순위에 없으면 내 줄도 띠도 없다", () => {
+    const html = render(
+      ratingRiseSession(),
+      makeMine({ player: { id: "zed", username: "zed" } } as Partial<SessionPlayerReport>),
+    );
+    expect(html).not.toContain("내 기록");
+    expect(html).not.toContain("bg-white/[0.12]");
+    expect(html).not.toContain(">zed<");
+  });
+
+  it("관리자 입력 방식은 승패와 '내 기록' 줄 그대로", () => {
+    const html = render(
+      { ...ratingRiseSession(), placementMethod: "manual", ratingRiseRanking: undefined },
+      makeMine(),
+    );
+    expect(html).toContain("3승 0패");
+    expect(html).toContain("내 기록");
+    expect(html).not.toContain("+0.142");
+  });
+});

@@ -37,6 +37,7 @@ import {
 import { useSessionParticipation } from "@/components/session/useSessionParticipation";
 import { TournamentBracketSection } from "@/components/tournament/TournamentBracketSection";
 import { TournamentRankCard } from "@/components/tournament/TournamentRankCard";
+import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { Card } from "@/components/ui/Card";
 import { MatchRow } from "@/components/ui/MatchRow";
 import { PreviewSection, Section } from "@/components/ui/Section";
@@ -389,6 +390,15 @@ export default function SessionReportDrawer({
           onLeave={() => void participation.change(session.id, "leave")}
           isPlaying={live.myInProgressMatch?.session?.id === session.id}
           onOpenParticipants={openParticipants}
+          aboveControls={
+            isLive ? (
+              <TournamentRatingRiseSection
+                session={session}
+                currentPlayerId={playerId}
+                beforeButton
+              />
+            ) : null
+          }
         />
       );
     }
