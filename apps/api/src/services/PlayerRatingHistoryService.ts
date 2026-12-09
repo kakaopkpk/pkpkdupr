@@ -3,7 +3,6 @@ import {
   type Match,
 } from "@pkpkdupr/shared/match";
 import {
-  roundDuprRating,
   type PlayerDuprCategory,
   type PlayerRatingChangeLog,
   type PlayerRatingHistory,
@@ -24,8 +23,7 @@ const createEmptyHistory = (): PlayerRatingHistory => ({
 const isValidDate = (value: Date) => Number.isFinite(value.getTime());
 
 /**
- * 경기별 평점 변경 로그로 프로필 차트 이력을 만든다.
- * 마지막 경기 점이 현재 평점과 다르면 현재 평점 점을 하나 더 붙여 차트가 현재 평점으로 끝나게 한다.
+ * 경기별 평점 변경 로그로 프로필 차트 이력을 만든다. 경기 점이 없는 분류는 현재 평점 점 하나다.
  */
 export const buildPlayerRatingHistory = (
   matches: MatchWithRatingChanges[],
@@ -67,16 +65,10 @@ export const buildPlayerRatingHistory = (
       continue;
     }
 
-    const latestPoint = history[category].at(-1);
-    if (
-      !latestPoint ||
-      roundDuprRating(latestPoint.rating) !== roundDuprRating(targetRating)
-    ) {
+    if (!history[category].length) {
       history[category].push({
         rating: targetRating,
-        createdAt: new Date(
-          Math.max(now.getTime(), latestPoint?.createdAt.getTime() ?? 0),
-        ),
+        createdAt: new Date(now),
         source: "current",
       });
     }

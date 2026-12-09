@@ -232,17 +232,14 @@ const requireStoredPlayer = <T>(player: T | undefined): T => {
 /** 전체 재계산 전후로 평점이 바뀐 회원 한 명의 변화 */
 interface DuprRecalculationImpact {
   playerId: string;
-  username: string;
   previousRating: PlayerDupr;
   nextRating: PlayerDupr;
   delta: PlayerDupr;
-  relatedMatchCount: number;
 }
 
 interface DuprRecalculationResult {
   players: StoredPlayerRecord[];
   stateByPlayerId: Map<string, StoredPlayerDupr>;
-  relatedMatchCountByPlayerId: Map<string, number>;
   matchParticipantDuprSnapshots: MatchParticipantDuprSnapshot[];
   perMatchChanges: Array<{
     matchId: string;
@@ -1168,7 +1165,6 @@ export class AuthService {
         },
       ]),
     );
-    const relatedMatchCountByPlayerId = new Map<string, number>();
     const lastPlayedAtMsByCategoryKey = new Map<string, number>();
     const matchParticipantDuprSnapshots: MatchParticipantDuprSnapshot[] = [];
     const perMatchChanges: DuprRecalculationResult["perMatchChanges"] = [];
@@ -1238,12 +1234,6 @@ export class AuthService {
         }),
       );
 
-      participants.forEach((participant) => {
-        relatedMatchCountByPlayerId.set(
-          participant.playerId,
-          (relatedMatchCountByPlayerId.get(participant.playerId) ?? 0) + 1,
-        );
-      });
 
       const replayResult = this.ratingService.replayMatch(
         {
@@ -1294,7 +1284,6 @@ export class AuthService {
     return {
       players,
       stateByPlayerId,
-      relatedMatchCountByPlayerId,
       matchParticipantDuprSnapshots,
       perMatchChanges,
     };
@@ -1349,27 +1338,14 @@ export class AuthService {
 
         return {
           playerId: player.id,
-          username: player.username,
           previousRating: player.duprState.rating,
           nextRating: nextState.rating,
           delta,
-          relatedMatchCount:
-            result.relatedMatchCountByPlayerId.get(player.id) ?? 0,
         };
       })
       .filter((impact): impact is DuprRecalculationImpact =>
         Boolean(impact),
-      )
-      .sort((a, b) => {
-        const deltaMagnitudeA =
-          Math.abs(a.delta.singles) + Math.abs(a.delta.doubles);
-        const deltaMagnitudeB =
-          Math.abs(b.delta.singles) + Math.abs(b.delta.doubles);
-        if (deltaMagnitudeB !== deltaMagnitudeA) {
-          return deltaMagnitudeB - deltaMagnitudeA;
-        }
-        return a.username.localeCompare(b.username);
-      });
+      );
   }
 
   private getChangedDuprStates(

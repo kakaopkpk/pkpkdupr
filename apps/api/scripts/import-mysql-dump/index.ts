@@ -446,7 +446,7 @@ const verify = async (client: DbClient, tables: DumpTables, plan: ImportPlan) =>
     // 평점 로그는 재계산이 만든 경기별 로그만 있어 덤프의 경기별 로그와 같은 수다
     const expected =
       table === "player_rating_change_logs"
-        ? planned + dumpMatchCompletedLogs.length
+        ? dumpMatchCompletedLogs.length
         : table === "match_sessions"
           ? planned + extraRegularSessionCount
           : planned;

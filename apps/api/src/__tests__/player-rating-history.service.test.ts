@@ -77,22 +77,6 @@ describe("buildPlayerRatingHistory", () => {
     ]);
   });
 
-  it("마지막 경기 점이 현재 평점과 다르면 현재 평점 점을 붙인다", () => {
-    const first = buildMatch("first", new Date(now.getTime() - 2 * DAY_MS), 3.1);
-
-    const history = buildPlayerRatingHistory(
-      [first],
-      player.id,
-      { singles: 3, doubles: 3.25 },
-      now,
-    );
-
-    expect(history.doubles).toEqual([
-      expect.objectContaining({ rating: 3.1, source: "match" }),
-      expect.objectContaining({ rating: 3.25, source: "current", createdAt: now }),
-    ]);
-  });
-
   it("같은 날 여러 완료 경기를 모두 유지하고 종목을 섞지 않는다", () => {
     const date = new Date(now.getTime() - DAY_MS);
     const doubles = buildMatch("doubles", date, 3.2);
