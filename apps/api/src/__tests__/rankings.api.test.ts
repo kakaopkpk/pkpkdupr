@@ -316,6 +316,59 @@ describe("랭킹·세션 리포트 API", () => {
     ]);
   });
 
+  it("평점 상승 방식 대회 세션의 ratingRiseRanking 평점 변화·승수는 세션 리포트 값과 같다", async () => {
+    const tournament: SessionWithParticipantIds = {
+      ...session,
+      kind: "tournament",
+      placementMethod: "rating_rise",
+    };
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findSessionsWithParticipantIds",
+    ).mockResolvedValue([emptySession, tournament]);
+    vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue();
+    vi.spyOn(MatchRepository.prototype, "findSessionById").mockResolvedValue({
+      ...tournament,
+      autoCreated: false,
+      matchCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    vi.spyOn(AuthService.prototype, "getPublicPlayers").mockResolvedValue([
+      alice,
+      bob,
+    ]);
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findCompletedRoundMatchesBySession",
+    ).mockResolvedValue(new Map());
+
+    const [report, detail] = await Promise.all([
+      authorized(`/api/session-reports/${session.id}`),
+      authorized(`/api/match-sessions/${session.id}`),
+    ]);
+
+    expect(report.status).toBe(200);
+    expect(detail.status).toBe(200);
+    const pick = (rows: { player: { id: string }; ratingDelta: number; wins: number }[]) =>
+      rows
+        .map((row) => [row.player.id, row.ratingDelta, row.wins])
+        .sort(([left], [right]) => String(left).localeCompare(String(right)));
+    expect(pick(detail.body.ratingRiseRanking)).toEqual(pick(report.body.players));
+    expect(
+      detail.body.ratingRiseRanking.map(
+        (entry: { rank: number; player: { id: string }; pointDiff: number }) => [
+          entry.rank,
+          entry.player.id,
+          entry.pointDiff,
+        ],
+      ),
+    ).toEqual([
+      [1, alice.id, 4],
+      [2, bob.id, -4],
+    ]);
+  });
+
   it("GET /api/achievements/holders는 업적별 받은 활성 회원 수를 모든 업적에 대해 돌려준다", async () => {
     const response = await authorized("/api/achievements/holders");
 

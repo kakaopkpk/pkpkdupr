@@ -6,12 +6,14 @@ import {
   buildRankingResponse,
   buildSessionHistory,
   buildSessionReport,
+  buildTournamentRatingRiseRanking,
   countAchievementHolders,
   createRankingContext,
   findAchievementsEarnedByMatches,
   findEndedSessions,
   getRatingAt,
   rankPlayersAt,
+  resolveAutoTournamentPlacements,
   selectAchievementsEarnedByMatches,
   selectBaselineSession,
   toAchievementMatches,
@@ -899,6 +901,202 @@ describe("대회 업적 입력", () => {
         ["Pdave001", "tournament-podium"],
       ]),
     );
+  });
+});
+
+describe("대회 평점 상승 순위", () => {
+  const players = [
+    makePlayer("Palice01", "alice", 3.25),
+    makePlayer("Pbob0001", "bob", 3.15),
+    makePlayer("Pcarol01", "carol", 2.95),
+    makePlayer("Pdave001", "dave", 2.85),
+    makePlayer("Pnewbie1", "newbie", 3.08),
+    makePlayer("Pinactv1", "inactive", 3.34, { status: "inactive" }),
+    makePlayer("Pguest01", "guest", 3, { isGuest: true }),
+    makePlayer("Pnorate1", "norate", null),
+  ];
+  // 2026-11-10 KST 대회(18:00~22:00, 끝 시각은 자동 완료 23:00 KST = 14:00Z)
+  const sessionDate = at("2026-11-09T15:00:00Z");
+  const first = at("2026-11-10T10:00:00Z");
+  const second = at("2026-11-10T10:30:00Z");
+  const third = at("2026-11-10T11:00:00Z");
+  const cupMatches = [
+    makeMatch(
+      "Mrise001",
+      first,
+      [
+        ["Palice01", "Pbob0001"],
+        ["Pcarol01", "Pdave001"],
+      ],
+      { sessionId: "Srise001", tournamentSession: true },
+    ),
+    // 라운드 없는 게스트 경기도 승수·득실점에 센다(평점은 미반영)
+    makeMatch(
+      "Mrise002",
+      second,
+      [
+        ["Palice01", "Pguest01"],
+        ["Pnewbie1", "Pinactv1"],
+      ],
+      {
+        sessionId: "Srise001",
+        tournamentSession: true,
+        ratingExcluded: true,
+        scores: [{ scoreA: 7, scoreB: 11 }],
+      },
+    ),
+    makeMatch(
+      "Mrise003",
+      third,
+      [
+        ["Pnewbie1", "Pinactv1"],
+        ["Pcarol01", "Pnorate1"],
+      ],
+      {
+        sessionId: "Srise001",
+        tournamentSession: true,
+        scores: [{ scoreA: 11, scoreB: 9 }],
+      },
+    ),
+  ];
+  const logs = [
+    makeLog("Palice01", "Mrise001", first, 3.2, 3.25),
+    makeLog("Pbob0001", "Mrise001", first, 3.1, 3.15),
+    makeLog("Pcarol01", "Mrise001", first, 3.05, 3.0),
+    makeLog("Pdave001", "Mrise001", first, 2.9, 2.85),
+    // 세션 전 NR이던 회원은 3.0 기준 변화
+    makeLog("Pnewbie1", "Mrise003", third, 3.0, 3.08),
+    makeLog("Pinactv1", "Mrise003", third, 3.3, 3.34),
+    makeLog("Pcarol01", "Mrise003", third, 3.0, 2.95),
+  ];
+  const context = createRankingContext(players, logs, cupMatches);
+  const cup = makeSession("Srise001", sessionDate, {
+    kind: "tournament",
+    placementMethod: "rating_rise",
+    placementsOverridden: false,
+    placements: [{ playerId: "Pdave001", place: 1 }],
+  });
+  const ended = at("2026-11-10T14:00:00Z");
+  const beforeEnd = at("2026-11-10T13:59:00Z");
+
+  it("평점 변화 → 승수 → 득실점 순으로 세우고 게스트·평점 없는 회원은 빼고 비활성 회원은 넣는다", () => {
+    const ranking = buildTournamentRatingRiseRanking(context, cup, cupMatches);
+    expect(
+      ranking.map((entry) => [
+        entry.rank,
+        entry.player.username,
+        entry.ratingDelta,
+        entry.wins,
+        entry.pointDiff,
+      ]),
+    ).toEqual([
+      [1, "newbie", 0.08, 2, 6],
+      [2, "bob", 0.05, 1, 6],
+      [3, "alice", 0.05, 1, 2],
+      [4, "inactive", 0.04, 2, 6],
+      [5, "dave", -0.05, 0, -6],
+      [6, "carol", -0.1, 0, -8],
+    ]);
+  });
+
+  it("평점 변화·승수는 세션 리포트 값과 같다", () => {
+    const report = buildSessionReport({
+      context,
+      session: cup,
+      endedSessions: new Map(),
+    });
+    const reportById = new Map(
+      report?.players.map((entry) => [entry.player.id, entry]),
+    );
+    for (const entry of buildTournamentRatingRiseRanking(
+      context,
+      cup,
+      cupMatches,
+    )) {
+      expect(entry.ratingDelta).toBe(reportById.get(entry.player.id)?.ratingDelta);
+      expect(entry.wins).toBe(reportById.get(entry.player.id)?.wins);
+    }
+  });
+
+  it("완료 경기가 없으면 빈 배열이다", () => {
+    expect(buildTournamentRatingRiseRanking(context, cup, [])).toEqual([]);
+  });
+
+  describe("resolveAutoTournamentPlacements", () => {
+    const ranking = () =>
+      buildTournamentRatingRiseRanking(context, cup, cupMatches);
+
+    it("끝난 뒤(getSessionEndsAt ≤ now)면 앞 1~3위다", () => {
+      expect(
+        resolveAutoTournamentPlacements(cup, ended, ranking)?.map((entry) => [
+          entry.rank,
+          entry.player.id,
+        ]),
+      ).toEqual([
+        [1, "Pnewbie1"],
+        [2, "Pbob0001"],
+        [3, "Palice01"],
+      ]);
+    });
+
+    it("끝나기 전이면 빈 배열이고 순위를 계산하지 않는다", () => {
+      const getRanking = vi.fn(ranking);
+      expect(resolveAutoTournamentPlacements(cup, beforeEnd, getRanking)).toEqual(
+        [],
+      );
+      expect(getRanking).not.toHaveBeenCalled();
+    });
+
+    it("대상이 3명보다 적으면 그만큼만 들어간다", () => {
+      expect(
+        resolveAutoTournamentPlacements(cup, ended, () => ranking().slice(0, 2)),
+      ).toHaveLength(2);
+    });
+
+    it.each([
+      ["관리자 입력 방식", { placementMethod: "manual" as const }],
+      ["관리자 정정", { placementsOverridden: true }],
+      ["대회가 아닌 세션", { kind: "custom" as const }],
+    ])("%s이면 저장한 순위를 쓰도록 null이다", (_label, overrides) => {
+      expect(
+        resolveAutoTournamentPlacements({ ...cup, ...overrides }, ended, ranking),
+      ).toBeNull();
+    });
+  });
+
+  describe("순위 업적 입력(findEndedSessions)", () => {
+    it("끝난 뒤 자동 1~3위가 그 대회 마지막 경기 시각으로 받는다", () => {
+      const placed = findEndedSessions(context, [cup], ended)
+        .placedSessionsByPlayerId;
+      expect(placed?.get("Pnewbie1")).toEqual([
+        { sessionId: "Srise001", place: 1, completedAt: third },
+      ]);
+      expect(placed?.get("Pbob0001")).toEqual([
+        { sessionId: "Srise001", place: 2, completedAt: first },
+      ]);
+      expect(placed?.get("Palice01")).toEqual([
+        { sessionId: "Srise001", place: 3, completedAt: second },
+      ]);
+      // 정정이 없으면 저장된 순위 행은 쓰지 않는다
+      expect(placed?.has("Pdave001")).toBe(false);
+    });
+
+    it("끝나기 전에는 자동 순위로 업적을 주지 않는다", () => {
+      expect(
+        findEndedSessions(context, [cup], beforeEnd).placedSessionsByPlayerId
+          ?.size,
+      ).toBe(0);
+    });
+
+    it("관리자가 정정했으면 정정한 순위로 받는다", () => {
+      const placed = findEndedSessions(
+        context,
+        [{ ...cup, placementsOverridden: true }],
+        beforeEnd,
+      ).placedSessionsByPlayerId;
+      expect([...(placed?.keys() ?? [])]).toEqual(["Pdave001"]);
+      expect(placed?.get("Pdave001")?.[0]).toMatchObject({ place: 1 });
+    });
   });
 });
 
