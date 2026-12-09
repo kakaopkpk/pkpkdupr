@@ -209,7 +209,9 @@ describe("대회 순위 방식 저장", () => {
   });
 
   it("세션 수정에 순위 방식을 주면 정정 표시를 지우고, 없으면 그대로 둔다", async () => {
-    const set = vi.fn(() => ({ where: vi.fn(async () => undefined) }));
+    const set = vi.fn((_values: Record<string, unknown>) => ({
+      where: vi.fn(async () => undefined),
+    }));
     const db = { update: vi.fn(() => ({ set })) };
     const repository = new MatchRepository(db, {});
     vi.spyOn(repository, "findSessionById").mockResolvedValue(undefined);
