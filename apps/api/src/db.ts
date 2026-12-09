@@ -6,7 +6,6 @@ import {
   MatchDeletionLogRepository,
   MatchEditLogRepository,
   MatchRepository,
-  OfficialDuprAdjustmentLogRepository,
   PlayerAdminRepository,
   PlayerCreationLogRepository,
   PlayerRatingChangeLogRepository,
@@ -53,7 +52,6 @@ export const db: {
   playerRatingChartProjections: PlayerRatingChartProjectionRepository;
   playerSeenAchievements: PlayerSeenAchievementRepository;
   sessionPraises: SessionPraiseRepository;
-  officialDuprAdjustmentLogs: OfficialDuprAdjustmentLogRepository;
   matches: MatchRepository;
   matchDeletionLogs: MatchDeletionLogRepository;
   matchEditLogs: MatchEditLogRepository;
@@ -72,9 +70,6 @@ export const db: {
   ),
   playerSeenAchievements: new PlayerSeenAchievementRepository(client),
   sessionPraises: new SessionPraiseRepository(client),
-  officialDuprAdjustmentLogs: new OfficialDuprAdjustmentLogRepository(
-    drizzleDb,
-  ),
   matches: new MatchRepository(drizzleDb, client),
   matchDeletionLogs: new MatchDeletionLogRepository(drizzleDb),
   matchEditLogs: new MatchEditLogRepository(drizzleDb),

@@ -1,5 +1,4 @@
 import { MatchRepository } from "../repositories/MatchRepository";
-import { OfficialDuprAdjustmentLogRepository } from "../repositories/OfficialDuprAdjustmentLogRepository";
 import { PlayerRatingChangeLogRepository } from "../repositories/PlayerRatingChangeLogRepository";
 import { PlayerRepository } from "../repositories/PlayerRepository";
 import type { DbClient } from "./client";
@@ -12,11 +11,10 @@ export interface RatingWriteRepositories {
     PlayerRatingChangeLogRepository,
     "create" | "replaceMatchCompleted"
   >;
-  officialDuprAdjustmentLogs: Pick<OfficialDuprAdjustmentLogRepository, "create">;
 }
 
 /**
- * 전체 재계산(공식 DUPR 반영 포함)의 쓰기를 한 트랜잭션으로 커밋한다.
+ * 전체 재계산의 쓰기를 한 트랜잭션으로 커밋한다.
  * fn이 실패하면 롤백해 평점·참가자 스냅샷·로그 어느 것도 바뀌지 않는다.
  * 평점 쓰기 잠금(RatingWriteLock) 안에서 부르며, 잠금과는 다른 커넥션이다(잠금은 직렬화만 맡는다).
  * fn 안의 쓰기는 넘겨받은 저장소로만 한다. 풀 저장소로 쓰면 이 트랜잭션 밖에서 따로 커밋된다.
@@ -36,9 +34,6 @@ export class RatingWriteTransaction {
         playerRatingChangeLogs: new PlayerRatingChangeLogRepository(
           transaction.db,
           transaction,
-        ),
-        officialDuprAdjustmentLogs: new OfficialDuprAdjustmentLogRepository(
-          transaction.db,
         ),
       });
       await transaction.commit();

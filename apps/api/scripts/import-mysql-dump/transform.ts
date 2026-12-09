@@ -24,7 +24,6 @@ export const TARGET_TABLES = [
   "players",
   "player_creation_logs",
   "player_status_change_logs",
-  "official_dupr_adjustment_logs",
   "player_rating_change_logs",
   "match_sessions",
   "match_session_participants",
@@ -39,12 +38,10 @@ export type TargetTable = (typeof TARGET_TABLES)[number];
 export const SKIPPED_DUMP_TABLES: Record<string, string> = {
   __pkpkdupr_migrations: "MySQL 마이그레이션 기록. 스키마는 supabase/migrations가 기준이다",
   match_result_approvals: "결과 합의 단계가 없어져 지금 스키마에 테이블이 없다",
+  official_dupr_adjustment_logs: "공식 DUPR 반영 기능이 없어져 지금 스키마에 테이블이 없다",
   player_rating_chart_points: "차트 캐시. 조회 때 다시 만든다",
   player_rating_chart_projections: "차트 캐시. 조회 때 다시 만든다",
 };
-
-/** 덤프 평점 로그 중 그대로 옮기는 source. 나머지는 재계산이 다시 만든다 */
-const COPIED_RATING_LOG_SOURCES = new Set(["official_adjustment_recalculation"]);
 
 /** 옛 서비스에서 날짜별로 만든 정기운동 세션 이름. 예 "9/14 정기운동" */
 const LEGACY_REGULAR_SESSION_NAME = /^\d{1,2}\/\d{1,2} 정기운동$/;
@@ -468,15 +465,11 @@ export const buildImportPlan = (
     participantCountBySessionId.set(sessionId, (participantCountBySessionId.get(sessionId) ?? 0) + 1);
   }
 
-  const copiedRatingLogs: TargetRow[] = [];
+  // 덤프 평점 로그는 옮기지 않고 재계산이 다시 만든다
   const skippedRatingLogCounts: Record<string, number> = {};
   for (const log of requireTable(tables, "player_rating_change_logs")) {
     const source = str(log, "source");
-    if (COPIED_RATING_LOG_SOURCES.has(source)) {
-      copiedRatingLogs.push(log);
-    } else {
-      skippedRatingLogCounts[source] = (skippedRatingLogCounts[source] ?? 0) + 1;
-    }
+    skippedRatingLogCounts[source] = (skippedRatingLogCounts[source] ?? 0) + 1;
   }
 
   return {
@@ -485,8 +478,7 @@ export const buildImportPlan = (
       // 컬럼이 지금 스키마와 같은 테이블은 덤프 행을 그대로 넣는다
       player_creation_logs: dumpCreationLogs,
       player_status_change_logs: requireTable(tables, "player_status_change_logs"),
-      official_dupr_adjustment_logs: requireTable(tables, "official_dupr_adjustment_logs"),
-      player_rating_change_logs: copiedRatingLogs,
+      player_rating_change_logs: [],
       match_sessions: matchSessions,
       match_session_participants: [...sessionParticipants.values()],
       matches,

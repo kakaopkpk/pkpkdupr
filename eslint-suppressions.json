@@ -66,11 +66,6 @@
       "count": 1
     }
   },
-  "apps/admin-web/src/pages/ratings/OfficialDuprCard.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "apps/admin-web/src/pages/sessions/CalendarDayMenu.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -126,11 +121,6 @@
       "count": 2
     }
   },
-  "apps/api/src/__tests__/official-dupr-recency.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
   "apps/api/src/__tests__/sensitive-response-headers.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -148,7 +138,7 @@
   },
   "apps/api/src/services/AuthService.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/web/src/components/BottomDock.tsx": {
@@ -454,11 +444,6 @@
   "packages/db/src/repositories/MatchRepository.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 9
-    }
-  },
-  "packages/db/src/repositories/OfficialDuprAdjustmentLogRepository.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     }
   },
   "packages/db/src/repositories/PlayerAdminRepository.ts": {

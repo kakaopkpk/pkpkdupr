@@ -256,28 +256,6 @@ export const matchParticipants = pgTable("match_participants", {
   ),
 }));
 
-export const officialDuprAdjustmentLogs = pgTable(
-  "official_dupr_adjustment_logs",
-  {
-    id: id("id").primaryKey(),
-    playerId: id("player_id").notNull(),
-    changedByPlayerId: id("changed_by_player_id").notNull(),
-    changedByUsername: varchar("changed_by_username", { length: 191 }).notNull(),
-    ratingsJson: text("ratings_json").notNull(),
-    confidenceJson: text("confidence_json").notNull(),
-    previousRatingJson: text("previous_rating_json").notNull(),
-    nextRatingJson: text("next_rating_json").notNull(),
-    preUpdateAccuracyJson: text("pre_update_accuracy_json").notNull(),
-    reason: text("reason"),
-    createdAt: unixTimestamp("created_at").notNull(),
-  },
-  (table) => ({
-    playerIdIndex: index("official_dupr_adjustment_logs_player_id_idx").on(
-      table.playerId,
-    ),
-  }),
-);
-
 /**
  * 대회 최종 순위. 한 순위에 참가 단위의 선수 여러 명이 들어가고 position은 관리자가 고른 순서(0이 대표)다.
  * 한 세션에서 한 회원은 한 줄만 있고, 세션·회원이 지워지면 FK cascade로 함께 지워진다.

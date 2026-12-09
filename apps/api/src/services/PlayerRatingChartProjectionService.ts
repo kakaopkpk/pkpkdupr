@@ -75,7 +75,7 @@ const sortValidPoints = (points: PlayerRatingHistoryPoint[]) =>
     .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime());
 
 /**
- * 저장용 projection. 전체 decay 보정이 끝난 선에서 경기한 날(KST)마다
+ * 저장용 projection. 경기 이력 선에서 경기한 날(KST)마다
  * 그날 마지막 평점 하나만 남긴다. 기간 자르기는 읽을 때 한다.
  */
 export const collapseRatingHistoryByKstDay = (
@@ -290,7 +290,6 @@ export class PlayerRatingChartProjectionService {
       attachMatchRatingChanges(result.matches, ratingChangeLogs),
       playerId,
       player?.duprRating,
-      ratingChangeLogs,
     );
     const projection = {
       history: collapseRatingHistoryByKstDay(history),

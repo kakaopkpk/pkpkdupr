@@ -161,62 +161,6 @@ adminPlayersRouter.post("/api/admin/ratings/recalculate", requireAdmin, async (_
   }
 });
 
-adminPlayersRouter.post(
-  "/api/admin/players/:playerId/official-dupr",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const decoded = await getAuthPayload(req, res);
-      if (!decoded) {
-        return;
-      }
-
-      const result = await authService.applyOfficialDuprAdjustment(
-        {
-          playerId: req.params.playerId,
-          changedByPlayerId: decoded.playerId,
-          ratings: req.body.ratings,
-          confidence: req.body.confidence,
-          reason: req.body.reason,
-        },
-        loadCompletedMatches,
-      );
-
-      res.json(result);
-    } catch (err) {
-      res.status(400).json({ error: (err as Error).message });
-    }
-  },
-);
-
-adminPlayersRouter.post(
-  "/api/admin/players/:playerId/official-dupr/preview",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const decoded = await getAuthPayload(req, res);
-      if (!decoded) {
-        return;
-      }
-
-      const result = await authService.previewOfficialDuprAdjustment(
-        {
-          playerId: req.params.playerId,
-          changedByPlayerId: decoded.playerId,
-          ratings: req.body.ratings,
-          confidence: req.body.confidence,
-          reason: req.body.reason,
-        },
-        await loadCompletedMatches(),
-      );
-
-      res.json(result);
-    } catch (err) {
-      res.status(400).json({ error: (err as Error).message });
-    }
-  },
-);
-
 adminPlayersRouter.post("/api/admin/register", requireAdmin, async (req, res) => {
   try {
     const decoded = await getAuthPayload(req, res);

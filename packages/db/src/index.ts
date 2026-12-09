@@ -30,10 +30,6 @@ export {
   type PlayerRatingChartProjection,
 } from "./repositories/PlayerRatingChartProjectionRepository";
 export {
-  OfficialDuprAdjustmentLogRepository,
-  type CreateOfficialDuprAdjustmentLogInput,
-} from "./repositories/OfficialDuprAdjustmentLogRepository";
-export {
   MatchRepository,
   MatchRecordUpdateConflictError,
   MatchNotFoundError,
