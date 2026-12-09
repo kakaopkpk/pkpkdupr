@@ -115,10 +115,10 @@ export const TournamentRatingRiseSection: React.FC<{
   if (!ranking || ranking.length === 0) return null;
 
   const topEntries = ranking.slice(0, MAX_LIVE_RANKS);
-  const mineEntry = currentPlayerId
-    ? ranking.find((entry) => entry.player.id === currentPlayerId)
-    : undefined;
-  const isMineInTop = mineEntry ? topEntries.includes(mineEntry) : false;
+  const isMine = (entry: TournamentRatingRiseEntry) =>
+    Boolean(currentPlayerId) && entry.player.id === currentPlayerId;
+  const mineEntry = ranking.find(isMine);
+  const isMineInTop = topEntries.some(isMine);
 
   return (
     <>
@@ -132,7 +132,7 @@ export const TournamentRatingRiseSection: React.FC<{
               players={[entry.player]}
               name={entry.player.username}
               trailing={<DeepRatingDelta delta={entry.ratingDelta} />}
-              isMine={entry === mineEntry}
+              isMine={isMine(entry)}
             />
           ))}
         </ol>

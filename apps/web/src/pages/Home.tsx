@@ -21,8 +21,8 @@ import { LiveSessionHighlightCard } from "@/components/records/SessionReportPart
 import ParticipantsSheet from "@/components/session/ParticipantsSheet";
 import { LiveSessionCard } from "@/components/session/SessionBlueCard";
 import { useSessionParticipation } from "@/components/session/useSessionParticipation";
-import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { TournamentBracketSection } from "@/components/tournament/TournamentBracketSection";
+import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { getErrorMessage } from "@/components/session/saveError";
 import { isNetworkError } from "@/lib/errors";
 import { startScheduledMatch } from "@/lib/matches";
