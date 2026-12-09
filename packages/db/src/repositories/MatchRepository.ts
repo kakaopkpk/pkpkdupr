@@ -46,6 +46,10 @@ import { generateEntityId, isEntityId } from "@pkpkdupr/shared/entityId";
 import type { SessionPraiseRecord } from "@pkpkdupr/shared/sessionPraise";
 import type { SpecialMatch, SpecialMatchOutcome } from "@pkpkdupr/shared/specialMatch";
 import {
+  isTournamentPlacementMethod,
+  type TournamentPlacementMethod,
+} from "@pkpkdupr/shared/tournament";
+import {
   IN_PROGRESS_MATCH_TIMEOUT_MS,
   REGULAR_SESSION_LOCATION,
   getRegularSessionName,
@@ -151,6 +155,8 @@ export interface UpdateSessionInput {
   endTime?: string | null;
   /** null이면 회원이 세션을 완료한 시각을 지운다 */
   completedAt?: null;
+  /** 대회 순위 방식. 주면 같은 값이어도 관리자 순위 정정 표시(placementsOverridden)를 지운다 */
+  placementMethod?: TournamentPlacementMethod;
 }
 
 /** 랭킹·세션 리포트 계산에 필요한 완료 경기 요약 */
@@ -184,6 +190,10 @@ export interface SessionWithParticipantIds {
   endTime: string | null;
   /** 회원이 정기 세션을 완료한 시각. 완료 전이거나 정기 세션이 아니면 null */
   completedAt: Date | null;
+  /** 대회 순위 방식. 대회가 아닌 세션도 값을 가지므로 쓰는 쪽이 대회 세션만 본다 */
+  placementMethod: TournamentPlacementMethod;
+  /** 관리자가 순위를 직접 저장했으면 true */
+  placementsOverridden: boolean;
   participantIds: string[];
   /** 이 세션에 보낸 칭찬 전부(칭찬 업적·후보 칭찬 수). 저장소는 항상 채우고, 없으면 칭찬이 없는 것으로 본다 */
   praises?: SessionPraiseRecord[];
@@ -363,6 +373,19 @@ const toSessionKindAndTimes = (
     completedAt: toDateOrNull(stored.completedAt),
   };
 };
+
+/** 대회 순위 방식·관리자 정정 여부. 알 수 없는 방식 값은 manual로 본다 */
+const toSessionPlacementState = (
+  stored: Pick<StoredMatchSession, "placementMethod" | "placementsOverridden">,
+): {
+  placementMethod: TournamentPlacementMethod;
+  placementsOverridden: boolean;
+} => ({
+  placementMethod: isTournamentPlacementMethod(stored.placementMethod)
+    ? stored.placementMethod
+    : "manual",
+  placementsOverridden: stored.placementsOverridden === true,
+});
 
 /** 두 컬럼이 모두 있을 때만 기록으로 본다(회원이 지워져 id가 빈 행은 기록 없음) */
 const toLastRecommendedStart = (
@@ -761,11 +784,13 @@ export class MatchRepository {
     private client: any,
   ) {}
 
+  /** placementMethod는 대회 세션의 순위 방식이다(생략하면 manual). 검증은 호출부가 한다 */
   async createSession(
     session: Session,
     kind: NonRegularSessionKind = "custom",
+    placementMethod: TournamentPlacementMethod = "manual",
   ): Promise<Session> {
-    const sessionId = await this.ensureSession(session, kind);
+    const sessionId = await this.ensureSession(session, kind, placementMethod);
     const stored = await this.db
       .select()
       .from(matchSessions)
@@ -820,6 +845,7 @@ export class MatchRepository {
       endTime,
       completedAt,
       lastRecommendedStart: toLastRecommendedStart(stored),
+      ...toSessionPlacementState(stored),
       createdAt: toDate(stored.createdAt),
       updatedAt: toDate(stored.updatedAt),
     };
@@ -1497,6 +1523,7 @@ export class MatchRepository {
           date: toDate(session.date),
           location: session.location,
           ...toSessionKindAndTimes(session),
+          ...toSessionPlacementState(session),
           participantIds: participantIdsBySessionId.get(session.id) ?? [],
           praises: praisesBySessionId.get(session.id) ?? [],
           placements: placementsBySessionId.get(session.id) ?? [],
@@ -2785,6 +2812,9 @@ export class MatchRepository {
     const payload = Object.fromEntries(
       Object.entries(data).filter(([, value]) => value !== undefined),
     );
+    if (data.placementMethod !== undefined) {
+      payload.placementsOverridden = false;
+    }
     await this.db
       .update(matchSessions)
       .set({ ...payload, updatedAt: new Date() })
@@ -3004,6 +3034,11 @@ export class MatchRepository {
         ["start_time", data.startTime],
         ["end_time", data.endTime],
         ["completed_at", data.completedAt],
+        ["placement_method", data.placementMethod],
+        [
+          "placements_overridden",
+          data.placementMethod === undefined ? undefined : false,
+        ],
       ];
       const columns = values.filter(([, value]) => value !== undefined);
       if (columns.length) {
@@ -3144,7 +3179,7 @@ export class MatchRepository {
   }
 
   /**
-   * 세션의 대회 최종 순위를 통째로 바꾼다(한 트랜잭션). 세션이 없으면 false.
+   * 세션의 대회 최종 순위를 통째로 바꾸고 관리자 정정 표시(placements_overridden)를 켠다(한 트랜잭션). 세션이 없으면 false.
    * 검증(대회 세션·참여자·중복)은 호출부가 한다
    */
   async replaceSessionPlacements(
@@ -3171,6 +3206,10 @@ export class MatchRepository {
       await transaction.execute({
         sql: "DELETE FROM match_session_placements WHERE session_id = $1",
         args: [sessionId],
+      });
+      await transaction.execute({
+        sql: "UPDATE match_sessions SET placements_overridden = true, updated_at = $2 WHERE id = $1",
+        args: [sessionId, toUnixTimestampSeconds(new Date())],
       });
       const rows = placements.flatMap(({ place, playerIds }) =>
         playerIds.map((playerId, position) => [
@@ -3529,6 +3568,7 @@ export class MatchRepository {
   private async ensureSession(
     session: Session,
     kind: NonRegularSessionKind = "custom",
+    placementMethod: TournamentPlacementMethod = "manual",
   ): Promise<string> {
     if (!isEntityId(session.id, "session")) {
       throw new Error("유효한 세션 ID가 필요합니다.");
@@ -3560,6 +3600,7 @@ export class MatchRepository {
           date,
           location,
           kind,
+          placementMethod,
           startTime: session.startTime ?? null,
           endTime: session.endTime ?? null,
           createdAt: now,

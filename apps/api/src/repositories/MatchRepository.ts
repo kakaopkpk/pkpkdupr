@@ -19,8 +19,11 @@ import {
 } from "@pkpkdupr/shared/session";
 import {
   countTournamentUnitRecord,
+  isTournamentPlacementMethod,
   type TournamentPlace,
   type TournamentPlacement,
+  type TournamentPlacementMethod,
+  type TournamentRecordMatch,
 } from "@pkpkdupr/shared/tournament";
 import type {
   PlayerRatingChangeLog,
@@ -174,6 +177,10 @@ const hydrateManagedSession = (record: any): ManagedMatchSession => ({
   lastRecommendedStart: hydrateLastRecommendedStart(
     record.lastRecommendedStart,
   ),
+  placementMethod: isTournamentPlacementMethod(record.placementMethod)
+    ? record.placementMethod
+    : "manual",
+  placementsOverridden: record.placementsOverridden === true,
   createdAt: new Date(record.createdAt),
   updatedAt: new Date(record.updatedAt),
 });
@@ -425,7 +432,12 @@ export class MatchRepository {
    */
   async createSession(
     session: Omit<Session, "id"> & { id?: string },
-    options: { conflictOnDuplicate?: boolean; kind?: NonRegularSessionKind } = {},
+    options: {
+      conflictOnDuplicate?: boolean;
+      kind?: NonRegularSessionKind;
+      /** 대회 세션의 순위 방식. 생략하면 manual */
+      placementMethod?: TournamentPlacementMethod;
+    } = {},
   ): Promise<Session> {
     let created;
     try {
@@ -438,6 +450,7 @@ export class MatchRepository {
               date: new Date(session.date),
             },
             options.kind,
+            options.placementMethod,
           ),
         400,
       );
@@ -642,19 +655,9 @@ export class MatchRepository {
     );
     if (!placements.length) return result;
 
-    const placedSessionIds = [
+    const matchesBySession = await this.findCompletedRoundMatchesBySession([
       ...new Set(placements.map((placement) => placement.sessionId)),
-    ];
-    const roundMatches = await this.run(
-      () => db.matches.findCompletedRoundMatches(placedSessionIds),
-      500,
-    );
-    const matchesBySession = new Map<string, typeof roundMatches>();
-    for (const match of roundMatches) {
-      const list = matchesBySession.get(match.sessionId) ?? [];
-      list.push(match);
-      matchesBySession.set(match.sessionId, list);
-    }
+    ]);
     for (const placement of placements) {
       const sessionMatches = matchesBySession.get(placement.sessionId) ?? [];
       const list = result.get(placement.sessionId) ?? [];
@@ -671,7 +674,25 @@ export class MatchRepository {
     return result;
   }
 
-  /** 세션의 대회 최종 순위를 통째로 바꾼다. 세션이 없으면 404 */
+  /** 세션별 라운드 있는 완료 경기(대진 승패 `countTournamentUnitRecord` 입력). 경기 없는 세션은 결과에 없다 */
+  async findCompletedRoundMatchesBySession(
+    sessionIds: string[],
+  ): Promise<Map<string, TournamentRecordMatch[]>> {
+    const result = new Map<string, TournamentRecordMatch[]>();
+    if (!sessionIds.length) return result;
+    const roundMatches = await this.run(
+      () => db.matches.findCompletedRoundMatches(sessionIds),
+      500,
+    );
+    for (const match of roundMatches) {
+      const list = result.get(match.sessionId) ?? [];
+      list.push(match);
+      result.set(match.sessionId, list);
+    }
+    return result;
+  }
+
+  /** 세션의 대회 최종 순위를 통째로 바꾸고 관리자 정정 표시를 켠다. 세션이 없으면 404 */
   async replaceSessionPlacements(
     sessionId: string,
     placements: { place: TournamentPlace; playerIds: string[] }[],

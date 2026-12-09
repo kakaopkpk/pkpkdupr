@@ -142,8 +142,14 @@
   - 활성 회원 누구나, 완료할 수 있는 시간(`isSessionCompletable`, 종료 10분 전~종료 1시간 뒤 자동 완료, 정기 20:50~22:00) 안의 완료 전 세션만 `completed_at`을 지금으로 쓴다.
   - 이미 완료된 세션이면 처음 완료 시각 그대로 200(동시에 눌러도 한 번만 쓴다).
   - 그 시간이 아니거나 시각 없는 회원·대회 세션이면 409, 없으면 404, id 형식 오류 400.
-- 세션 응답 `MatchSessionDetail`(상세·일정·오늘·다가오는 세션·참여자 변경)에는 대회 세션만 최종 순위 `placements`가 붙는다.
-  - 1~3위 오름차순이고 입력 전이면 빈 배열이다. 순위마다 고른 순서의 선수(첫 선수가 대표, 비활성 회원 포함)와 대진 승패 `record`(`countTournamentUnitRecord`, 셀 경기가 없으면 null).
+- 세션 응답 `MatchSessionDetail`(상세·일정·오늘·다가오는 세션·참여자 변경·완료·PUT placements)에는 대회 세션만 최종 순위 `placements`가 붙는다.
+  - 1~3위 오름차순이다. 순위마다 선수와 대진 승패 `record`(`countTournamentUnitRecord`, 라운드 있는 완료 경기, 셀 경기가 없으면 null)다.
+  - 관리자 입력 방식이거나 정정했으면(`placementsOverridden`) 저장한 순위다. 고른 순서의 선수(첫 선수가 대표, 비활성 회원 포함)이고 입력 전이면 빈 배열이다.
+  - 평점 상승 방식이고 정정이 없으면 세션이 끝난 뒤(`getSessionEndsAt` ≤ 지금) `ratingRiseRanking` 앞 1~3위(1명 단위, `place` = `rank`), 끝나기 전이면 빈 배열이다(`resolveAutoTournamentPlacements`, 루트 `AGENTS.md` "대회 대진·순위").
+  - 평점 상승 방식 대회 세션만 평점 상승 순위 `ratingRiseRanking`(`TournamentRatingRiseEntry[]`, rank 오름차순)이 붙고, 그 밖에는 생략한다. 완료 경기·대상이 없으면 빈 배열이다.
+    - `ratingDelta`·`wins`는 세션 리포트 `players`의 같은 회원 값과 같고, `pointDiff`는 그 세션 완료 경기 득실점 합이다.
+    - 랭킹 원천(전체 회원·평점 로그·완료 경기)을 읽어 계산한다. 관리자 입력 방식 세션만 있으면 읽지 않는다.
+  - 대회 세션만 순위 방식 `placementMethod`(`manual`·`rating_rise`)와 관리자 정정 여부 `placementsOverridden`도 붙는다(세션 완료·PUT placements 응답 포함). 대회가 아닌 세션은 두 필드를 생략한다.
 - 상세 `GET /api/match-sessions/:sessionId`
 - 세션 경기 `GET /api/match-sessions/:sessionId/matches`: 대진 예정 경기(`scheduled`, `round` 포함)도 포함
   - 경기마다 요청한 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 웹 "내 경기" 보기가 경기별 내 평점 변화로 쓴다.
@@ -325,9 +331,11 @@
   - 출처가 없어 `newAchievements`·세션 리포트·경기 상세 `achievements`·소식 업적 줄에 나오지 않고 미확인 업적으로 축하한다.
 - 대회 업적
   - 출사표는 대회 세션에서 한 첫 완료 경기로 받는다. 대회 여부는 완료 경기 요약의 `tournamentSession`(업적 입력 `session.tournament`)이다.
-  - 포디움(3위 이내)·우승(1위)·3관왕(우승 3번)은 지금 대회 세션인 세션의 최종 순위(`match_session_placements`)로 센다. 종류가 바뀌어 남은 순위 행은 세지 않는다.
+  - 포디움(3위 이내)·우승(1위)·3관왕(우승 3번)은 지금 대회 세션인 세션의 최종 순위로 센다. 종류가 바뀌어 남은 순위 행은 세지 않는다.
+    - 순위는 세션 응답 `placements`와 같은 판정(`resolveAutoTournamentPlacements`)이다. 관리자 입력 방식이거나 정정했으면 저장한 순위(`match_session_placements`), 평점 상승 방식이면 세션이 끝난 뒤 자동 1~3위다.
+    - 평점 상승 방식 대회가 끝나기 전에는 자동 순위로 업적을 주지 않는다.
   - 순위 업적은 순위 단위의 선수마다 그 대회 세션으로 받고, 받은 시각은 그 대회에서 그 회원의 마지막 완료 경기 시각이다. 그 대회에 그 회원의 경기가 없으면 세지 않는다.
-  - 순위는 `findEndedSessions`가 세션 원천의 `placements`로 업적 입력(`placedSessionsByPlayerId`)에 붙인다. 세션 만료 여부는 보지 않는다.
+  - 순위는 `findEndedSessions`가 세션 원천의 `placements`·`placementMethod`·`placementsOverridden`과 평점 상승 순위로 업적 입력(`placedSessionsByPlayerId`)에 붙인다. 저장한 순위는 세션 만료 여부를 보지 않는다.
   - 순위 업적은 `newAchievements`에 나오지 않고 미확인 업적으로 축하한다.
 - 평점 업적
   - 높은 평점 3.0·3.5·4.0·4.5(수면 위로·구름 위 산책·성층권·궤도 진입)와 낮은 평점 2.5·2.0 이하(심해 탐사·마리아나 해구) 6개다.
@@ -414,11 +422,14 @@
 ### 세션
 
 - 목록 `GET /api/admin/match-sessions`
-- 만들기 `POST /api/admin/match-sessions` `{ kind, name, location, dateKey?, startTime?, endTime? }`: 응답 `ManagedMatchSession`
+- 관리자 세션 응답 `ManagedMatchSession`에는 종류와 상관없이 순위 방식 `placementMethod`(기본 `manual`)와 관리자 정정 여부 `placementsOverridden`이 항상 있다(`match_sessions.placement_method`·`placements_overridden`).
+  - 순위는 저장하지 않고 방식·정정 여부만 저장한다.
+- 만들기 `POST /api/admin/match-sessions` `{ kind, name, location, dateKey?, startTime?, endTime?, placementMethod? }`: 응답 `ManagedMatchSession`
+  - `placementMethod`는 대회 세션만 받고, 생략하면 `manual`이다. 대회가 아닌 종류에 보내거나 `manual`·`rating_rise`가 아니면 400.
   - 회원·대회 세션은 회원 세션 생성과 같은 규칙이다.
   - 정기 세션은 그 날짜의 직접 만든 정기 세션(18:00~21:00, 보낸 시각 무시, `autoCreated` false)이 된다. 정기 요일(월·목)이 아니면 400, 이미 그날 정기 세션이 있거나 공휴일이면 409.
   - 정기 쉬는 날에도 만들고 쉬는 날 기록은 그대로 둔다.
-- 수정 `PATCH /api/admin/match-sessions/:sessionId` `{ name?, location?, kind?, dateKey?, startTime?, endTime? }`
+- 수정 `PATCH /api/admin/match-sessions/:sessionId` `{ name?, location?, kind?, dateKey?, startTime?, endTime?, placementMethod? }`
   - 이름·장소·종류는 지난 세션을 포함한 모든 세션에서 고친다.
   - 날짜·시각은 오늘·미래의 정기가 아닌 세션(바꾼 뒤 종류 기준)만, 아니면 409. 경기가 있는 세션은 날짜 409.
   - 날짜·시각이 실제로 바뀌면 완료 시각을 지운다.
@@ -427,12 +438,17 @@
   - 직접 만든 정기에서 바꾸면 18:00~21:00 시각이 남고, 정기 쉬는 날은 생기지 않는다.
   - 자동 정기 세션(`autoCreated`)의 종류를 바꾸면 409.
   - 종류 변경과 나머지 필드는 한 트랜잭션으로 반영한다.
+  - 순위 방식 `placementMethod`
+    - 바꾼 뒤 종류가 대회일 때만 받고, 아니면 400. `manual`·`rating_rise`가 아니면 400. 지난 세션도 고친다.
+    - 보내면 같은 값이어도 `placementsOverridden`을 false로 만든다(어드민 "평점 상승 순위로 되돌리기").
+    - 보내지 않으면(종류 변경 포함) `placementsOverridden`은 그대로다. 종류를 대회에서 바꿔도 방식 값은 남는다.
 - 삭제 `DELETE /api/admin/match-sessions/:sessionId`: 오늘·미래 자동 정기 세션을 지우면 그 날짜가 정기 쉬는 날로 남고, 직접 만든 정기 세션은 남지 않음
 - 대진 예정 경기 만들기 `POST /api/admin/match-sessions/:sessionId/bracket-matches` `{ round, teams }`: 201 `Match`
   - 대회 세션에 `status` scheduled·`source` admin_created·`round`인 점수 없는 경기 하나를 만든다. 팀 선수는 세션 참여자로 넣는다.
   - 세션 없음 404, 대회 세션이 아니거나 끝난 세션이면 409, 라운드·팀 오류 400.
 - 최종 순위 바꾸기 `PUT /api/admin/match-sessions/:sessionId/placements` `{ placements: [{ place, playerIds }] }`: 200 `MatchSessionDetail`
   - 통째로 바꾼다(빈 배열이면 순위 없음). `playerIds` 순서를 저장하고 첫 선수가 대표다.
+  - 같은 트랜잭션에서 `placementsOverridden`을 true로 만든다. 순위 방식과 상관없고 빈 배열 저장도 같다.
   - 세션 없음 404, 대회 세션이 아니면 409. 게스트 참여자도 넣을 수 있고 시각 제한은 없다.
   - 400: 1~3위 밖, 같은 순위 중복, 빈 선수, 세션 참여자 아님, 한 사람이 두 순위.
 

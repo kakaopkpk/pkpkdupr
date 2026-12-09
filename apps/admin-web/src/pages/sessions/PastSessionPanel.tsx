@@ -12,7 +12,12 @@ import { RatingDelta } from "../../components/ui/RatingDelta";
 import { matchesPath } from "../../lib/adminRoutes";
 import { formatRatingDelta } from "../../lib/format";
 import { getLoadErrorMessage } from "./sessionErrors";
-import { formatSessionSubtitle, PanelStatus, SessionPanelTitle } from "./SessionPanelParts";
+import {
+  formatSessionSubtitle,
+  PanelStatus,
+  PlacementMethodLine,
+  SessionPanelTitle,
+} from "./SessionPanelParts";
 import { TournamentPlacementsSection } from "./TournamentPlacementsSection";
 
 const TOP_MOVERS_LIMIT = 5;
@@ -111,7 +116,8 @@ export const PastSessionPanel: React.FC<{
     return () => {
       canceled = true;
     };
-  }, [session.id, isTournament]);
+    // 수정으로 순위 방식이 바뀌면 자동 순위·정정 여부를 다시 읽는다
+  }, [session.id, session.updatedAt, isTournament]);
 
   const guestCount = useMemo(() => {
     const guestIds = new Set(
@@ -144,6 +150,7 @@ export const PastSessionPanel: React.FC<{
           value={session.participantIds.length}
           extra={guestCount ? `게스트 ${guestCount}` : null}
         />
+        {isTournament && <PlacementMethodLine session={session} />}
       </section>
 
       {isTournament &&

@@ -272,6 +272,8 @@ rankingsRouter.get("/api/schedule", async (req, res) => {
         .filter(
           (session) => !session.isEnded || recordedSessionIds.has(session.id),
         ),
+      now,
+      { rankingContext: context },
     );
     // 저장소가 시각 오름차순으로 주므로 날짜 키·정기 여부로만 다시 정렬한다(정렬은 안정적이다)
     scheduleSessions.sort(compareSessionDetailsByDay);

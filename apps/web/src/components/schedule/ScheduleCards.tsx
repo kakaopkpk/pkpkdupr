@@ -34,6 +34,8 @@ export const UpcomingSessionCard: React.FC<{
   meta?: string;
   /** 카드 빈 곳을 누르면(버튼 제외). 세션 상세 열기 */
   onPress?: () => void;
+  /** 참여 버튼 바로 위에 둘 내용(세션 상세 LIVE 대회의 평점 상승 순위) */
+  aboveControls?: React.ReactNode;
 }> = ({
   session,
   todayKey,
@@ -47,6 +49,7 @@ export const UpcomingSessionCard: React.FC<{
   isLive = false,
   meta,
   onPress,
+  aboveControls,
 }) => (
   <div className="flex flex-col gap-2">
     <SessionBlueCard
@@ -58,6 +61,7 @@ export const UpcomingSessionCard: React.FC<{
       onOpenParticipants={onOpenParticipants}
       onPress={onPress}
     >
+      {aboveControls}
       <ParticipationControls
         isJoined={isJoined}
         pendingAction={pendingAction}

@@ -14,6 +14,7 @@ import {
   DangerSection,
   formatSessionSubtitle,
   PanelStatus,
+  PlacementMethodLine,
   SessionPanelTitle,
 } from "./SessionPanelParts";
 import { SkipAutoRegularDialog } from "./SkipAutoRegularDialog";
@@ -117,6 +118,8 @@ export const UpcomingSessionPanel: React.FC<{
             ? "이름·종류·장소 수정"
             : "이름·종류·날짜·시간 수정"}
       </Button>
+
+      {isTournament && <PlacementMethodLine session={session} />}
 
       {detail ? (
         <SessionParticipantsEditor

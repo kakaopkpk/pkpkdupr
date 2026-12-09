@@ -205,6 +205,10 @@ export const matchSessions = pgTable(
     /** 마지막으로 추천 매칭을 시작한 시각(그때 만든 경기의 matchStartsAt)과 회원. 시작한 적 없으면 null이다 */
     lastRecommendedAt: unixTimestamp("last_recommended_at"),
     lastRecommendedByPlayerId: id("last_recommended_by_player_id"),
+    /** 대회 최종 순위 방식(TournamentPlacementMethod): manual·rating_rise. 대회가 아닌 세션도 값을 가진다 */
+    placementMethod: varchar("placement_method", { length: 16 }).notNull().default("manual"),
+    /** 관리자가 순위를 직접 저장했으면 true. 순위 방식을 다시 지정하면 false가 된다 */
+    placementsOverridden: boolean("placements_overridden").notNull().default(false),
   },
   (table) => ({
     nameDateUnique: uniqueIndex("match_sessions_name_date_unique").on(

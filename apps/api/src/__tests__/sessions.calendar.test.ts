@@ -63,6 +63,8 @@ const makeSession = (
   matchCount: 0,
   kind: "custom",
   autoCreated: false,
+  placementMethod: "manual",
+  placementsOverridden: false,
   startTime: "19:00",
   endTime: "21:00",
   completedAt: null,

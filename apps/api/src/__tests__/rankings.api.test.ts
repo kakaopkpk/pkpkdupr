@@ -66,6 +66,8 @@ const session: SessionWithParticipantIds = {
   startTime: "18:00",
   endTime: "22:00",
   completedAt: null,
+  placementMethod: "manual",
+  placementsOverridden: false,
   participantIds: [alice.id, bob.id],
 };
 const emptySession: SessionWithParticipantIds = {
@@ -311,6 +313,59 @@ describe("랭킹·세션 리포트 API", () => {
       // 복식 10경기 전이라 평점 업적은 없다
       // 끝난 세션의 topRiser는 그 세션이 출처다
       earned(alice.id, "dominator-1", { kind: "session", sessionId: session.id }),
+    ]);
+  });
+
+  it("평점 상승 방식 대회 세션의 ratingRiseRanking 평점 변화·승수는 세션 리포트 값과 같다", async () => {
+    const tournament: SessionWithParticipantIds = {
+      ...session,
+      kind: "tournament",
+      placementMethod: "rating_rise",
+    };
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findSessionsWithParticipantIds",
+    ).mockResolvedValue([emptySession, tournament]);
+    vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue();
+    vi.spyOn(MatchRepository.prototype, "findSessionById").mockResolvedValue({
+      ...tournament,
+      autoCreated: false,
+      matchCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    vi.spyOn(AuthService.prototype, "getPublicPlayers").mockResolvedValue([
+      alice,
+      bob,
+    ]);
+    vi.spyOn(
+      MatchRepository.prototype,
+      "findCompletedRoundMatchesBySession",
+    ).mockResolvedValue(new Map());
+
+    const [report, detail] = await Promise.all([
+      authorized(`/api/session-reports/${session.id}`),
+      authorized(`/api/match-sessions/${session.id}`),
+    ]);
+
+    expect(report.status).toBe(200);
+    expect(detail.status).toBe(200);
+    const pick = (rows: { player: { id: string }; ratingDelta: number; wins: number }[]) =>
+      rows
+        .map((row) => [row.player.id, row.ratingDelta, row.wins])
+        .sort(([left], [right]) => String(left).localeCompare(String(right)));
+    expect(pick(detail.body.ratingRiseRanking)).toEqual(pick(report.body.players));
+    expect(
+      detail.body.ratingRiseRanking.map(
+        (entry: { rank: number; player: { id: string }; pointDiff: number }) => [
+          entry.rank,
+          entry.player.id,
+          entry.pointDiff,
+        ],
+      ),
+    ).toEqual([
+      [1, alice.id, 4],
+      [2, bob.id, -4],
     ]);
   });
 

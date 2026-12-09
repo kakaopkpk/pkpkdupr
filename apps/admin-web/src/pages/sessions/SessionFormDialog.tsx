@@ -13,6 +13,7 @@ import {
   type AdminUpdateMatchSessionRequest,
   type MatchSessionKind,
 } from "@pkpkdupr/shared/session";
+import type { TournamentPlacementMethod } from "@pkpkdupr/shared/tournament";
 import { addRegularSessionSkip, createSession, updateSession } from "../../api/sessions";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
@@ -27,16 +28,21 @@ import {
 } from "./regularSkipDay";
 import { formatWeekdaySuffix, getSessionDateKey } from "./sessionDates";
 import { reportMutationError } from "./sessionErrors";
-import { SESSION_KIND_OPTIONS } from "./sessionKind";
+import { SESSION_KIND_OPTIONS, TOURNAMENT_PLACEMENT_METHOD_OPTIONS } from "./sessionKind";
 
 interface FormValues {
   kind: MatchSessionKind;
+  /** 종류가 대회일 때만 보내는 최종 순위 방식 */
+  placementMethod: TournamentPlacementMethod;
   name: string;
   dateKey: string;
   startTime: string;
   endTime: string;
   location: string;
 }
+
+/** 대회 세션 만들기의 기본 순위 방식 */
+const DEFAULT_PLACEMENT_METHOD: TournamentPlacementMethod = "manual";
 
 /** 시간 입력 칸 오류. 둘 다 비었거나 서로 다른 두 시각이면 null */
 const getTimeError = (startTime: string, endTime: string): string | null => {
@@ -80,6 +86,7 @@ export const SessionFormDialog: React.FC<{
   const fieldId = useId();
   const [values, setValues] = useState<FormValues>({
     kind: "custom",
+    placementMethod: DEFAULT_PLACEMENT_METHOD,
     name: "",
     dateKey: todayKey,
     startTime: "",
@@ -97,6 +104,7 @@ export const SessionFormDialog: React.FC<{
       mode.kind === "create"
         ? {
             kind: "custom",
+            placementMethod: DEFAULT_PLACEMENT_METHOD,
             name: "",
             dateKey: mode.dateKey,
             startTime: "",
@@ -105,6 +113,7 @@ export const SessionFormDialog: React.FC<{
           }
         : {
             kind: mode.session.kind,
+            placementMethod: mode.session.placementMethod,
             name: mode.session.name,
             dateKey: getSessionDateKey(mode.session),
             startTime: mode.session.startTime ?? "",
@@ -117,6 +126,7 @@ export const SessionFormDialog: React.FC<{
   const editingSession = mode?.kind === "edit" ? mode.session : null;
   const kindLocked = !!editingSession?.autoCreated;
   const isRegular = values.kind === "regular";
+  const isTournament = values.kind === "tournament";
   const isPast =
     !!editingSession && getSessionDateKey(editingSession) < todayKey;
   // 정기 세션은 날짜당 하나라 수정에서 날짜를 바꾸지 않는다
@@ -179,6 +189,7 @@ export const SessionFormDialog: React.FC<{
       name,
       location,
       dateKey: values.dateKey,
+      ...(isTournament ? { placementMethod: values.placementMethod } : {}),
       ...(!isRegular && values.startTime && values.endTime
         ? { startTime: values.startTime, endTime: values.endTime }
         : {}),
@@ -193,6 +204,10 @@ export const SessionFormDialog: React.FC<{
     if (name !== session.name) body.name = name;
     if (location !== session.location) body.location = location;
     if (values.kind !== session.kind) body.kind = values.kind;
+    // 같은 방식을 보내면 서버가 관리자 정정을 풀므로 바뀌었을 때만 보낸다
+    if (isTournament && values.placementMethod !== session.placementMethod) {
+      body.placementMethod = values.placementMethod;
+    }
     const currentDateKey = getSessionDateKey(session);
     if (!dateLocked && values.dateKey !== currentDateKey) body.dateKey = values.dateKey;
     const startTime = values.startTime || null;
@@ -294,6 +309,20 @@ export const SessionFormDialog: React.FC<{
             </p>
           )}
         </div>
+
+        {isTournament && (
+          <div>
+            <FieldLabel>순위 방식</FieldLabel>
+            <SegmentedControl
+              ariaLabel="순위 방식"
+              options={TOURNAMENT_PLACEMENT_METHOD_OPTIONS}
+              value={values.placementMethod}
+              onChange={(placementMethod) => {
+                if (!pending) update({ placementMethod });
+              }}
+            />
+          </div>
+        )}
 
         <div>
           <FieldLabel htmlFor={`${fieldId}-name`}>이름</FieldLabel>

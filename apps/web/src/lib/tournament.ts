@@ -1,4 +1,5 @@
 import { DUPR_DEFAULT_RATING } from "@pkpkdupr/shared/player";
+import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
 import type { MatchInfo } from "@/types/match";
 import { getMatchPlayerIds } from "@/types/match";
 import { getDisplayRatingForMatchType } from "@/utils/dupr";
@@ -83,3 +84,18 @@ export const getBracketTeamAverageRating = (
   );
   return total / players.length;
 };
+
+/** 남색 바탕 위 평점 변화 색. 상승·하락은 연한 초록·코랄, 0은 흐린 흰색 */
+export const getDeepDeltaClassName = (delta: number) => {
+  // formatRatingDelta와 같이 소수 셋째 자리에서 0이 되는 값은 보합으로 본다
+  const rounded = Math.round(delta * 1000) / 1000;
+  if (rounded > 0) return "text-pk-up-on-deep";
+  if (rounded < 0) return "text-pk-down-on-deep";
+  return "text-white/70";
+};
+
+/** 평점 상승 방식 대회의 순위. 그 밖의 세션은 null */
+export const getRatingRiseRanking = (session: MatchSessionDetailInfo) =>
+  session.kind === "tournament" && session.placementMethod === "rating_rise"
+    ? (session.ratingRiseRanking ?? [])
+    : null;
