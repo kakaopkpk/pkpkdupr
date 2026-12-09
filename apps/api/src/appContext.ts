@@ -14,6 +14,7 @@ import {
   type TournamentPlace,
   type TournamentPlacement,
   type TournamentRatingRiseEntry,
+  type TournamentRecordMatch,
 } from "@pkpkdupr/shared/tournament";
 import { MatchRepository } from "./repositories/MatchRepository";
 import { AuthService } from "./services/AuthService";
@@ -131,7 +132,7 @@ export const loadRankingContext = async () => {
 /** 평점 상승 자동 순위 줄을 최종 순위 칸(1명 단위, place = rank)으로 바꾼다 */
 const toAutoPlacement = (
   entry: TournamentRatingRiseEntry,
-  roundMatches: Parameters<typeof countTournamentUnitRecord>[1],
+  roundMatches: readonly TournamentRecordMatch[],
 ): TournamentPlacement => ({
   place: entry.rank as TournamentPlace,
   players: [entry.player],
@@ -154,6 +155,7 @@ export const attachTournamentPlacements = async <T extends MatchSessionDetail>(
   const ratingRiseTournaments = tournaments.filter(
     (detail) => detail.placementMethod === "rating_rise",
   );
+  // ratingRiseRanking은 끝나기 전에도 붙이므로 평점 상승 대회는 모두 먼저 계산하고, 자동 순위 판정은 이 결과를 다시 쓴다
   const rankingBySession = new Map<string, TournamentRatingRiseEntry[]>();
   if (ratingRiseTournaments.length) {
     const context = rankingContext ?? (await loadRankingContext());

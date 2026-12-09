@@ -105,7 +105,10 @@ export interface TournamentRatingRiseEntry extends TournamentRatingRiseCandidate
   rank: number;
 }
 
-/** 코드 포인트 순 비교(localeCompare를 쓰지 않아 런타임 로캘과 상관없이 같은 순서다) */
+/**
+ * 문자열 `<` 비교(UTF-16 코드 유닛 순). localeCompare를 쓰지 않아 런타임 로캘과 상관없이 같은 순서다.
+ * 아이디·id는 BMP 문자라 코드 포인트 순과 같다.
+ */
 const compareCodePoints = (left: string, right: string) =>
   left < right ? -1 : left > right ? 1 : 0;
 

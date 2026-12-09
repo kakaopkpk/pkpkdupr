@@ -3,8 +3,6 @@ import { MatchRepositoryError } from "../repositories/MatchRepository";
 import { createRankingContext } from "../services/RankingService";
 import { authService, matchRepository } from "../appContext";
 
-export { loadRankingContext } from "../appContext";
-
 /** 랭킹·세션 리포트 요청 오류. status로 400·404를 구분해 응답한다 */
 export class RankingRequestError extends Error {
   constructor(
