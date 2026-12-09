@@ -3,7 +3,11 @@ import type { ManagedMatchSession } from "@pkpkdupr/shared/match";
 import { formatSessionTimeRange } from "@pkpkdupr/shared/session";
 import { Chip } from "../../components/ui/Chip";
 import { formatKstDateWithWeekday } from "../../lib/format";
-import { SESSION_KIND_CHIP_CLASS, SESSION_KIND_LABELS } from "./sessionKind";
+import {
+  SESSION_KIND_CHIP_CLASS,
+  SESSION_KIND_LABELS,
+  TOURNAMENT_PLACEMENT_METHOD_LABELS,
+} from "./sessionKind";
 
 /** 패널 머리 제목: 이름 + 종류(정기·회원 세션·대회) 칩 */
 export const SessionPanelTitle: React.FC<{
@@ -15,6 +19,18 @@ export const SessionPanelTitle: React.FC<{
       {SESSION_KIND_LABELS[session.kind]}
     </Chip>
   </span>
+);
+
+/** 대회 세션의 지금 순위 방식 한 줄 */
+export const PlacementMethodLine: React.FC<{
+  session: Pick<ManagedMatchSession, "placementMethod">;
+}> = ({ session }) => (
+  <p className="text-pk-15 text-pk-ink">
+    <span className="font-bold">순위 방식</span>{" "}
+    <span className="text-pk-sub">
+      {TOURNAMENT_PLACEMENT_METHOD_LABELS[session.placementMethod]}
+    </span>
+  </p>
 );
 
 /** "11월 19일 목요일 · 18:00~22:00 · <끝>" 시각이 없으면 날짜와 끝 값만 */

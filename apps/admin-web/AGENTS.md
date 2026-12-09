@@ -11,6 +11,10 @@
 - 날짜·시각·평점 표시는 `lib/format.ts`(KST 기준)를 쓴다.
 - 회원 표는 상세 패널(400px)이 열려도 가로 스크롤이 없게 열을 늘리지 않는다. 마지막 열은 최근 접속(앱에 마지막으로 들어온 시각, 로그인할 수 없으면 그 이유)이고, 첫 비밀번호 변경 전 여부는 필터 칩과 상세 패널 계정 줄에서 본다.
 - 세션 종류 이름·색(정기 블루 채움, 회원 세션 흰 바탕 블루 테두리, 대회 `pk-ink` 채움)은 `pages/sessions/sessionKind.ts`에서만 정한다. 세션 만들기·수정(`SessionFormDialog`)에서 종류를 고른다.
+- 대회 세션의 최종 순위 방식(관리자 입력 / 평점 상승) 이름·순서도 `sessionKind.ts`에서만 정한다.
+  - `SessionFormDialog`는 종류가 대회일 때만 "종류" 아래에 "순위 방식"을 고른다. 만들기 기본은 관리자 입력이고 대회만 `placementMethod`를 보낸다.
+  - 수정은 방식이 바뀌었을 때만 `placementMethod`를 보낸다(같은 값을 보내면 서버가 관리자 정정을 푼다).
+  - 대회 세션 패널(`UpcomingSessionPanel`·`PastSessionPanel`)에 지금 방식을 보인다.
 - 세션 화면은 달력 하나다. 정기 쉬는 날을 따로 보이는 카드는 없다.
   - 쉬는 날은 달력 칸 안에 "정기 쉬는 날"(관리자 지정, `canceled`)·"공휴일"로 보이고, 같은 날 다른 세션이 있어도 함께 보인다.
   - 오늘·미래 날짜 칸을 누르면(세션이 있어도) 그 날짜로 세션 만들기가 열리고, 칸 안 세션 알약을 누르면 그 세션 패널이 열린다.
@@ -27,6 +31,8 @@
   - 1~3위마다 그 대회 참여자 중 1명 이상을 `PlayerPicker`로 고른다(개인·2인·4인 팀 모두). 한 사람은 한 순위에만 넣는다.
   - 저장은 통째로 바꾸는 `PUT /api/admin/match-sessions/:sessionId/placements`이고, 고른 순서가 저장되어 첫 사람이 대표다.
   - 지난 대회 세션 패널(`PastSessionPanel`)의 `TournamentPlacementsSection`이 맡고, 초기값은 세션 상세(`MatchSessionDetail.placements`)에서 읽는다.
+  - 평점 상승 방식이고 정정이 없으면(`placementsOverridden` false) "평점 상승 순위로 정했어요"를 안내하고 칸은 서버가 정한 자동 순위로 채운다. 고쳐 저장하면 관리자가 고친 순위가 된다.
+  - 평점 상승 방식이고 정정이 있으면 "관리자가 고친 순위예요"와 "평점 상승 순위로 되돌리기" 버튼이 있다. 버튼은 `PATCH /api/admin/match-sessions/:sessionId` `{ placementMethod: "rating_rise" }` 뒤 세션 상세를 다시 읽는다.
 - API는 `src/api/`의 도메인별 클라이언트 함수(`players`·`matches`·`sessions`·`ratings`, 공통 처리 `client.ts`)로 부른다. 화면에서 `apiFetch`(`lib/api.ts`)·`fetch`를 직접 부르지 않는다.
 
 ## 디자인 규칙
