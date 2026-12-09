@@ -66,8 +66,6 @@ const devMockPlayerReferenceColumns = [
   ["player_status_change_logs", "player_id"],
   ["player_status_change_logs", "changed_by_player_id"],
   ["player_rating_change_logs", "player_id"],
-  ["official_dupr_adjustment_logs", "player_id"],
-  ["official_dupr_adjustment_logs", "changed_by_player_id"],
   ["matches", "creator_player_id"],
   ["matches", "result_submitted_by_player_id"],
 ] as const;

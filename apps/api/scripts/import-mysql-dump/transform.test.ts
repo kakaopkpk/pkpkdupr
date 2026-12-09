@@ -210,11 +210,15 @@ describe("buildImportPlan", () => {
     expect(rows.player_admins).toEqual([{ player_id: "Paaaaaa1", created_at: 999 }]);
   });
 
-  it("경기 전 평점 스냅샷을 비우고 공식 조정 영향 로그만 옮긴다", () => {
+  it("경기 전 평점 스냅샷을 비우고 평점 로그는 옮기지 않는다", () => {
     const { rows, report } = plan();
     expect(rows.match_participants.every((row) => row.dupr_rating_json === null)).toBe(true);
-    expect(rows.player_rating_change_logs.map((row) => row.id)).toEqual(["r3"]);
-    expect(report.skippedRatingLogCounts).toEqual({ match_completed: 1, manual_recalculation: 1 });
+    expect(rows.player_rating_change_logs).toEqual([]);
+    expect(report.skippedRatingLogCounts).toEqual({
+      match_completed: 1,
+      manual_recalculation: 1,
+      official_adjustment_recalculation: 1,
+    });
     expect(rows.matches.every((row) => !("mode" in row) && row.rating_excluded === false)).toBe(true);
     expect(report.splitMatchCount).toBe(1);
   });

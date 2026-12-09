@@ -42,22 +42,7 @@ export interface StoredPlayerDupr {
   metrics: PlayerDuprMetrics;
 }
 
-export interface OfficialDuprAdjustmentLog {
-  id: string;
-  playerId: string;
-  changedByPlayerId: string;
-  changedByUsername: string;
-  ratings: Partial<PlayerDupr>;
-  confidence: Partial<Record<PlayerDuprCategory, number>>;
-  previousRating: PlayerDupr;
-  nextRating: PlayerDupr;
-  preUpdateAccuracy: Partial<Record<PlayerDuprCategory, number | null>>;
-  reason: string | null;
-  createdAt: Date;
-}
-
 export type PlayerRatingChangeSource =
-  | "official_adjustment_recalculation"
   | "manual_recalculation"
   | "match_completed";
 
@@ -88,20 +73,6 @@ export type PlayerRatingHistory = Record<
   PlayerDuprCategory,
   PlayerRatingHistoryPoint[]
 >;
-
-export interface OfficialDuprAdjustmentImpact {
-  playerId: string;
-  username: string;
-  previousRating: PlayerDupr;
-  nextRating: PlayerDupr;
-  delta: PlayerDupr;
-  relatedMatchCount: number;
-}
-
-export interface OfficialDuprAdjustmentPreview {
-  player: Player;
-  impacts: OfficialDuprAdjustmentImpact[];
-}
 
 export const DUPR_DEFAULT_RATING = 3.0;
 export const DUPR_MIN_RATING = 2;

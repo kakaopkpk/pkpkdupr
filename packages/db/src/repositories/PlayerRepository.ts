@@ -65,7 +65,6 @@ const PLAYER_OWNED_TABLES = [
   "player_rating_change_logs",
   "player_rating_chart_projections",
   "player_rating_chart_points",
-  "official_dupr_adjustment_logs",
 ] as const;
 
 export class PlayerRepository {

@@ -20,7 +20,6 @@ describe("resolveDataChangeKinds", () => {
     ["OPTIONS", "/api/matches"],
     ["POST", "/api/me/achievements/seen"],
     ["POST", "/api/me/password-changed/"],
-    ["POST", "/api/admin/players/P1/official-dupr/preview"],
     ["POST", "/health"],
   ])("%s %s는 신호를 보내지 않는다", (method, path) => {
     expect(resolveDataChangeKinds(method, path)).toEqual([]);
@@ -61,7 +60,6 @@ describe("resolveDataChangeKinds", () => {
     ["POST", "/api/admin/players/P1/promote", ["players", "ratings", "achievements", "sessions", "matches"]],
     ["DELETE", "/api/admin/players/P1", ["players", "sessions", "matches"]],
     ["PATCH", "/api/admin/players/P1/username", ["players", "sessions", "matches"]],
-    ["POST", "/api/admin/players/P1/official-dupr", ["matches", "ratings", "achievements"]],
     ["POST", "/api/admin/ratings/recalculate", ["matches", "ratings", "achievements"]],
   ])("%s %s는 정한 종류를 보낸다", (method, path, kinds) => {
     expect(resolveDataChangeKinds(method, path)).toEqual(kinds);

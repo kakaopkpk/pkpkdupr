@@ -366,7 +366,6 @@ describe("PlayerRepository.deletePlayerWithoutMatches", () => {
       "player_rating_change_logs",
       "player_rating_chart_projections",
       "player_rating_chart_points",
-      "official_dupr_adjustment_logs",
     ]) {
       expect(statements).toContainEqual(
         expect.stringContaining(`DELETE FROM ${table} WHERE player_id = $1`),

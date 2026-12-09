@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
 import type {
   AdminPlayer,
   PlayerCreationLog,
@@ -12,7 +11,6 @@ import { DetailPanel, PanelSection } from "../../components/ui/DetailPanel";
 import { InlineError } from "../../components/ui/InlineError";
 import { PlayerAvatar } from "../../components/ui/PlayerAvatar";
 import { useToast } from "../../components/ui/Toast";
-import { ratingsPath } from "../../lib/adminRoutes";
 import { formatRating } from "../../lib/format";
 import {
   GENDER_LABEL,
@@ -220,15 +218,6 @@ export const MemberPanel: React.FC<{
             </FieldHint>
           </div>
         </div>
-      </PanelSection>
-
-      <PanelSection title="평점">
-        <Link
-          to={ratingsPath({ playerId: player.id })}
-          className="text-pk-13 font-bold text-pk-primary hover:underline"
-        >
-          {player.username} 공식 DUPR 반영 ›
-        </Link>
       </PanelSection>
 
       <PanelSection title="회원 삭제">

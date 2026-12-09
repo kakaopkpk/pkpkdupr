@@ -54,8 +54,6 @@ describe("incremental match rating", () => {
       ),
     );
     const ratingService: RatingServiceContract = {
-      getAccuracy: () => 0,
-      getCorrectionWeight: () => 1,
       replayMatch,
     };
     const match: Match = {

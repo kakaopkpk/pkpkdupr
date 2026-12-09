@@ -199,8 +199,8 @@ export const getRatingAt = ({
 
 /**
  * 세션 리포트용 세션 전 복식 평점. 세션 전에 NR이던 회원(첫 복식 평점 이벤트가 세션 중)은
- * 그 첫 경기 완료 로그의 시작값(기본 3.0)을 세션 전 평점으로 본다.
- * 세션 후에도 NR(첫 복식 이벤트가 세션 이후)이거나 첫 복식 이벤트가 경기 완료가 아니면 null이다.
+ * 그 첫 평점 로그의 시작값(기본 3.0)을 세션 전 평점으로 본다.
+ * 세션 후에도 NR(첫 복식 이벤트가 세션 이후)이면 null이다.
  */
 const getSessionRatingBefore = (
   context: RankingContext,
@@ -214,9 +214,7 @@ const getSessionRatingBefore = (
   const firstDoublesLog = (context.logsByPlayerId.get(playerId) ?? []).find(
     (log) => touchesCategory(log, "doubles", context.categoryByMatchId),
   );
-  return firstDoublesLog?.source === "match_completed"
-    ? firstDoublesLog.previousRating.doubles
-    : null;
+  return firstDoublesLog?.previousRating.doubles ?? null;
 };
 
 export const createRankingContext = (

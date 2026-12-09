@@ -1,5 +1,4 @@
 import {
-  officialDuprAdjustmentLogs,
   playerRatingChangeLogs,
   RatingWriteTransaction,
 } from "@pkpkdupr/db";
@@ -177,7 +176,7 @@ describe("평점 전체 재계산 쓰기 트랜잭션", () => {
   };
 
   beforeEach(() => {
-    // 조정 로그 시각(지금)이 모든 경기보다 뒤여야 공식값이 그대로 남는다
+    // 집계 로그 시각(지금)을 고정한다
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     vi.spyOn(db.ratingWriteLock, "run").mockImplementation((fn) => fn());
@@ -185,7 +184,6 @@ describe("평점 전체 재계산 쓰기 트랜잭션", () => {
     vi.spyOn(db.players, "findById").mockImplementation(
       async (playerId) => playerById.get(playerId) as never,
     );
-    vi.spyOn(db.officialDuprAdjustmentLogs, "findAll").mockResolvedValue([]);
     transactionUpdateDuprState = vi.fn(async (playerId: string, duprState) => ({
       ...playerById.get(playerId),
       duprRating: duprState,
@@ -195,7 +193,6 @@ describe("평점 전체 재계산 쓰기 트랜잭션", () => {
       vi.spyOn(db.matches, "fillMissingParticipantDuprSnapshots"),
       vi.spyOn(db.playerRatingChangeLogs, "create"),
       vi.spyOn(db.playerRatingChangeLogs, "replaceMatchCompleted"),
-      vi.spyOn(db.officialDuprAdjustmentLogs, "create"),
     ];
     service = new AuthService();
     rebuildPlayers = vi.fn(async () => {
@@ -324,61 +321,5 @@ describe("평점 전체 재계산 쓰기 트랜잭션", () => {
     expect(rebuilt).toEqual(
       expect.arrayContaining(["anchor", "partner", "opponent-a", "opponent-b", "admin"]),
     );
-  });
-
-  describe("공식 DUPR 반영", () => {
-    const input = {
-      playerId: "anchor",
-      changedByPlayerId: "admin",
-      ratings: { doubles: 4 },
-      confidence: { doubles: 90 },
-    };
-
-    it("조정 로그부터 경기별 로그까지 한 트랜잭션으로 커밋하고, 커밋 전 조정 로그를 계산에 넣는다", async () => {
-      useFakeTransaction();
-
-      const result = await service.applyOfficialDuprAdjustment(
-        input,
-        async () => buildDoublesMatches(3),
-      );
-
-      const officialRows = fake.rowsByTable.get(officialDuprAdjustmentLogs);
-      expect(officialRows).toHaveLength(1);
-      expect(result.log.id).toBe(officialRows?.[0].id);
-      expect(
-        transactionUpdateDuprState.mock.calls.find(
-          ([playerId]) => playerId === "anchor",
-        )?.[1],
-      ).toMatchObject({ rating: { doubles: 4 } });
-      expect(
-        result.ratingChangeLogs.every(
-          (log) =>
-            log.source === "official_adjustment_recalculation" &&
-            log.sourceLogId === result.log.id,
-        ),
-      ).toBe(true);
-      expect(fake.statements.filter(isMatchCompletedInsert)).toHaveLength(1);
-      expect(fake.events).toEqual(["commit", "refresh"]);
-      expectNoPoolWrites();
-    });
-
-    it("재계산 쓰기가 실패하면 조정 로그도 커밋하지 않는다", async () => {
-      useFakeTransaction({ failStatement: isMatchCompletedInsert });
-
-      await expect(
-        service.applyOfficialDuprAdjustment(input, async () =>
-          buildDoublesMatches(3),
-        ),
-      ).rejects.toThrow("쓰기 실패");
-
-      expect(fake.rowsByTable.get(officialDuprAdjustmentLogs)).toHaveLength(1);
-      // 실패한 시도의 official_adjustment_recalculation 집계 로그는 만들지 않는다
-      expect(fake.rowsByTable.get(playerRatingChangeLogs)).toBeUndefined();
-      expect(fake.transaction.commit).not.toHaveBeenCalled();
-      expect(fake.transaction.close).toHaveBeenCalledTimes(1);
-      expect(fake.events).toEqual(["rollback"]);
-      expect(rebuildPlayers).not.toHaveBeenCalled();
-      expectNoPoolWrites();
-    });
   });
 });
