@@ -59,6 +59,8 @@ const makeSession = (
   matchCount: 3,
   kind: "tournament",
   autoCreated: false,
+  placementMethod: "manual",
+  placementsOverridden: false,
   startTime: "09:00",
   endTime: "17:00",
   completedAt: null,
@@ -256,13 +258,28 @@ describe("대회 최종 순위", () => {
       expect(response.body.placements).toEqual([]);
     });
 
+    it("대회 세션이면 순위 방식과 정정 여부를 싣는다", async () => {
+      sessions = [
+        makeSession({ placementMethod: "rating_rise", placementsOverridden: true }),
+      ];
+
+      const response = await getDetail();
+
+      expect(response.body).toMatchObject({
+        placementMethod: "rating_rise",
+        placementsOverridden: true,
+      });
+    });
+
     it("대회가 아닌 세션은 placements를 생략하고 순위를 읽지 않는다", async () => {
-      sessions = [makeSession({ kind: "custom" })];
+      sessions = [makeSession({ kind: "custom", placementMethod: "rating_rise" })];
 
       const response = await getDetail();
 
       expect(response.status).toBe(200);
       expect(response.body).not.toHaveProperty("placements");
+      expect(response.body).not.toHaveProperty("placementMethod");
+      expect(response.body).not.toHaveProperty("placementsOverridden");
       expect(findTournamentPlacements).not.toHaveBeenCalled();
     });
   });

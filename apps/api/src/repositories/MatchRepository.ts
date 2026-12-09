@@ -19,8 +19,10 @@ import {
 } from "@pkpkdupr/shared/session";
 import {
   countTournamentUnitRecord,
+  isTournamentPlacementMethod,
   type TournamentPlace,
   type TournamentPlacement,
+  type TournamentPlacementMethod,
 } from "@pkpkdupr/shared/tournament";
 import type {
   PlayerRatingChangeLog,
@@ -174,6 +176,10 @@ const hydrateManagedSession = (record: any): ManagedMatchSession => ({
   lastRecommendedStart: hydrateLastRecommendedStart(
     record.lastRecommendedStart,
   ),
+  placementMethod: isTournamentPlacementMethod(record.placementMethod)
+    ? record.placementMethod
+    : "manual",
+  placementsOverridden: record.placementsOverridden === true,
   createdAt: new Date(record.createdAt),
   updatedAt: new Date(record.updatedAt),
 });
@@ -425,7 +431,12 @@ export class MatchRepository {
    */
   async createSession(
     session: Omit<Session, "id"> & { id?: string },
-    options: { conflictOnDuplicate?: boolean; kind?: NonRegularSessionKind } = {},
+    options: {
+      conflictOnDuplicate?: boolean;
+      kind?: NonRegularSessionKind;
+      /** 대회 세션의 순위 방식. 생략하면 manual */
+      placementMethod?: TournamentPlacementMethod;
+    } = {},
   ): Promise<Session> {
     let created;
     try {
@@ -438,6 +449,7 @@ export class MatchRepository {
               date: new Date(session.date),
             },
             options.kind,
+            options.placementMethod,
           ),
         400,
       );
@@ -671,7 +683,7 @@ export class MatchRepository {
     return result;
   }
 
-  /** 세션의 대회 최종 순위를 통째로 바꾼다. 세션이 없으면 404 */
+  /** 세션의 대회 최종 순위를 통째로 바꾸고 관리자 정정 표시를 켠다. 세션이 없으면 404 */
   async replaceSessionPlacements(
     sessionId: string,
     placements: { place: TournamentPlace; playerIds: string[] }[],

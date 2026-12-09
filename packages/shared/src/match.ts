@@ -2,6 +2,7 @@ import type { EarnedAchievement } from "./achievements.js";
 import type { Player, PlayerRatingChangeLog } from "./player.js";
 import type { MatchSessionKind } from "./session.js";
 import type { SpecialMatch, SpecialMatchCelebration } from "./specialMatch.js";
+import type { TournamentPlacementMethod } from "./tournament.js";
 
 export const matchTypeValues = [
   "singles",
@@ -145,6 +146,10 @@ export interface ManagedMatchSession {
    * 저장소는 항상 채우고, 없으면 기록이 없는 것으로 본다
    */
   lastRecommendedStart?: { playerId: string; startedAt: Date } | null;
+  /** 대회 순위 방식. 대회가 아닌 세션도 값이 있다(기본 manual) */
+  placementMethod: TournamentPlacementMethod;
+  /** 관리자가 PUT placements로 순위를 저장했으면 true. PATCH로 placementMethod를 보내면 false가 된다 */
+  placementsOverridden: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -46,6 +46,8 @@ const customSession = (
   matchCount: 0,
   kind: "custom",
   autoCreated: false,
+  placementMethod: "manual",
+  placementsOverridden: false,
   startTime: null,
   endTime: null,
   completedAt: null,
@@ -66,6 +68,8 @@ const regularSession = (
   matchCount: 0,
   kind: "regular",
   autoCreated,
+  placementMethod: "manual",
+  placementsOverridden: false,
   startTime: "18:00",
   endTime: "22:00",
   completedAt: null,
@@ -402,6 +406,117 @@ describe("PATCH /api/admin/match-sessions/:sessionId", () => {
       expect(response.status).toBe(400);
       expect(changeSessionKind).not.toHaveBeenCalled();
     });
+
+    it("대회로 바꾸면서 순위 방식을 보내면 한 번에 넘긴다", async () => {
+      const { changeSessionKind } = mockKindChange(customSession());
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ kind: "tournament", placementMethod: "rating_rise" });
+
+      expect(response.status).toBe(200);
+      expect(changeSessionKind).toHaveBeenCalledWith(
+        "Scustom1",
+        "tournament",
+        expect.objectContaining({ placementMethod: "rating_rise" }),
+      );
+    });
+
+    it("대회에서 다른 종류로 바꾸면서 순위 방식을 보내면 400", async () => {
+      const { changeSessionKind } = mockKindChange(
+        customSession({ kind: "tournament" }),
+      );
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ kind: "custom", placementMethod: "manual" });
+
+      expect(response.status).toBe(400);
+      expect(changeSessionKind).not.toHaveBeenCalled();
+    });
+
+    it("순위 방식 없이 종류만 바꾸면 순위 방식을 넘기지 않는다", async () => {
+      const { changeSessionKind } = mockKindChange(
+        customSession({ kind: "tournament", placementMethod: "rating_rise" }),
+      );
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ kind: "custom" });
+
+      expect(response.status).toBe(200);
+      expect(changeSessionKind.mock.lastCall?.[2]?.placementMethod).toBe(
+        undefined,
+      );
+    });
+  });
+
+  describe("순위 방식", () => {
+    it("대회 세션에 순위 방식을 보내면 저장소에 넘긴다(같은 값이어도)", async () => {
+      const { updateSession } = mockSession(
+        customSession({
+          kind: "tournament",
+          placementMethod: "rating_rise",
+          placementsOverridden: true,
+        }),
+      );
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ placementMethod: "rating_rise" });
+
+      expect(response.status).toBe(200);
+      expect(updateSession).toHaveBeenCalledWith(
+        "Scustom1",
+        expect.objectContaining({ placementMethod: "rating_rise" }),
+      );
+    });
+
+    it("지난 대회 세션도 순위 방식을 고친다", async () => {
+      const { updateSession } = mockSession(
+        customSession({
+          kind: "tournament",
+          date: kstDateKeyToDate("2026-11-11"),
+        }),
+      );
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ placementMethod: "rating_rise" });
+
+      expect(response.status).toBe(200);
+      expect(updateSession).toHaveBeenCalled();
+    });
+
+    it("순위 방식을 보내지 않으면 저장소에 넘기지 않는다", async () => {
+      const { updateSession } = mockSession(
+        customSession({ kind: "tournament", placementsOverridden: true }),
+      );
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ name: "겨울 대회" });
+
+      expect(response.status).toBe(200);
+      expect(updateSession.mock.lastCall?.[1]?.placementMethod).toBe(undefined);
+      expect(response.body).toMatchObject({ placementsOverridden: true });
+    });
+
+    it("대회가 아닌 세션이나 모르는 값이면 400", async () => {
+      const { updateSession } = mockSession(customSession());
+
+      const notTournament = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ placementMethod: "manual" });
+      expect(notTournament.status).toBe(400);
+
+      const unknown = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ placementMethod: "auto" });
+      expect(unknown.status).toBe(400);
+
+      expect(updateSession).not.toHaveBeenCalled();
+    });
   });
 
   it("경기가 있는 세션은 날짜만 바꿀 수 없다", async () => {
@@ -493,8 +608,59 @@ describe("POST /api/admin/match-sessions", () => {
         endTime: "17:00",
       }),
       "tournament",
+      undefined,
     );
     expect(response.body).toMatchObject({ id: "Stourn01", kind: "tournament" });
+  });
+
+  it("대회 세션은 순위 방식을 받아 저장소에 넘기고 응답에 싣는다", async () => {
+    vi.spyOn(MatchRepository.prototype, "cleanupExpired").mockResolvedValue(
+      undefined as never,
+    );
+    const createSession = vi
+      .spyOn(db.matches, "createSession")
+      .mockImplementation(async (session) => session);
+    vi.spyOn(MatchRepository.prototype, "findSessionById").mockResolvedValue(
+      customSession({
+        id: "Stourn01",
+        kind: "tournament",
+        placementMethod: "rating_rise",
+      }),
+    );
+
+    const response = await asAdmin(
+      request(app).post("/api/admin/match-sessions"),
+    ).send({ ...body, kind: "tournament", placementMethod: "rating_rise" });
+
+    expect(response.status).toBe(201);
+    expect(createSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "tournament",
+      "rating_rise",
+    );
+    expect(response.body).toMatchObject({
+      placementMethod: "rating_rise",
+      placementsOverridden: false,
+    });
+  });
+
+  it("순위 방식을 대회가 아닌 종류에 보내거나 모르는 값이면 400", async () => {
+    const createSession = vi.spyOn(db.matches, "createSession");
+    const createRegularSession = vi.spyOn(db.matches, "createRegularSession");
+
+    for (const [kind, placementMethod] of [
+      ["custom", "manual"],
+      ["regular", "rating_rise"],
+      ["tournament", "auto"],
+      ["tournament", null],
+    ] as const) {
+      const response = await asAdmin(
+        request(app).post("/api/admin/match-sessions"),
+      ).send({ ...body, dateKey: "2026-11-19", kind, placementMethod });
+      expect(response.status).toBe(400);
+    }
+    expect(createSession).not.toHaveBeenCalled();
+    expect(createRegularSession).not.toHaveBeenCalled();
   });
 
   it("정기 세션은 그 날짜의 정기 세션으로 만들고 시각은 무시한다", async () => {

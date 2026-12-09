@@ -32,6 +32,7 @@ import {
 } from "@pkpkdupr/shared/entityId";
 import {
   isTournamentPlace,
+  isTournamentPlacementMethod,
   type AdminUpdateTournamentPlacementsRequest,
   type TournamentPlace,
 } from "@pkpkdupr/shared/tournament";
@@ -85,6 +86,26 @@ const assertRegularSessionWeekday = (dateKey: string) => {
   }
 };
 
+const PLACEMENT_METHOD_INVALID_MESSAGE =
+  "순위 방식은 manual, rating_rise 중 하나여야 합니다.";
+const PLACEMENT_METHOD_TOURNAMENT_ONLY_MESSAGE =
+  "순위 방식은 대회 세션만 정할 수 있어요.";
+
+/** 보낸 순위 방식을 검사한다. 생략이면 undefined, 값이 틀리거나 대회가 아닌 세션이면 400 */
+const parsePlacementMethod = (value: unknown, kind: string) => {
+  if (value === undefined) return undefined;
+  if (!isTournamentPlacementMethod(value)) {
+    throw new MatchSessionRequestError(PLACEMENT_METHOD_INVALID_MESSAGE, 400);
+  }
+  if (kind !== "tournament") {
+    throw new MatchSessionRequestError(
+      PLACEMENT_METHOD_TOURNAMENT_ONLY_MESSAGE,
+      400,
+    );
+  }
+  return value;
+};
+
 /**
  * 관리자 세션 만들기. 종류(kind)를 고른다.
  * 회원·대회 세션은 회원 세션 만들기와 같은 규칙이고, 정기 세션은 그 날짜의 정기 세션(18:00~21:00)이 된다
@@ -99,6 +120,7 @@ adminMatchSessionsRouter.post("/api/admin/match-sessions", requireAdmin, async (
         400,
       );
     }
+    const placementMethod = parsePlacementMethod(body?.placementMethod, kind);
     const now = new Date();
     const { name, location, dateKey, startTime, endTime } =
       parseCreateMatchSessionRequest(body, now, {
@@ -120,7 +142,7 @@ adminMatchSessionsRouter.post("/api/admin/match-sessions", requireAdmin, async (
                   startTime,
                   endTime,
                 },
-                { conflictOnDuplicate: true, kind },
+                { conflictOnDuplicate: true, kind, placementMethod },
               )
             ).id,
           );
@@ -193,6 +215,12 @@ adminMatchSessionsRouter.patch(
           400,
         );
       }
+      if (
+        body.placementMethod !== undefined &&
+        !isTournamentPlacementMethod(body.placementMethod)
+      ) {
+        throw new MatchSessionRequestError(PLACEMENT_METHOD_INVALID_MESSAGE, 400);
+      }
 
       const now = new Date();
       const todayKey = toKstDateKey(now);
@@ -233,6 +261,11 @@ adminMatchSessionsRouter.patch(
         throw new MatchSessionRequestError("세션을 찾을 수 없습니다.", 404);
       }
       const nextKind = body.kind ?? session.kind;
+      // 바꾼 뒤 종류가 대회일 때만 받는다. 보내면 같은 값이어도 저장소가 관리자 순위 정정 표시를 지운다
+      const placementMethod = parsePlacementMethod(
+        body.placementMethod,
+        nextKind,
+      );
       const currentDateKey = toKstDateKey(session.date);
       if (nextKind === "regular" && session.kind !== "regular") {
         assertRegularSessionWeekday(currentDateKey);
@@ -288,6 +321,7 @@ adminMatchSessionsRouter.patch(
         ...(timeProvided ? { startTime, endTime } : {}),
         // 날짜·시각이 바뀌면 완료할 수 있는 시간도 바뀌므로 완료를 되돌린다
         ...(scheduleChanged ? { completedAt: null } : {}),
+        placementMethod,
       };
       // 종류를 보내면 저장소가 잠근 행의 지금 종류와 비교한다(위에서 읽은 뒤 다른 관리자가 바꿨을 수 있다).
       // 자동 정기 세션은 종류를 바꿀 수 없고(409), 직접 만든 정기 세션을 바꿔도 정기 쉬는 날은 남지 않는다

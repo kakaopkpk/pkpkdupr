@@ -5,7 +5,10 @@ import type {
   RecordMatchTeamRequest,
 } from "./match.js";
 import type { PublicPlayerDupr } from "./player.js";
-import type { TournamentPlacement } from "./tournament.js";
+import type {
+  TournamentPlacement,
+  TournamentPlacementMethod,
+} from "./tournament.js";
 
 /** 정기 세션 요일(KST, 0=일요일). 월·목 */
 export const REGULAR_SESSION_WEEKDAYS: readonly number[] = [1, 4];
@@ -489,6 +492,10 @@ export interface MatchSessionDetail {
   matchCount: number;
   /** 대회 세션의 최종 순위(순위 오름차순, 입력 전이면 빈 배열). 대회가 아닌 세션은 생략 */
   placements?: TournamentPlacement[];
+  /** 대회 세션의 순위 방식. 대회가 아닌 세션은 생략 */
+  placementMethod?: TournamentPlacementMethod;
+  /** 대회 세션에서 관리자가 순위를 직접 저장했으면 true. 대회가 아닌 세션은 생략 */
+  placementsOverridden?: boolean;
 }
 
 /** GET /api/match-sessions/today 응답 */
@@ -556,6 +563,8 @@ export interface StartSessionMatchRequest {
  */
 export interface AdminCreateMatchSessionRequest extends CreateMatchSessionRequest {
   kind: MatchSessionKind;
+  /** 대회 세션만. 생략하면 manual. 대회가 아닌 종류에 보내면 400 */
+  placementMethod?: TournamentPlacementMethod;
 }
 
 /**
@@ -576,6 +585,8 @@ export interface AdminUpdateMatchSessionRequest {
   /** "HH:MM" KST. 둘 다 보내거나 둘 다 생략한다. 둘 다 null이면 시각 없는 세션 */
   startTime?: string | null;
   endTime?: string | null;
+  /** 바꾼 뒤 종류가 대회일 때만(아니면 400). 보내면 같은 값이어도 placementsOverridden이 false가 된다 */
+  placementMethod?: TournamentPlacementMethod;
 }
 
 /** 정기 세션을 만들지 않는 날(공휴일·정기 쉬는 날) */

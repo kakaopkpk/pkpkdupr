@@ -88,6 +88,12 @@ export const toMatchSessionDetail = (
     isToday: isSessionOnToday(session, now),
     participants,
     matchCount: session.matchCount,
+    ...(session.kind === "tournament"
+      ? {
+          placementMethod: session.placementMethod,
+          placementsOverridden: session.placementsOverridden,
+        }
+      : {}),
   };
 };
 

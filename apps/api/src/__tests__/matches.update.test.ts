@@ -896,6 +896,8 @@ describe("PUT /api/matches/:matchId", () => {
       matchCount: 0,
       kind: "regular",
       autoCreated: true,
+      placementMethod: "manual",
+      placementsOverridden: false,
       startTime: "18:00",
       endTime: "22:00",
       completedAt: null,

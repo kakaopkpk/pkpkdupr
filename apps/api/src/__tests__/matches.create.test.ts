@@ -141,6 +141,8 @@ const buildManagedSession = (
   matchCount: 0,
   kind: "regular",
   autoCreated: true,
+  placementMethod: "manual",
+  placementsOverridden: false,
   startTime: null,
   endTime: null,
   completedAt: null,
