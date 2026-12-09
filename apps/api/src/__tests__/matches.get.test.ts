@@ -213,11 +213,11 @@ describe("GET /api/matches", () => {
       delta: { singles: 0.1, doubles: 0 },
       createdAt: now,
     };
-    const adjustmentLog: PlayerRatingChangeLog = {
-      id: "adjustment-001",
+    const recalculationLog: PlayerRatingChangeLog = {
+      id: "recalculation-001",
       playerId: player.id,
-      source: "official_adjustment_recalculation",
-      sourceLogId: "official-adjustment-001",
+      source: "manual_recalculation",
+      sourceLogId: "manual-recalculation-001",
       previousRating: { singles: 3.1, doubles: 3.0 },
       nextRating: { singles: 3.2, doubles: 3.0 },
       delta: { singles: 0.1, doubles: 0 },
@@ -231,7 +231,7 @@ describe("GET /api/matches", () => {
     vi.spyOn(
       MatchRepository.prototype,
       "getPlayerRatingChangeLogs",
-    ).mockResolvedValue([ratingChangeLog, adjustmentLog]);
+    ).mockResolvedValue([ratingChangeLog, recalculationLog]);
 
     const response = await request(app)
       .get(`/api/matches?playerId=${player.id}`)
@@ -241,7 +241,6 @@ describe("GET /api/matches", () => {
     expect(response.body.matches).toHaveLength(1);
     expect(response.body.matches[0].ratingChanges).toHaveLength(1);
     expect(response.body.matches[0].ratingChanges[0].id).toBe("log-001");
-    expect(response.body.ratingAdjustmentLogs).toBeUndefined();
     expect(response.body.ratingHistory).toBeUndefined();
   });
 

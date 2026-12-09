@@ -158,21 +158,6 @@ export class ScorePerformanceRatingService implements RatingServiceContract {
     )!.kFactor;
   }
 
-  /** 공식 DUPR과의 차이를 공식값 보정용 accuracy로 환산합니다. */
-  getAccuracy(internalRating: number, officialRating: number): number {
-    const accuracy =
-      100 - (Math.abs(internalRating - officialRating) / 0.5) * 100;
-    return Math.round(clamp(accuracy, 0, 100));
-  }
-
-  /** accuracy가 낮을수록 공식값 주변 경기의 전파 영향을 크게 만듭니다. */
-  getCorrectionWeight(preUpdateAccuracy: number | null): number {
-    if (preUpdateAccuracy == null) {
-      return 1;
-    }
-    return clamp((100 - preUpdateAccuracy) / 100, 0.1, 1);
-  }
-
   /**
    * 한 선수의 득점률 기반 레이팅 변화를 계산합니다.
    *
@@ -188,7 +173,6 @@ export class ScorePerformanceRatingService implements RatingServiceContract {
     actualPointShare: number;
     confidence: number;
     peerConfidence: number;
-    correctionWeight?: number;
   }): ScorePerformanceRatingCalculation {
     const {
       currentRating,
@@ -196,10 +180,9 @@ export class ScorePerformanceRatingService implements RatingServiceContract {
       actualPointShare,
       confidence,
       peerConfidence,
-      correctionWeight = 1,
     } = calcParams;
     const performanceGap = actualPointShare - expectedPointShare;
-    const kFactor = this.getKFactor(confidence) * correctionWeight;
+    const kFactor = this.getKFactor(confidence);
     const ratingChange = roundDuprRating(
       clamp(
         performanceGap * kFactor,
@@ -238,13 +221,10 @@ export class ScorePerformanceRatingService implements RatingServiceContract {
    * 1. 경기 타입에 맞는 singles/doubles 트랙과 양 팀 평균 레이팅 계산
    * 2. 전체 게임의 득점을 합산해 실제 팀 득점률 계산
    * 3. 스코어 유무에 맞는 scale로 기대 득점률 계산
-   * 4. 장기 미참여 confidence와 외부 correction weight 반영
+   * 4. 장기 미참여 confidence 감쇠 반영
    * 5. 모든 참가자를 동일한 경기 전 상태에서 계산해 대상 트랙만 교체
    */
-  replayMatch(
-    match: MatchReplayInput,
-    correctionWeightByPlayerId: Record<string, number> = {},
-  ): Record<string, StoredPlayerDupr> {
+  replayMatch(match: MatchReplayInput): Record<string, StoredPlayerDupr> {
     const category = getMatchTopLevelType(match.type);
     const teamRatings = ([0, 1] as const).map((teamIndex) => {
       const ratings = match.participants
@@ -306,8 +286,6 @@ export class ScorePerformanceRatingService implements RatingServiceContract {
         actualPointShare: actualPointShares[teamIndex],
         confidence: decayedConfidence,
         peerConfidence,
-        correctionWeight:
-          correctionWeightByPlayerId[participant.playerId] ?? 1,
       });
       const nextRating = setDuprRatingByCategory(
         participant.state.rating,

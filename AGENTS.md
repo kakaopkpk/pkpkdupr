@@ -148,8 +148,8 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 수정 가능 조건에 더해, 이미 시작했고(시작 시각 ≤ 지금) 완료되지 않은 관리자 예정 경기(이미 저장된 `source: "admin_created"` 경기)가 아닐 때만(`isMatchRecordDeletable`) 된다.
   - 실제로 지운 행이 completed였으면 평점을 처음부터 다시 계산한다.
   - 회원·관리자 삭제 모두 경기 전체 스냅샷을 `match_deletion_logs`에 남긴다.
-- 평점을 쓰는 경로(증분 반영·전체 재계산·공식 DUPR 조정)는 `AuthService` 공개 메서드에서 advisory 잠금 하나(`db.ratingWriteLock`)로 직렬화된다. 재계산 입력은 잠금 안에서 읽도록 로더 함수로 넘기고, 잠금 안에서는 잠금을 다시 잡지 않는다.
-  - 전체 재계산의 DB 쓰기(선수 평점·참가자 스냅샷·집계 로그·`match_completed` 로그 교체, 공식 DUPR 조정이면 조정 로그 포함)는 `db.ratingWriteTransaction`이 넘기는 저장소로 한 트랜잭션에서 커밋한다. 중간에 실패하면 아무것도 남지 않는다.
+- 평점을 쓰는 경로(증분 반영·전체 재계산)는 `AuthService` 공개 메서드에서 advisory 잠금 하나(`db.ratingWriteLock`)로 직렬화된다. 재계산 입력은 잠금 안에서 읽도록 로더 함수로 넘기고, 잠금 안에서는 잠금을 다시 잡지 않는다.
+  - 전체 재계산의 DB 쓰기(선수 평점·참가자 스냅샷·집계 로그·`match_completed` 로그 교체)는 `db.ratingWriteTransaction`이 넘기는 저장소로 한 트랜잭션에서 커밋한다. 중간에 실패하면 아무것도 남지 않는다.
   - 경기별 로그 insert는 문장당 500행으로 나눈다(postgres.js 파라미터 한도 65,534). 차트 프로젝션 갱신은 커밋 뒤에 하고 실패해도 평점은 되돌리지 않는다.
 
 ### 특수 매치

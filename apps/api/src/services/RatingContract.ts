@@ -26,17 +26,10 @@ export interface MatchReplayInput {
 /**
  * 평점 알고리즘 구현체가 AuthService에 제공해야 하는 최소 계약입니다.
  *
- * AuthService의 전체 경기 재생, 공식 DUPR 보정, 미리보기 흐름은 이 계약만
- * 의존하므로 테스트에서는 계산식을 대역으로 바꿔 끼울 수 있습니다.
+ * AuthService의 증분 반영과 전체 경기 재생은 이 계약만 의존하므로
+ * 테스트에서는 계산식을 대역으로 바꿔 끼울 수 있습니다.
  */
 export interface RatingServiceContract {
-  /** 내부 레이팅이 공식 DUPR과 얼마나 가까운지 0~100으로 환산합니다. */
-  getAccuracy(internalRating: number, officialRating: number): number;
-  /** 공식값 반영 전 accuracy를 후속 경기 보정 가중치로 변환합니다. */
-  getCorrectionWeight(preUpdateAccuracy: number | null): number;
   /** 한 경기의 모든 참가자를 같은 경기 전 상태에서 계산해 새 상태로 반환합니다. */
-  replayMatch(
-    match: MatchReplayInput,
-    correctionWeightByPlayerId?: Record<string, number>,
-  ): Record<string, StoredPlayerDupr>;
+  replayMatch(match: MatchReplayInput): Record<string, StoredPlayerDupr>;
 }

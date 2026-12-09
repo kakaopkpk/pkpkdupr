@@ -40,7 +40,6 @@ const EXPECTED_PUBLIC_TABLES = [
   "match_session_participants",
   "match_sessions",
   "matches",
-  "official_dupr_adjustment_logs",
   "player_admins",
   "player_creation_logs",
   "player_rating_change_logs",
@@ -444,10 +443,10 @@ const verify = async (client: DbClient, tables: DumpTables, plan: ImportPlan) =>
   let countMismatch = 0;
   for (const table of EXPECTED_PUBLIC_TABLES) {
     const planned = (plan.rows as Partial<Record<string, TargetRow[]>>)[table]?.length ?? 0;
-    // 평점 로그는 옮긴 공식 조정 영향 로그에 재계산이 만든 경기별 로그(덤프와 같은 수)가 더해진다
+    // 평점 로그는 재계산이 만든 경기별 로그만 있어 덤프의 경기별 로그와 같은 수다
     const expected =
       table === "player_rating_change_logs"
-        ? planned + dumpMatchCompletedLogs.length
+        ? dumpMatchCompletedLogs.length
         : table === "match_sessions"
           ? planned + extraRegularSessionCount
           : planned;
@@ -459,7 +458,7 @@ const verify = async (client: DbClient, tables: DumpTables, plan: ImportPlan) =>
     log(`  ${ok ? "  " : "✗ "}${table}: ${expected} / ${actual} (덤프 ${dumpCount})`);
   }
   log(
-    "  * player_rating_change_logs 기대값 = 옮긴 공식 조정 영향 로그 + 덤프의 경기별 로그 수(재계산이 같은 수를 만들어야 함)",
+    "  * player_rating_change_logs 기대값 = 덤프의 경기별 로그 수(재계산이 같은 수를 만들어야 함)",
   );
   if (extraRegularSessionCount > 0) {
     log(`  * match_sessions 기대값에 덤프 밖 정기 세션 ${extraRegularSessionCount}개(유지분·예약 작업분)를 더했습니다.`);

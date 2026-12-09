@@ -7,7 +7,7 @@ import type { DbClient } from "./client";
 export const RATING_WRITE_LOCK_KEY = 180_001;
 
 /**
- * 평점 쓰기 경로(증분 반영·전체 재계산·공식 DUPR 조정·삭제 후 재계산)를 하나씩 실행한다.
+ * 평점 쓰기 경로(증분 반영·전체 재계산·삭제 후 재계산)를 하나씩 실행한다.
  * 재계산 입력(완료 경기 목록)은 반드시 run 안에서 읽어야 다른 경로가 먼저 반영한 경기를 덮어쓰지 않는다.
  */
 export class RatingWriteLock {

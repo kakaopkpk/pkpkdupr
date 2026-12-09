@@ -351,7 +351,7 @@
   - `SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY`가 없으면(테스트 등) 보내지 않는다.
   - GET 안에서 일어나는 변경(`cleanupExpired` 등)은 보내지 않는다.
 - 경로 표(`resolveDataChangeKinds`, 위에서 처음 맞는 줄). 표에 없는 쓰기 경로는 모든 종류를 보내므로 새 쓰기 라우트를 추가하면 표에 줄을 넣는다.
-  - 보내지 않음: `POST /api/me/password-changed`, `POST /api/me/achievements/seen`, `POST /api/admin/players/:playerId/official-dupr/preview`
+  - 보내지 않음: `POST /api/me/password-changed`, `POST /api/me/achievements/seen`
   - `achievements`(모범생): `POST /api/me/rules-guide/complete`
   - `players`·`ratings`·`achievements`·`sessions`·`matches`: `PATCH /api/admin/players/:playerId/status`, `POST /api/admin/players/:playerId/promote`
   - `players`·`sessions`·`matches`(세션 참여자·경기 선수 표시): `DELETE /api/admin/players/:playerId`, `PATCH /api/admin/players/:playerId/username`
@@ -364,7 +364,7 @@
   - `sessions`·`achievements`(순위 업적): `PUT /api/admin/match-sessions/:sessionId/placements`
   - `sessions`·`matches`: `POST /api/admin/match-sessions/:sessionId/bracket-matches`
   - `sessions`·`matches`·`ratings`·`achievements`: 그 밖의 `/api/matches*`, `/api/admin/matches*`, 그 밖의 `/api/admin/match-sessions*`(세션 종류·날짜가 경기 응답의 세션 정보와 개근상·순위 변동 기준에 쓰임)
-  - `matches`·`ratings`·`achievements`: `POST /api/admin/ratings/recalculate`, `POST /api/admin/players/:playerId/official-dupr`
+  - `matches`·`ratings`·`achievements`: `POST /api/admin/ratings/recalculate`
 
 ## 관리자
 
@@ -465,8 +465,6 @@
 ### 평점
 
 - 전체 재계산 `POST /api/admin/ratings/recalculate`
-- 공식 DUPR 미리보기 `POST /api/admin/players/:playerId/official-dupr/preview`
-- 공식 DUPR 반영 `POST /api/admin/players/:playerId/official-dupr`
 
 ### 진단
 

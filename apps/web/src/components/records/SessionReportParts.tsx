@@ -27,7 +27,7 @@ import { formatRating } from "@/utils/dupr";
 
 /**
  * 세션 전후 평점이 모두 있는지. 세션 전 NR이던 회원도 ratingBefore에 첫 경기 시작 평점(3.0)이 들어 있어
- * 다른 회원처럼 "3.000 → 3.124"와 변화량을 보인다. 첫 평점이 공식 DUPR 조정이면 ratingBefore가 null이다
+ * 다른 회원처럼 "3.000 → 3.124"와 변화량을 보인다. 세션 뒤에도 평점이 없으면 둘 다 null이다
  */
 export const hasRatingBeforeAndAfter = (
   report: Pick<SessionPlayerReport, "ratingBefore" | "ratingAfter">,
@@ -305,7 +305,7 @@ export const SessionPlayerRatingRow: React.FC<{
   order?: number;
   onPress: () => void;
 }> = ({ report, ratingLabel, order, onPress }) => {
-  // 세션 전 평점이 없으면(공식 DUPR 조정이 첫 평점) "전 →" 없이 후 평점만 0부터 센다
+  // 세션 전 평점이 없으면 "전 →" 없이 후 평점만 0부터 센다
   const showsBefore =
     ratingLabel === "before-after" && hasRatingBeforeAndAfter(report);
   // "전 → 후"로 보일 때는 후 평점을 전 평점부터 센다

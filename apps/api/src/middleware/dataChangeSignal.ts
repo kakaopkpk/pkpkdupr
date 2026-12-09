@@ -111,16 +111,6 @@ const SIGNAL_ROUTES: readonly SignalRoute[] = [
   { pattern: /^\/api\/admin\/regular-session-skips(\/.*)?$/i, kinds: ["sessions"] },
   // 관리자 평점
   { pattern: /^\/api\/admin\/ratings\/recalculate$/i, kinds: RATING_KINDS },
-  {
-    method: "POST",
-    pattern: /^\/api\/admin\/players\/[^/]+\/official-dupr\/preview$/i,
-    kinds: [],
-  },
-  {
-    method: "POST",
-    pattern: /^\/api\/admin\/players\/[^/]+\/official-dupr$/i,
-    kinds: RATING_KINDS,
-  },
   // 관리자 회원
   {
     method: "PATCH",

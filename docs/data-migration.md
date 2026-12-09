@@ -22,7 +22,7 @@
   - 세션 없이 기록된 경기 중 KST 월·목 18:00~22:00에 시작한 경기는 그날 정기 세션으로 묶습니다(`20261111070332_regular_sessions.sql` backfill과 같은 규칙). 새로 만드는 정기 세션 id는 날짜에서 정하므로 다시 돌려도 같습니다.
   - 그 밖의 세션(대회·행사)은 이름 그대로 일반 세션으로 옮깁니다.
   - 세션 경기의 선수는 모두 그 세션 참여자로 넣습니다.
-- 평점 로그: 덤프의 경기별 로그(`match_completed`)와 재계산 요약 로그(`manual_recalculation`)는 옮기지 않고 재계산이 다시 만듭니다. 공식 DUPR 조정 로그(`official_dupr_adjustment_logs`)와 그 영향 로그(`official_adjustment_recalculation`, 프로필 차트가 씀)는 옮깁니다.
+- 평점 로그: 덤프의 평점 로그는 옮기지 않고 재계산이 경기별 로그를 다시 만듭니다. 공식 DUPR 조정 로그(`official_dupr_adjustment_logs`)와 그 영향 로그(`official_adjustment_recalculation`)도 공식 DUPR 반영 기능이 없어져 옮기지 않습니다.
 - 앞으로의 정기 세션(`--keep-upcoming-regular-sessions`): 비우기 직전(같은 트랜잭션) 대상 DB의 오늘(KST) 이후 정기 세션을 같은 id·날짜·이름의 빈 정기 세션으로 다시 넣습니다. 구글 캘린더 일정 id가 세션 id에서 나오므로, 서비스 계정 키 없이도 기존 일정을 그대로 이어 쓰고 예약 작업이 같은 날 일정을 하나 더 만들지 않습니다. 참여자는 지운 회원을 가리키므로 옮기지 않습니다. 덤프에 같은 날짜의 정기 세션이 있으면 덤프 쪽을 씁니다.
 - 옮기지 않는 테이블: `match_result_approvals`(지금 스키마에 없음), 차트 캐시 `player_rating_chart_points`·`player_rating_chart_projections`(조회 때 다시 만듦), `__pkpkdupr_migrations`.
 

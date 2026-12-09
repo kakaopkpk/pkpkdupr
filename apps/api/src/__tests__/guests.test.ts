@@ -666,7 +666,6 @@ describe("평점 반영에서 ratingExcluded 경기 제외", () => {
     vi.spyOn(db.players, "findById").mockImplementation(
       async (playerId) => storedPlayers.get(playerId) as any,
     );
-    vi.spyOn(db.officialDuprAdjustmentLogs, "findAll").mockResolvedValue([]);
     vi.spyOn(db.matches, "fillMissingParticipantDuprSnapshots").mockResolvedValue(
       { updatedParticipantCount: 0, updatedMatchCount: 0 },
     );
@@ -709,8 +708,6 @@ describe("평점 반영에서 ratingExcluded 경기 제외", () => {
       ),
     );
     service = new AuthService({
-      getAccuracy: () => 0,
-      getCorrectionWeight: () => 1,
       replayMatch,
     });
   });

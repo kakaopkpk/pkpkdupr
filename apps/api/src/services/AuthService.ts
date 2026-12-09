@@ -1,8 +1,5 @@
 import {
   AdminPlayer,
-  OfficialDuprAdjustmentLog,
-  OfficialDuprAdjustmentImpact,
-  OfficialDuprAdjustmentPreview,
   Player,
   PlayerAffiliation,
   PlayerCreationLog,
@@ -18,15 +15,10 @@ import {
   StoredPlayerDupr,
   createDefaultPlayerDupr,
   createDefaultPlayerDuprMetrics,
-  getDuprMetricByCategory,
-  getDuprRatingByCategory,
   normalizeNullablePlayerDupr,
   normalizePlayerDupr,
   normalizeStoredPlayerDupr,
-  normalizeDuprRatingValue,
   roundDuprRating,
-  setDuprMetricByCategory,
-  setDuprRatingByCategory,
   toPublicPlayerDupr,
 } from "@pkpkdupr/shared/player";
 import {
@@ -192,153 +184,6 @@ const hydrateStatusChangeLog = (record: any): PlayerStatusChangeLog => ({
   changedAt: toDate(record.changedAt),
 });
 
-const averagePresent = (values: Array<number | null | undefined>) => {
-  const presentValues = values.filter(
-    (value): value is number =>
-      typeof value === "number" && Number.isFinite(value),
-  );
-  if (!presentValues.length) {
-    return null;
-  }
-  return (
-    presentValues.reduce((sum, value) => sum + value, 0) / presentValues.length
-  );
-};
-
-const normalizeLegacyDuprTrackPatchValue = (
-  value: unknown,
-  keys: string[],
-): number | undefined => {
-  if (value == null) {
-    return undefined;
-  }
-
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>;
-    const collapsed = averagePresent(
-      keys
-        .filter((key) => key in record)
-        .map((key) => normalizeDuprRatingValue(record[key])),
-    );
-    return collapsed == null ? undefined : roundDuprRating(collapsed);
-  }
-
-  return normalizeDuprRatingValue(value);
-};
-
-const normalizeLegacyConfidencePatchValue = (
-  value: unknown,
-  keys: string[],
-): number | undefined => {
-  if (value == null) {
-    return undefined;
-  }
-
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>;
-    const collapsed = averagePresent(
-      keys
-        .filter((key) => key in record)
-        .map((key) => normalizeConfidenceValue(record[key])),
-    );
-    return collapsed == null ? undefined : Math.round(collapsed);
-  }
-
-  return normalizeConfidenceValue(value);
-};
-
-const normalizeLegacyAccuracyPatchValue = (
-  value: unknown,
-  keys: string[],
-): number | null | undefined => {
-  if (value == null) {
-    return undefined;
-  }
-
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>;
-    const collapsed = averagePresent(
-      keys.map((key) => {
-        if (!(key in record)) {
-          return null;
-        }
-        const rawValue = record[key];
-        if (rawValue == null) {
-          return null;
-        }
-        const parsed = Number(rawValue);
-        return Number.isFinite(parsed) ? parsed : null;
-      }),
-    );
-    return collapsed == null ? null : Math.round(collapsed);
-  }
-
-  if (value == null) {
-    return null;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.round(parsed) : null;
-};
-
-const normalizeOfficialDuprPatch = (
-  patch: OfficialDuprAdjustmentLog["ratings"] | undefined,
-) => ({
-  singles: normalizeLegacyDuprTrackPatchValue(patch?.singles, [
-    "standard",
-    "unrestricted",
-  ]),
-  doubles: normalizeLegacyDuprTrackPatchValue(patch?.doubles, [
-    "mixed",
-    "men",
-    "women",
-    "unrestricted",
-  ]),
-});
-
-const normalizeOfficialDuprConfidencePatch = (
-  patch: OfficialDuprAdjustmentLog["confidence"] | undefined,
-) => ({
-  singles: normalizeLegacyConfidencePatchValue(patch?.singles, [
-    "standard",
-    "unrestricted",
-  ]),
-  doubles: normalizeLegacyConfidencePatchValue(patch?.doubles, [
-    "mixed",
-    "men",
-    "women",
-    "unrestricted",
-  ]),
-});
-
-const normalizeOfficialDuprAccuracyPatch = (
-  patch: OfficialDuprAdjustmentLog["preUpdateAccuracy"] | undefined,
-) => ({
-  singles: normalizeLegacyAccuracyPatchValue(patch?.singles, [
-    "standard",
-    "unrestricted",
-  ]),
-  doubles: normalizeLegacyAccuracyPatchValue(patch?.doubles, [
-    "mixed",
-    "men",
-    "women",
-    "unrestricted",
-  ]),
-});
-
-const hydrateOfficialDuprAdjustmentLog = (
-  record: any,
-): OfficialDuprAdjustmentLog => ({
-  ...record,
-  ratings: normalizeOfficialDuprPatch(record.ratings),
-  confidence: normalizeOfficialDuprConfidencePatch(record.confidence),
-  previousRating: normalizePlayerDupr(record.previousRating),
-  nextRating: normalizePlayerDupr(record.nextRating),
-  preUpdateAccuracy: normalizeOfficialDuprAccuracyPatch(
-    record.preUpdateAccuracy,
-  ),
-  createdAt: toDate(record.createdAt),
-});
-
 const hydratePlayerRatingChangeLog = (record: any): PlayerRatingChangeLog => ({
   ...record,
   previousRating: normalizePlayerDupr(record.previousRating),
@@ -384,26 +229,17 @@ const requireStoredPlayer = <T>(player: T | undefined): T => {
   return player;
 };
 
-type OfficialDuprRatingPatch = NonNullable<
-  OfficialDuprAdjustmentLog["ratings"]
->;
-type OfficialDuprConfidencePatch = NonNullable<
-  OfficialDuprAdjustmentLog["confidence"]
->;
-type OfficialDuprAccuracyPatch = OfficialDuprAdjustmentLog["preUpdateAccuracy"];
-
-interface OfficialDuprAdjustmentDraft {
-  ratings: OfficialDuprRatingPatch;
-  confidence: OfficialDuprConfidencePatch;
+/** 전체 재계산 전후로 평점이 바뀐 회원 한 명의 변화 */
+interface DuprRecalculationImpact {
+  playerId: string;
+  previousRating: PlayerDupr;
   nextRating: PlayerDupr;
-  nextMetrics: PlayerDuprMetrics;
-  preUpdateAccuracy: OfficialDuprAccuracyPatch;
+  delta: PlayerDupr;
 }
 
 interface DuprRecalculationResult {
   players: StoredPlayerRecord[];
   stateByPlayerId: Map<string, StoredPlayerDupr>;
-  relatedMatchCountByPlayerId: Map<string, number>;
   matchParticipantDuprSnapshots: MatchParticipantDuprSnapshot[];
   perMatchChanges: Array<{
     matchId: string;
@@ -448,64 +284,6 @@ interface RecalculateDuprRatingsOptions {
   sourceLogId?: string;
   perMatchLogs?: boolean;
 }
-
-interface OfficialDuprRatingAnchor {
-  playerId: string;
-  category: keyof PlayerDupr;
-  rating: number;
-  confidence: number;
-  createdAtMs: number;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const OFFICIAL_DUPR_RECENCY_HALF_LIFE_MS = 30 * DAY_MS;
-
-export const getOfficialDuprRecencyWeight = (
-  matchCompletedAt: string | Date | number,
-  officialAppliedAt: string | Date | number,
-): number => {
-  const matchCompletedAtMs = new Date(matchCompletedAt).getTime();
-  const officialAppliedAtMs = new Date(officialAppliedAt).getTime();
-
-  if (
-    !Number.isFinite(matchCompletedAtMs) ||
-    !Number.isFinite(officialAppliedAtMs) ||
-    matchCompletedAtMs >= officialAppliedAtMs
-  ) {
-    return 1;
-  }
-
-  return Math.pow(
-    2,
-    -(officialAppliedAtMs - matchCompletedAtMs) /
-      OFFICIAL_DUPR_RECENCY_HALF_LIFE_MS,
-  );
-};
-
-const duprPatchEntries = (["singles", "doubles"] as const).map((category) => ({
-  category,
-  getRating: (ratings?: OfficialDuprRatingPatch) => ratings?.[category],
-  getConfidence: (confidence?: OfficialDuprConfidencePatch) =>
-    confidence?.[category],
-  getAccuracy: (accuracy?: OfficialDuprAccuracyPatch) => accuracy?.[category],
-  setRating: (patch: OfficialDuprRatingPatch, value: number) => {
-    patch[category] = value;
-  },
-  setConfidence: (patch: OfficialDuprConfidencePatch, value: number) => {
-    patch[category] = value;
-  },
-  setAccuracy: (patch: OfficialDuprAccuracyPatch, value: number | null) => {
-    patch[category] = value;
-  },
-}));
-
-const normalizeConfidenceValue = (value: unknown) => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new Error("confidence는 숫자여야 합니다.");
-  }
-  return Math.round(Math.min(100, Math.max(0, parsed)));
-};
 
 const buildWinnerTeamIndex = (match: Match): 0 | 1 | null => {
   if (!match.scores?.length) {
@@ -1364,11 +1142,6 @@ export class AuthService {
     return groupByPlayerId(logs.map(hydrateStatusChangeLog));
   }
 
-  async getOfficialDuprAdjustmentLogs(): Promise<OfficialDuprAdjustmentLog[]> {
-    const logs = await db.officialDuprAdjustmentLogs.findAll();
-    return logs.map(hydrateOfficialDuprAdjustmentLog);
-  }
-
   private async updateStoredPlayerDuprState(
     playerId: string,
     duprState: StoredPlayerDupr,
@@ -1379,107 +1152,10 @@ export class AuthService {
     );
   }
 
-  private buildOfficialDuprAdjustmentDraft(
-    stored: StoredPlayerRecord,
-    input: {
-      ratings?: OfficialDuprRatingPatch;
-      confidence?: OfficialDuprConfidencePatch;
-    },
-  ): OfficialDuprAdjustmentDraft {
-    let nextRating = stored.duprState.rating;
-    let nextMetrics = stored.duprState.metrics;
-    const ratings: OfficialDuprRatingPatch = {};
-    const confidence: OfficialDuprConfidencePatch = {};
-    const preUpdateAccuracy: OfficialDuprAccuracyPatch = {};
-    let touchedCount = 0;
-
-    for (const entry of duprPatchEntries) {
-      const ratingValue = entry.getRating(input.ratings);
-      const confidenceValue = entry.getConfidence(input.confidence);
-      const hasRating = ratingValue != null;
-      const hasConfidence = confidenceValue != null;
-
-      if (hasRating !== hasConfidence) {
-        throw new Error(
-          "rating과 confidence는 같은 종목에 함께 입력해야 합니다.",
-        );
-      }
-      if (!hasRating || !hasConfidence) {
-        continue;
-      }
-
-      const normalizedRating = normalizeDuprRatingValue(ratingValue);
-      const normalizedConfidence = normalizeConfidenceValue(confidenceValue);
-      const previousCategoryRating = getDuprRatingByCategory(
-        stored.duprState.rating,
-        entry.category,
-      );
-      const categoryAccuracy = this.ratingService.getAccuracy(
-        previousCategoryRating,
-        normalizedRating,
-      );
-
-      nextRating = setDuprRatingByCategory(
-        nextRating,
-        entry.category,
-        normalizedRating,
-      );
-      nextMetrics = setDuprMetricByCategory(nextMetrics, entry.category, {
-        confidence: normalizedConfidence,
-        accuracy: 100,
-      });
-      entry.setRating(ratings, normalizedRating);
-      entry.setConfidence(confidence, normalizedConfidence);
-      entry.setAccuracy(preUpdateAccuracy, categoryAccuracy);
-      touchedCount += 1;
-    }
-
-    if (touchedCount === 0) {
-      throw new Error("반영할 공식 DUPR 종목이 필요합니다.");
-    }
-
-    return {
-      ratings,
-      confidence,
-      nextRating,
-      nextMetrics,
-      preUpdateAccuracy,
-    };
-  }
-
-  private buildOfficialDuprAdjustmentLog(input: {
-    stored: StoredPlayerRecord;
-    changedBy: StoredPlayerRecord;
-    draft: OfficialDuprAdjustmentDraft;
-    reason?: string | null;
-    id?: string;
-    createdAt?: Date;
-  }): OfficialDuprAdjustmentLog {
-    return {
-      id: input.id ?? buildId("official-dupr-log"),
-      playerId: input.stored.id,
-      changedByPlayerId: input.changedBy.id,
-      changedByUsername: input.changedBy.username,
-      ratings: input.draft.ratings,
-      confidence: input.draft.confidence,
-      previousRating: input.stored.duprState.rating,
-      nextRating: input.draft.nextRating,
-      preUpdateAccuracy: input.draft.preUpdateAccuracy,
-      reason: input.reason?.trim() || null,
-      createdAt: input.createdAt ?? new Date(),
-    };
-  }
-
   private async calculateDuprRecalculation(
     completedMatches: Match[],
-    additionalLogs: OfficialDuprAdjustmentLog[] = [],
   ): Promise<DuprRecalculationResult> {
     const players = (await db.players.findAll()).map(hydratePlayer);
-    const storedLogs = await this.getOfficialDuprAdjustmentLogs();
-    const logs = [...storedLogs, ...additionalLogs].sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
     const stateByPlayerId = new Map<string, StoredPlayerDupr>(
       players.map((player) => [
         player.id,
@@ -1489,65 +1165,9 @@ export class AuthService {
         },
       ]),
     );
-    const correctionWeightByPlayerId: Record<string, number> = {};
-    const officialAnchorByPlayerCategory = new Map<
-      string,
-      OfficialDuprRatingAnchor
-    >();
-
-    for (const log of logs) {
-      const state = stateByPlayerId.get(log.playerId);
-      if (!state) {
-        continue;
-      }
-
-      let nextRating = state.rating;
-      let nextMetrics = state.metrics;
-      for (const entry of duprPatchEntries) {
-        const ratingValue = entry.getRating(log.ratings);
-        const confidenceValue = entry.getConfidence(log.confidence);
-        if (ratingValue == null || confidenceValue == null) {
-          continue;
-        }
-        nextRating = setDuprRatingByCategory(
-          nextRating,
-          entry.category,
-          ratingValue,
-        );
-        nextMetrics = setDuprMetricByCategory(nextMetrics, entry.category, {
-          confidence: normalizeConfidenceValue(confidenceValue),
-          accuracy: 100,
-        });
-        officialAnchorByPlayerCategory.set(
-          `${log.playerId}:${entry.category}`,
-          {
-            playerId: log.playerId,
-            category: entry.category,
-            rating: normalizeDuprRatingValue(ratingValue),
-            confidence: normalizeConfidenceValue(confidenceValue),
-            createdAtMs: new Date(log.createdAt).getTime(),
-          },
-        );
-        const preUpdateAccuracy = entry.getAccuracy(log.preUpdateAccuracy);
-        correctionWeightByPlayerId[log.playerId] = Math.max(
-          correctionWeightByPlayerId[log.playerId] ?? 0,
-          this.ratingService.getCorrectionWeight(
-            preUpdateAccuracy == null ? null : Number(preUpdateAccuracy),
-          ),
-        );
-      }
-
-      stateByPlayerId.set(log.playerId, {
-        rating: nextRating,
-        metrics: nextMetrics,
-      });
-    }
-
-    const relatedMatchCountByPlayerId = new Map<string, number>();
     const lastPlayedAtMsByCategoryKey = new Map<string, number>();
     const matchParticipantDuprSnapshots: MatchParticipantDuprSnapshot[] = [];
     const perMatchChanges: DuprRecalculationResult["perMatchChanges"] = [];
-    const fixedOfficialAnchorKeys = new Set<string>();
     // 게스트가 낀 경기(ratingExcluded)는 정회원 승급 뒤 재계산에서도 평점에 넣지 않는다.
     const replayMatches = completedMatches
       .filter(
@@ -1569,43 +1189,6 @@ export class AuthService {
       }
       const category = getMatchTopLevelType(match.type);
       const completedAtMs = new Date(match.completedAt!).getTime();
-
-      for (const [anchorKey, anchor] of officialAnchorByPlayerCategory) {
-        if (
-          anchor.category !== category ||
-          fixedOfficialAnchorKeys.has(anchorKey) ||
-          completedAtMs <= anchor.createdAtMs
-        ) {
-          continue;
-        }
-
-        const state = stateByPlayerId.get(anchor.playerId);
-        if (!state) {
-          fixedOfficialAnchorKeys.add(anchorKey);
-          continue;
-        }
-        const currentMetric = getDuprMetricByCategory(
-          state.metrics,
-          anchor.category,
-        );
-        stateByPlayerId.set(anchor.playerId, {
-          rating: setDuprRatingByCategory(
-            state.rating,
-            anchor.category,
-            anchor.rating,
-          ),
-          metrics: setDuprMetricByCategory(
-            state.metrics,
-            anchor.category,
-            {
-              ...currentMetric,
-              confidence: anchor.confidence,
-              accuracy: 100,
-            },
-          ),
-        });
-        fixedOfficialAnchorKeys.add(anchorKey);
-      }
 
       const participants = match.teams.flatMap((team, teamIndex) =>
         team.players
@@ -1651,39 +1234,7 @@ export class AuthService {
         }),
       );
 
-      participants.forEach((participant) => {
-        relatedMatchCountByPlayerId.set(
-          participant.playerId,
-          (relatedMatchCountByPlayerId.get(participant.playerId) ?? 0) + 1,
-        );
-      });
 
-      const participantPlayerIds = new Set(
-        participants.map((participant) => participant.playerId),
-      );
-      const matchRecencyWeight = Math.max(
-        0,
-        ...[...officialAnchorByPlayerCategory.values()]
-          .filter(
-            (anchor) =>
-              anchor.category === category &&
-              participantPlayerIds.has(anchor.playerId) &&
-              completedAtMs <= anchor.createdAtMs,
-          )
-          .map((anchor) =>
-            getOfficialDuprRecencyWeight(
-              completedAtMs,
-              anchor.createdAtMs,
-            ),
-          ),
-      );
-      const effectiveCorrectionWeightByPlayerId = Object.fromEntries(
-        participants.map((participant) => [
-          participant.playerId,
-          (correctionWeightByPlayerId[participant.playerId] ?? 1) *
-            (matchRecencyWeight || 1),
-        ]),
-      );
       const replayResult = this.ratingService.replayMatch(
         {
           type: match.type,
@@ -1692,7 +1243,6 @@ export class AuthService {
           scores: match.scores,
           inactiveElapsedMsByPlayerId,
         },
-        effectiveCorrectionWeightByPlayerId,
       );
 
       const matchPlayerChanges: Array<{
@@ -1731,41 +1281,9 @@ export class AuthService {
       });
     }
 
-    for (const [anchorKey, anchor] of officialAnchorByPlayerCategory) {
-      if (fixedOfficialAnchorKeys.has(anchorKey)) {
-        continue;
-      }
-
-      const state = stateByPlayerId.get(anchor.playerId);
-      if (!state) {
-        continue;
-      }
-      const currentMetric = getDuprMetricByCategory(
-        state.metrics,
-        anchor.category,
-      );
-      stateByPlayerId.set(anchor.playerId, {
-        rating: setDuprRatingByCategory(
-          state.rating,
-          anchor.category,
-          anchor.rating,
-        ),
-        metrics: setDuprMetricByCategory(
-          state.metrics,
-          anchor.category,
-          {
-            ...currentMetric,
-            confidence: anchor.confidence,
-            accuracy: 100,
-          },
-        ),
-      });
-    }
-
     return {
       players,
       stateByPlayerId,
-      relatedMatchCountByPlayerId,
       matchParticipantDuprSnapshots,
       perMatchChanges,
     };
@@ -1804,9 +1322,9 @@ export class AuthService {
     );
   }
 
-  private buildOfficialDuprImpacts(
+  private buildRecalculationImpacts(
     result: DuprRecalculationResult,
-  ): OfficialDuprAdjustmentImpact[] {
+  ): DuprRecalculationImpact[] {
     return result.players
       .map((player) => {
         const nextState = result.stateByPlayerId.get(player.id);
@@ -1820,27 +1338,14 @@ export class AuthService {
 
         return {
           playerId: player.id,
-          username: player.username,
           previousRating: player.duprState.rating,
           nextRating: nextState.rating,
           delta,
-          relatedMatchCount:
-            result.relatedMatchCountByPlayerId.get(player.id) ?? 0,
         };
       })
-      .filter((impact): impact is OfficialDuprAdjustmentImpact =>
+      .filter((impact): impact is DuprRecalculationImpact =>
         Boolean(impact),
-      )
-      .sort((a, b) => {
-        const deltaMagnitudeA =
-          Math.abs(a.delta.singles) + Math.abs(a.delta.doubles);
-        const deltaMagnitudeB =
-          Math.abs(b.delta.singles) + Math.abs(b.delta.doubles);
-        if (deltaMagnitudeB !== deltaMagnitudeA) {
-          return deltaMagnitudeB - deltaMagnitudeA;
-        }
-        return a.username.localeCompare(b.username);
-      });
+      );
   }
 
   private getChangedDuprStates(
@@ -1853,44 +1358,6 @@ export class AuthService {
       const player = playerById.get(playerId);
       return player ? hasStoredDuprStateChange(state, player.duprState) : false;
     });
-  }
-
-  async previewOfficialDuprAdjustment(
-    input: {
-      playerId: string;
-      changedByPlayerId: string;
-      ratings?: OfficialDuprRatingPatch;
-      confidence?: OfficialDuprConfidencePatch;
-      reason?: string | null;
-    },
-    completedMatches: Match[],
-  ): Promise<OfficialDuprAdjustmentPreview> {
-    const stored = await this.getStoredPlayerById(input.playerId);
-    if (!stored) {
-      throw new Error("사용자를 찾을 수 없습니다.");
-    }
-    const changedBy = await this.getStoredPlayerById(input.changedByPlayerId);
-    if (!changedBy) {
-      throw new Error("공식 DUPR 반영 요청자를 찾을 수 없습니다.");
-    }
-
-    const draft = this.buildOfficialDuprAdjustmentDraft(stored, input);
-    const previewLog = this.buildOfficialDuprAdjustmentLog({
-      stored,
-      changedBy,
-      draft,
-      reason: input.reason,
-      id: "official-dupr-preview",
-    });
-    const recalculation = await this.calculateDuprRecalculation(
-      completedMatches,
-      [previewLog],
-    );
-
-    return {
-      player: toPublicPlayer(stored),
-      impacts: this.buildOfficialDuprImpacts(recalculation),
-    };
   }
 
   /** 재계산으로 바뀐 회원 평점과 비어 있는 참가자 스냅샷을 트랜잭션 저장소로 쓴다 */
@@ -1914,7 +1381,7 @@ export class AuthService {
   /** 재계산 전후 평점이 바뀐 회원마다 집계 로그 하나를 트랜잭션 저장소로 남긴다 */
   private async insertRecalculationImpactLogs(
     repositories: RatingWriteRepositories,
-    impacts: OfficialDuprAdjustmentImpact[],
+    impacts: DuprRecalculationImpact[],
     source: PlayerRatingChangeSource,
     sourceLogId: string,
   ): Promise<PlayerRatingChangeLog[]> {
@@ -1939,104 +1406,6 @@ export class AuthService {
     return logs;
   }
 
-  async applyOfficialDuprAdjustment(
-    input: {
-      playerId: string;
-      changedByPlayerId: string;
-      ratings?: OfficialDuprRatingPatch;
-      confidence?: OfficialDuprConfidencePatch;
-      reason?: string | null;
-    },
-    loadCompletedMatches: CompletedMatchesLoader,
-  ): Promise<{
-    player: Player;
-    log: OfficialDuprAdjustmentLog;
-    ratingChangeLogs: PlayerRatingChangeLog[];
-  }> {
-    return await this.withRatingWriteLock(async () =>
-      this.applyOfficialDuprAdjustmentLocked(
-        input,
-        await loadCompletedMatches(),
-      ),
-    );
-  }
-
-  private async applyOfficialDuprAdjustmentLocked(
-    input: {
-      playerId: string;
-      changedByPlayerId: string;
-      ratings?: OfficialDuprRatingPatch;
-      confidence?: OfficialDuprConfidencePatch;
-      reason?: string | null;
-    },
-    completedMatches: Match[],
-  ): Promise<{
-    player: Player;
-    log: OfficialDuprAdjustmentLog;
-    ratingChangeLogs: PlayerRatingChangeLog[];
-  }> {
-    const stored = await this.getStoredPlayerById(input.playerId);
-    if (!stored) {
-      throw new Error("사용자를 찾을 수 없습니다.");
-    }
-    const changedBy = await this.getStoredPlayerById(input.changedByPlayerId);
-    if (!changedBy) {
-      throw new Error("공식 DUPR 반영 요청자를 찾을 수 없습니다.");
-    }
-
-    const draft = this.buildOfficialDuprAdjustmentDraft(stored, input);
-    const pendingLog = this.buildOfficialDuprAdjustmentLog({
-      stored,
-      changedBy,
-      draft,
-      reason: input.reason,
-    });
-
-    // 조정 로그부터 경기별 로그까지 한 트랜잭션이라, 재계산이 실패하면 조정 로그도 남지 않는다
-    const { log, recalculation, ratingChangeLogs } =
-      await db.ratingWriteTransaction.run(async (repositories) => {
-        const log = hydrateOfficialDuprAdjustmentLog(
-          await repositories.officialDuprAdjustmentLogs.create(
-            pendingLog satisfies OfficialDuprAdjustmentLog,
-          ),
-        );
-        // 커밋 전이라 풀에서 읽는 계산 입력에는 이 로그가 없으므로, 저장된 값(초 단위 시각)으로 더한다
-        const recalculation = await this.calculateDuprRecalculation(
-          completedMatches,
-          [log],
-        );
-        await this.writeRecalculatedDuprStates(repositories, recalculation);
-        await this.replaceMatchCompletedRatingChangeLogs(
-          repositories,
-          recalculation.perMatchChanges,
-        );
-        const ratingChangeLogs = await this.insertRecalculationImpactLogs(
-          repositories,
-          this.buildOfficialDuprImpacts(recalculation),
-          "official_adjustment_recalculation",
-          log.id,
-        );
-        return { log, recalculation, ratingChangeLogs };
-      });
-
-    // 평점 반영 경기가 모두 사라진 회원은 경기별 변경에 없으므로, 평점이 바뀐 회원도 함께 다시 만든다
-    await this.refreshPlayerRatingChartProjections([
-      ...recalculation.perMatchChanges.flatMap((change) =>
-        change.players.map((player) => player.playerId),
-      ),
-      ...this.buildOfficialDuprImpacts(recalculation).map(
-        (impact) => impact.playerId,
-      ),
-    ]);
-    const recalculated = await this.getStoredPlayerById(stored.id);
-
-    return {
-      player: toPublicPlayer(recalculated ?? stored),
-      log,
-      ratingChangeLogs,
-    };
-  }
-
   /** 완료 경기 전체로 평점을 처음부터 다시 계산한다. 입력은 평점 쓰기 잠금 안에서 읽는다 */
   async recalculateDuprRatings(
     loadCompletedMatches: CompletedMatchesLoader,
@@ -2053,7 +1422,7 @@ export class AuthService {
   ): Promise<DuprRecalculationSummary> {
     const recalculation =
       await this.calculateDuprRecalculation(completedMatches);
-    const impacts = this.buildOfficialDuprImpacts(recalculation);
+    const impacts = this.buildRecalculationImpacts(recalculation);
 
     // 평점·참가자 스냅샷·집계 로그·경기별 로그를 한 트랜잭션으로 커밋한다
     const { snapshotRestore, ratingChangeLogs, perMatchLogs } =

@@ -56,23 +56,8 @@ const buildMatch = (
   return { ...match, ratingChanges: [log] };
 };
 
-const adjustment = (
-  id: string,
-  createdAt: Date,
-  nextDoubles: number,
-): PlayerRatingChangeLog => ({
-  id,
-  playerId: player.id,
-  source: "official_adjustment_recalculation",
-  sourceLogId: id,
-  previousRating: { singles: 3, doubles: 3 },
-  nextRating: { singles: 3, doubles: nextDoubles },
-  delta: { singles: 0, doubles: nextDoubles - 3 },
-  createdAt,
-});
-
 describe("buildPlayerRatingHistory", () => {
-  it("공식 DUPR 반영이 없으면 재계산된 경기 점을 그대로 반환한다", () => {
+  it("경기별 평점 변경 로그의 점을 그대로 반환한다", () => {
     const first = buildMatch("first", new Date(now.getTime() - 2 * DAY_MS), 3.1);
     const second = buildMatch("second", new Date(now.getTime() - DAY_MS), 3.2);
 
@@ -80,7 +65,6 @@ describe("buildPlayerRatingHistory", () => {
       [second, first],
       player.id,
       { singles: 3, doubles: 3.2 },
-      [],
       now,
     );
 
@@ -93,74 +77,6 @@ describe("buildPlayerRatingHistory", () => {
     ]);
   });
 
-  it("공식 반영값을 오래된 경기보다 가까운 경기 점에 더 크게 분배한다", () => {
-    const oldMatch = buildMatch("old", new Date(now.getTime() - 60 * DAY_MS), 3);
-    const recentMatch = buildMatch("recent", new Date(now.getTime() - DAY_MS), 3.2);
-
-    const history = buildPlayerRatingHistory(
-      [oldMatch, recentMatch],
-      player.id,
-      { singles: 3, doubles: 4 },
-      [adjustment("official", now, 4)],
-      now,
-    );
-
-    expect(history.doubles.at(-1)?.rating).toBe(4);
-    expect(history.doubles[0]!.rating).toBeLessThan(history.doubles[1]!.rating);
-    expect(history.doubles[0]!.rating).toBeGreaterThan(3);
-    expect(history.doubles.every((point) => point.source === "match")).toBe(true);
-  });
-
-  it("공식 반영 뒤의 경기 점을 유지하면서 현재 레이팅으로 끝난다", () => {
-    const beforeAdjustment = buildMatch(
-      "before",
-      new Date(now.getTime() - 2 * DAY_MS),
-      3.2,
-    );
-    const afterAdjustment = buildMatch(
-      "after",
-      new Date(now.getTime() - DAY_MS),
-      4.05,
-    );
-
-    const history = buildPlayerRatingHistory(
-      [beforeAdjustment, afterAdjustment],
-      player.id,
-      { singles: 3, doubles: 4.05 },
-      [adjustment("official", new Date(now.getTime() - DAY_MS - 1), 4)],
-      now,
-    );
-
-    expect(history.doubles).toHaveLength(2);
-    expect(history.doubles[0]).toMatchObject({ rating: 4, source: "match" });
-    expect(history.doubles[1]).toMatchObject({ rating: 4.05, source: "match" });
-  });
-
-  it("여러 공식 반영을 시간순으로 누적해 현재 레이팅으로 연결한다", () => {
-    const first = buildMatch("first", new Date(now.getTime() - 60 * DAY_MS), 3);
-    const second = buildMatch("second", new Date(now.getTime() - 20 * DAY_MS), 3.2);
-    const third = buildMatch("third", new Date(now.getTime() - 5 * DAY_MS), 3.8);
-    const firstAdjustmentAt = new Date(now.getTime() - 15 * DAY_MS);
-
-    const history = buildPlayerRatingHistory(
-      [first, second, third],
-      player.id,
-      { singles: 3, doubles: 4 },
-      [
-        adjustment("first-official", firstAdjustmentAt, 3.7),
-        adjustment("second-official", now, 4),
-      ],
-      now,
-    );
-
-    expect(history.doubles.at(-1)).toMatchObject({
-      rating: 4,
-      source: "match",
-    });
-    expect(history.doubles[0]!.rating).toBeGreaterThan(3);
-    expect(history.doubles.every((point) => point.source === "match")).toBe(true);
-  });
-
   it("같은 날 여러 완료 경기를 모두 유지하고 종목을 섞지 않는다", () => {
     const date = new Date(now.getTime() - DAY_MS);
     const doubles = buildMatch("doubles", date, 3.2);
@@ -171,7 +87,6 @@ describe("buildPlayerRatingHistory", () => {
       [doubles, singles, doublesAgain],
       player.id,
       { singles: 3.4, doubles: 3.3 },
-      [],
       now,
     );
 
@@ -184,7 +99,6 @@ describe("buildPlayerRatingHistory", () => {
       [],
       player.id,
       { singles: 3.4, doubles: 3.8 },
-      [adjustment("official", now, 3.8)],
       now,
     );
 

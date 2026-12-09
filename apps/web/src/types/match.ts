@@ -87,9 +87,7 @@ export const RATING_EXCLUDED_NOTICE = "평점 미반영 · 게스트 참여 경�
 export interface MatchListResponse {
   matches: MatchInfo[];
   total: number;
-  /** 공식 레이팅 반영 감사 이벤트. 프로필 그래프에는 직접 표시하지 않는다. */
-  ratingAdjustmentLogs?: PlayerRatingChangeLog[];
-  /** API가 공식 DUPR 보정을 분배해 만든 프로필 차트 전용 이력. */
+  /** 경기별 평점 변경 로그로 만든 프로필 차트 전용 이력. */
   ratingHistory?: PlayerRatingHistory;
 }
 
