@@ -153,3 +153,78 @@ describe("MatchRepository.changeSessionKind", () => {
     );
   });
 });
+
+describe("대회 순위 방식 저장", () => {
+  it("종류 변경과 함께 순위 방식을 주면 같은 트랜잭션에서 방식을 쓰고 정정 표시를 지운다", async () => {
+    const { repository, transaction, statements } = createRepository({
+      session: customRow("2026-11-14"),
+    });
+
+    await repository.changeSessionKind("Scustom1", "tournament", {
+      placementMethod: "rating_rise",
+    });
+
+    const fieldUpdate = statements.find((s) =>
+      s.sql.includes("placement_method = $2"),
+    );
+    expect(fieldUpdate?.sql).toContain("placements_overridden = $3");
+    expect(fieldUpdate?.args.slice(0, 3)).toEqual([
+      "Scustom1",
+      "rating_rise",
+      false,
+    ]);
+    expect(transaction.commit).toHaveBeenCalled();
+  });
+
+  it("순위 방식 없이 종류를 바꾸면 방식과 정정 표시를 건드리지 않는다", async () => {
+    const { repository, statements } = createRepository({
+      session: { ...customRow("2026-11-14"), kind: "tournament" },
+    });
+
+    await repository.changeSessionKind("Scustom1", "custom");
+
+    expect(
+      statements.some(
+        (s) =>
+          s.sql.includes("placement_method") ||
+          s.sql.includes("placements_overridden"),
+      ),
+    ).toBe(false);
+  });
+
+  it("순위를 바꾸면 같은 트랜잭션에서 정정 표시를 켠다(빈 배열도)", async () => {
+    const { repository, transaction, statements } = createRepository({
+      session: { id: "Stourney" },
+    });
+
+    await expect(
+      repository.replaceSessionPlacements("Stourney", []),
+    ).resolves.toBe(true);
+
+    const overridden = statements.find((s) =>
+      s.sql.includes("placements_overridden = true"),
+    );
+    expect(overridden?.args[0]).toBe("Stourney");
+    expect(transaction.commit).toHaveBeenCalled();
+  });
+
+  it("세션 수정에 순위 방식을 주면 정정 표시를 지우고, 없으면 그대로 둔다", async () => {
+    const set = vi.fn((_values: Record<string, unknown>) => ({
+      where: vi.fn(async () => undefined),
+    }));
+    const db = { update: vi.fn(() => ({ set })) };
+    const repository = new MatchRepository(db, {});
+    vi.spyOn(repository, "findSessionById").mockResolvedValue(undefined);
+
+    await repository.updateSession("Stourney", { placementMethod: "manual" });
+    expect(set).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        placementMethod: "manual",
+        placementsOverridden: false,
+      }),
+    );
+
+    await repository.updateSession("Stourney", { name: "겨울 대회" });
+    expect(set.mock.lastCall?.[0]).not.toHaveProperty("placementsOverridden");
+  });
+});

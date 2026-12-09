@@ -11,6 +11,18 @@ export const TOURNAMENT_PLACES: readonly TournamentPlace[] = [1, 2, 3];
 export const isTournamentPlace = (value: unknown): value is TournamentPlace =>
   (TOURNAMENT_PLACES as readonly unknown[]).includes(value);
 
+/** 대회 최종 순위 방식. manual: 관리자가 1~3위를 입력. rating_rise: 세션이 끝나면 평점 상승 1~3위가 자동으로 정해진다 */
+export type TournamentPlacementMethod = "manual" | "rating_rise";
+export const TOURNAMENT_PLACEMENT_METHODS: readonly TournamentPlacementMethod[] = [
+  "manual",
+  "rating_rise",
+];
+
+export const isTournamentPlacementMethod = (
+  value: unknown,
+): value is TournamentPlacementMethod =>
+  (TOURNAMENT_PLACEMENT_METHODS as readonly unknown[]).includes(value);
+
 /** 참가 단위의 대진 승패 */
 export interface TournamentUnitRecord {
   wins: number;

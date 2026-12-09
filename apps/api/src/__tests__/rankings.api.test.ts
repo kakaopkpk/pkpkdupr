@@ -66,6 +66,8 @@ const session: SessionWithParticipantIds = {
   startTime: "18:00",
   endTime: "22:00",
   completedAt: null,
+  placementMethod: "manual",
+  placementsOverridden: false,
   participantIds: [alice.id, bob.id],
 };
 const emptySession: SessionWithParticipantIds = {
