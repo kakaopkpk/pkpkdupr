@@ -266,9 +266,19 @@ describe("대회 최종 순위", () => {
       sessions = [
         makeSession({ placementMethod: "rating_rise", placementsOverridden: true }),
       ];
+      vi.spyOn(AuthService.prototype, "getAllPlayers").mockResolvedValue([]);
+      vi.spyOn(
+        MatchRepository.prototype,
+        "getAllRatingChangeLogs",
+      ).mockResolvedValue([]);
+      vi.spyOn(
+        MatchRepository.prototype,
+        "findCompletedMatchOutcomes",
+      ).mockResolvedValue([]);
 
       const response = await getDetail();
 
+      expect(response.status).toBe(200);
       expect(response.body).toMatchObject({
         placementMethod: "rating_rise",
         placementsOverridden: true,
