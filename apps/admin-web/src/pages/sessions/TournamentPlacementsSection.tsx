@@ -6,7 +6,11 @@ import {
   type TournamentPlace,
   type TournamentPlacement,
 } from "@pkpkdupr/shared/tournament";
-import { updateTournamentPlacements } from "../../api/sessions";
+import {
+  fetchSessionDetail,
+  updateSession,
+  updateTournamentPlacements,
+} from "../../api/sessions";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import { InlineError } from "../../components/ui/InlineError";
@@ -29,9 +33,15 @@ const toRows = (placements: TournamentPlacement[] | undefined): PlacementRows =>
 const isSameRows = (a: PlacementRows, b: PlacementRows) =>
   TOURNAMENT_PLACES.every((place) => a[place].join(",") === b[place].join(","));
 
+/** 평점 상승 방식에서 칸 위에 보이는 안내 */
+const RATING_RISE_AUTO_NOTICE = "평점 상승 순위로 정했어요";
+const RATING_RISE_OVERRIDDEN_NOTICE = "관리자가 고친 순위예요";
+
 /**
  * 끝난 대회 세션의 최종 순위 칸. 1~3위마다 세션 참여자 중 여러 명을 고르고(한 사람은 한 순위),
  * 저장하면 세 줄을 통째로 바꾼다. 고른 순서가 저장되어 첫 사람이 대표다.
+ * 평점 상승 방식이면 서버가 정한 자동 순위로 시작하고, 저장하면 관리자가 고친 순위가 된다.
+ * 고친 순위는 같은 방식을 다시 PATCH해 자동 순위로 되돌린다.
  */
 export const TournamentPlacementsSection: React.FC<{
   detail: MatchSessionDetail;
@@ -43,6 +53,8 @@ export const TournamentPlacementsSection: React.FC<{
   const [rows, setRows] = useState<PlacementRows>(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [overridden, setOverridden] = useState(!!detail.placementsOverridden);
+  const isRatingRise = detail.placementMethod === "rating_rise";
 
   // 칩 이름은 회원 목록에서 찾고, 없으면 저장된 순위의 이름을 쓴다
   const lookup = useMemo(() => {
@@ -79,7 +91,27 @@ export const TournamentPlacementsSection: React.FC<{
       const nextRows = toRows(next.placements);
       setSaved(nextRows);
       setRows(nextRows);
+      setOverridden(!!next.placementsOverridden);
       showToast("최종 순위를 저장했어요");
+    } catch (err) {
+      reportMutationError(err, setError, showToast);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRevert = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      // 같은 방식을 보내면 서버가 관리자 정정을 풀고 자동 순위로 돌아간다
+      await updateSession(detail.id, { placementMethod: "rating_rise" });
+      const next = await fetchSessionDetail(detail.id);
+      const nextRows = toRows(next.placements);
+      setSaved(nextRows);
+      setRows(nextRows);
+      setOverridden(!!next.placementsOverridden);
+      showToast("평점 상승 순위로 되돌렸어요");
     } catch (err) {
       reportMutationError(err, setError, showToast);
     } finally {
@@ -89,6 +121,23 @@ export const TournamentPlacementsSection: React.FC<{
 
   return (
     <PanelSection title="최종 순위">
+      {isRatingRise && (
+        <div className="mb-3 flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-pk-13 text-pk-sub">
+            {overridden ? RATING_RISE_OVERRIDDEN_NOTICE : RATING_RISE_AUTO_NOTICE}
+          </p>
+          {overridden && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={() => void handleRevert()}
+            >
+              평점 상승 순위로 되돌리기
+            </Button>
+          )}
+        </div>
+      )}
       <ul className="space-y-3">
         {TOURNAMENT_PLACES.map((place) => {
           const ids = rows[place];
