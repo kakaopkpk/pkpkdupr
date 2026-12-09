@@ -3,20 +3,21 @@ import type { SessionPlayerReport } from "@pkpkdupr/shared/ranking";
 import type { TournamentPlacement } from "@pkpkdupr/shared/tournament";
 import { SessionBlueCard } from "@/components/session/SessionBlueCard";
 import { formatSessionTimePlace } from "@/components/session/sessionTimeLabel";
-import { TeamAvatars } from "@/components/ui/PlayerAvatar";
 import { RankBadge } from "@/components/ui/RankBadge";
 import { cx } from "@/components/ui/cx";
 import { formatRatingDelta } from "@/lib/format";
 import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
+import { getDeepDeltaClassName, getRatingRiseRanking } from "@/lib/tournament";
+import {
+  DeepRankRow,
+  DeepRatingDelta,
+  RatingRiseMineRow,
+  dividerClassName,
+} from "./TournamentRatingRiseSection";
 
 const MAX_UNIT_AVATARS = 4;
 /** 이 인원까지는 이름을 모두 나열하고, 넘으면 "대표 외 N명" */
 const MAX_LISTED_UNIT_NAMES = 2;
-const UNIT_AVATAR_SIZE = 24;
-const DEEP_RING_COLOR = "var(--color-pk-deep)";
-
-/** 카드 안 구분선(흰색 14%) */
-const dividerClassName = "border-t border-white/[0.14]";
 
 /** 참가 단위 이름: 1명 아이디, 2명 "a · b", 3명 이상 "대표 외 N명"(대표는 첫 사람) */
 export const formatPlacementUnitName = (
@@ -31,36 +32,36 @@ export const formatPlacementUnitName = (
 const formatRecord = (record: { wins: number; losses: number }) =>
   `${record.wins}승 ${record.losses}패`;
 
-/** 남색 바탕 위 평점 변화 색. 상승·하락은 연한 초록·코랄, 0은 흐린 흰색 */
-const getDeepDeltaClassName = (delta: number) => {
-  // formatRatingDelta와 같이 소수 셋째 자리에서 0이 되는 값은 보합으로 본다
-  const rounded = Math.round(delta * 1000) / 1000;
-  if (rounded > 0) return "text-pk-up-on-deep";
-  if (rounded < 0) return "text-pk-down-on-deep";
-  return "text-white/70";
-};
-
-/** 순위 한 줄. 인원과 상관없이 줄 높이가 같다 */
-const PlacementRow: React.FC<{ placement: TournamentPlacement }> = ({
-  placement,
-}) => (
-  <li className="flex h-8 items-center gap-2.5">
-    <RankBadge rank={placement.place} />
-    <TeamAvatars
-      players={placement.players.slice(0, MAX_UNIT_AVATARS)}
-      size={UNIT_AVATAR_SIZE}
-      ringColor={DEEP_RING_COLOR}
-    />
-    <span className="min-w-0 flex-1 truncate text-pk-15 font-bold">
-      {formatPlacementUnitName(placement.players)}
-    </span>
-    {placement.record ? (
+/**
+ * 순위 한 줄. 인원과 상관없이 줄 높이가 같다.
+ * 오른쪽은 관리자 입력 방식이면 승패, 평점 상승 방식이면 상승폭(ratingDelta, 없으면 비움)이다
+ */
+const PlacementRow: React.FC<{
+  placement: TournamentPlacement;
+  ratingDelta?: number;
+  isRatingRise: boolean;
+  isMine: boolean;
+}> = ({ placement, ratingDelta, isRatingRise, isMine }) => {
+  let trailing: React.ReactNode = null;
+  if (isRatingRise) {
+    if (ratingDelta !== undefined) trailing = <DeepRatingDelta delta={ratingDelta} />;
+  } else if (placement.record) {
+    trailing = (
       <span className="shrink-0 text-pk-13 font-bold text-white/85 tabular-nums">
         {formatRecord(placement.record)}
       </span>
-    ) : null}
-  </li>
-);
+    );
+  }
+  return (
+    <DeepRankRow
+      rank={<RankBadge rank={placement.place} />}
+      players={placement.players.slice(0, MAX_UNIT_AVATARS)}
+      name={formatPlacementUnitName(placement.players)}
+      trailing={trailing}
+      isMine={isMine}
+    />
+  );
+};
 
 /** 내 기록 줄: "내 기록  3승 1패  +0.084". 세션 후 평점이 없으면 승패만 */
 const MineRow: React.FC<{ mine: SessionPlayerReport }> = ({ mine }) => (
@@ -82,14 +83,16 @@ const MineRow: React.FC<{ mine: SessionPlayerReport }> = ({ mine }) => (
 
 /**
  * 끝난 대회 순위 카드. 대회 카드 틀에 D-day 자리 "종료"이고,
- * 참여 줄 아래 구분선 → 1~3위 줄 → 구분선 → 내 기록 줄이다.
- * 순위가 없으면 순위 줄, 안 뛰었으면(mine null) 내 기록 줄을 그 위 구분선과 함께 뺀다.
- * 카드 전체가 하나의 누름 영역(onPress)이다
+ * 참여 줄 아래 구분선 → 1~3위 줄 → 구분선 → 내 줄이다.
+ * - 관리자 입력 방식: 순위 줄 오른쪽은 승패, 내 줄은 "내 기록" 줄(안 뛰었으면 mine null로 뺀다).
+ * - 평점 상승 방식: 순위 줄 오른쪽은 상승폭이고, 내 줄은 ratingRiseRanking의 내 순위·변화다.
+ *   내가 1~3위 줄에 있으면 내 줄 대신 그 줄에 띠를 두르고, 순위에 없으면 내 줄도 띠도 없다.
+ * 순위가 없으면 순위 줄을 그 위 구분선과 함께 뺀다. 카드 전체가 하나의 누름 영역(onPress)이다
  */
 export const TournamentRankCard: React.FC<{
-  /** 끝난 대회 세션. placements·participants를 쓴다 */
+  /** 끝난 대회 세션. placements·participants·ratingRiseRanking을 쓴다 */
   session: MatchSessionDetailInfo;
-  /** 이 세션 내 기록(세션 리포트 players의 내 줄과 같음). 안 뛰었으면 null */
+  /** 이 세션 내 기록(세션 리포트 players의 내 줄과 같음). 안 뛰었거나 내 줄을 두지 않는 곳(세션 상세)은 null */
   mine: SessionPlayerReport | null;
   /** 카드를 누르면. 세션 상세 열기 */
   onPress?: () => void;
@@ -99,6 +102,27 @@ export const TournamentRankCard: React.FC<{
   const placements = [...(session.placements ?? [])].sort(
     (a, b) => a.place - b.place,
   );
+  const ratingRiseRanking = getRatingRiseRanking(session);
+  const isRatingRise = ratingRiseRanking !== null;
+  const mineId = mine?.player.id;
+  const mineRiseEntry =
+    isRatingRise && mineId
+      ? ratingRiseRanking.find((entry) => entry.player.id === mineId)
+      : undefined;
+  const isMineInPlacements = mineRiseEntry
+    ? placements.some((placement) =>
+        placement.players.some((player) => player.id === mineRiseEntry.player.id),
+      )
+    : false;
+
+  // 평점 상승 방식 순위 줄의 상승폭: 1명 단위이고 순위에 있을 때만
+  const getPlacementDelta = (placement: TournamentPlacement) => {
+    if (!ratingRiseRanking || placement.players.length !== 1) return undefined;
+    const playerId = placement.players[0].id;
+    return ratingRiseRanking.find((entry) => entry.player.id === playerId)
+      ?.ratingDelta;
+  };
+
   return (
     <SessionBlueCard
       session={session}
@@ -114,11 +138,24 @@ export const TournamentRankCard: React.FC<{
           className={cx(dividerClassName, "flex flex-col gap-1.5 pt-4")}
         >
           {placements.map((placement) => (
-            <PlacementRow key={placement.place} placement={placement} />
+            <PlacementRow
+              key={placement.place}
+              placement={placement}
+              ratingDelta={getPlacementDelta(placement)}
+              isRatingRise={isRatingRise}
+              isMine={
+                isMineInPlacements &&
+                placement.players.some((player) => player.id === mineId)
+              }
+            />
           ))}
         </ol>
       ) : null}
-      {mine ? (
+      {isRatingRise ? (
+        mineRiseEntry && !isMineInPlacements ? (
+          <RatingRiseMineRow entry={mineRiseEntry} />
+        ) : null
+      ) : mine ? (
         <div className={cx(dividerClassName, "pt-4")}>
           <MineRow mine={mine} />
         </div>

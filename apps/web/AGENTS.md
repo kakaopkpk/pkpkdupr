@@ -88,6 +88,7 @@
       - 진행 중 일반 세션이면 추천 매칭 아래 "경기 기록" 섹션(세션의 끝난 경기, 제목 줄 오른쪽 전체/내 경기 전환 `ui/MatchFilterControl`)을 둔다.
       - 진행 중 세션이 대회 세션이면 진행 화면이 대회 카드(`LiveSessionCard`) → "내 경기" 섹션 → 라운드별 대진(`TournamentBracketSection`, `showFilter` false)이다.
         - 세션 지배자·"진행 중" 섹션·추천 매칭·"경기 기록"은 없고, 남의 진행 중 경기는 대진 안 제자리에만 있다.
+        - 평점 상승 방식 대회면 대회 카드 children(참여자 줄 아래)에 `tournament/TournamentRatingRiseSection`(`useLiveSession().liveSession`, 나 = 로그인 회원)을 둔다.
         - "내 경기"는 내 진행 중 경기(대진 밖 경기여도)면 `MyLiveMatchCard`(대진 경기면 판 아래 줄 앞에 라운드)다.
         - 내 진행 중 경기가 없으면 내 다음 대진 경기(`findMyNextBracketMatch`)를 `MyNextBracketMatchCard`(모서리 칩 "다음 경기", 랠리·경과 시간 없음, "경기 시작" → `startScheduledMatch` → 경기 무효화)로 보인다. 4xx 문구는 카드 아래, 네트워크 오류는 `showSaveFailure`다.
         - 둘 다 없으면 섹션이 없다.
@@ -133,6 +134,7 @@
       - 머리는 글자가 아니라 카드다(불러오는 중 스켈레톤도 카드 자리).
       - 끝나기 전: 일정 탭 `UpcomingSessionCard`(참여자 시트·참여 버튼) → 대회면 `TournamentBracketSection`, 아니면 "경기" 섹션(빈 상태 "아직 경기가 없어요"). 참여자 목록 섹션은 없다.
         - 진행 중(`useLiveSession().liveSession?.id`가 이 세션)이면 D-day 대신 LIVE다. 대회도 진행 중에 모양이 같다.
+        - 진행 중 평점 상승 방식 대회면 `UpcomingSessionCard`의 `aboveControls`(참여 버튼 바로 위)에 상세 응답 세션으로 `TournamentRatingRiseSection`(`beforeButton`)을 둔다.
         - 진행 중 일반 세션이면 카드와 "경기" 사이에 홈과 같은 `LiveSessionHighlightCard`(데이터도 홈과 같은 `home/useLiveSessionHighlight`)를 둔다.
         - 메타 줄은 홈 다음 세션 카드와 같은 `getSessionMetaLabel`(미래면 날짜까지).
       - 끝난 대회: `TournamentRankCard`(카드는 누를 수 없고 참여 줄은 읽기 전용 참여자 시트) → 세션 지배자(`TopRiserCard`)·내 평점(`LastSessionMeCard`)·하이라이트·평점 변화 → `TournamentBracketSection`.
@@ -185,10 +187,15 @@
   - `tournament/`: 대회 대진·순위 조각. 세션 상세·홈·일정 탭이 같이 쓴다.
     - `TournamentBracketSection`: "대진" 섹션. 라운드마다 흰 카드(첫 줄 라운드 이름), 제목 줄 오른쪽 전체/내 경기 전환(`showFilter`).
     - `BracketMatchRow`: 끝난 경기는 `MatchRow` 그대로, 예정·진행 중은 `home/TeamBlock`의 `TeamsVersusWithAverages` 줄 모양(위 팀 평균, 아래 vs, 추천 매칭 결과 판과 별개). 진행 중은 오른쪽 앰버 점 + "진행 중".
-    - `TournamentRankCard`: 끝난 대회 순위 카드. 대회 카드 틀(D-day 자리 "종료", 참여 줄은 `onOpenParticipants`가 있을 때만(세션 상세) 누를 수 있음)에 구분선(흰색 14%) → 1~3위 줄 → 구분선 → 내 기록 줄.
-      - 순위 줄은 금·은·동 원 + 참가 단위 아바타(최대 4개)·이름(1명 아이디, 2명 "a · b", 3명 이상 "대표 외 N명") + 오른쪽 승패(`record`가 있을 때만)이고, 줄 높이는 같다.
-      - 내 기록 줄은 "내 기록" + 승패 + 평점 변화(`pk-up-on-deep`·`pk-down-on-deep`, 0은 흐린 흰색, 세션 후 평점이 없으면 승패만).
-      - 순위가 없으면 순위 줄, `mine`이 없으면 내 기록 줄을 그 위 구분선과 함께 뺀다. 카드 전체가 `onPress` 하나다.
+    - `TournamentRatingRiseSection`: 평점 상승 방식 대회 LIVE 영역(홈 대회 카드·세션 상세 LIVE 머리). 모양은 `docs/design.md` "대회 세션"의 평점 상승 영역.
+      - 세션 응답 `ratingRiseRanking`만 쓰고 다시 정렬·계산하지 않는다. 앞 3줄이 1~3위이고, 나는 `currentPlayerId`로 찾는다.
+      - 관리자 입력 방식·대회 아님·순위가 비면 null이다.
+      - 순위 한 줄 `DeepRankRow`·내 줄 `RatingRiseMineRow`를 export해 `TournamentRankCard`가 같이 쓴다. 남색 위 변화 색 `getDeepDeltaClassName`·평점 상승 순위 고르기 `getRatingRiseRanking`은 `lib/tournament.ts`에 있다.
+    - `TournamentRankCard`: 끝난 대회 순위 카드. 대회 카드 틀(D-day 자리 "종료", 참여 줄은 `onOpenParticipants`가 있을 때만(세션 상세) 누를 수 있음)에 구분선(흰색 14%) → 1~3위 줄(`placements`) → 구분선 → 내 줄.
+      - 순위 줄은 금·은·동 원 + 참가 단위 아바타(최대 4개)·이름(1명 아이디, 2명 "a · b", 3명 이상 "대표 외 N명") + 오른쪽이고, 줄 높이는 같다.
+      - 관리자 입력 방식: 오른쪽은 승패(`record`가 있을 때만), 내 줄은 "내 기록" + 승패 + 평점 변화(`pk-up-on-deep`·`pk-down-on-deep`, 0은 흐린 흰색, 세션 후 평점이 없으면 승패만).
+      - 평점 상승 방식: 오른쪽은 1명 단위이고 `ratingRiseRanking`에 있으면 그 `ratingDelta`(아니면 비움). 내 줄은 `mine`이 있을 때 `ratingRiseRanking`의 내 순위·변화 줄이고, 내가 1~3위 줄에 있으면 내 줄 대신 그 줄에 띠, 순위에 없으면 둘 다 없다.
+      - 순위가 없으면 순위 줄, `mine`이 없으면 내 줄을 그 위 구분선과 함께 뺀다(세션 상세는 `mine={null}`). 카드 전체가 `onPress` 하나다.
     - 묶기·라운드 이름·내 다음 경기·팀 평균은 `lib/tournament.ts`.
   - `ui/`: 새 디자인 공통 컴포넌트. 새 화면은 여기 것을 먼저 씁니다.
     - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)

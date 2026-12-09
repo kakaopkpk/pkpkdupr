@@ -22,6 +22,7 @@ import ParticipantsSheet from "@/components/session/ParticipantsSheet";
 import { LiveSessionCard } from "@/components/session/SessionBlueCard";
 import { useSessionParticipation } from "@/components/session/useSessionParticipation";
 import { TournamentBracketSection } from "@/components/tournament/TournamentBracketSection";
+import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { getErrorMessage } from "@/components/session/saveError";
 import { isNetworkError } from "@/lib/errors";
 import { startScheduledMatch } from "@/lib/matches";
@@ -435,7 +436,12 @@ const Home: React.FC = () => {
         session={session}
         onOpenParticipants={() => openParticipants(session, busyPlayerIds)}
         onPress={() => openSessionReport(session.id)}
-      />
+      >
+        <TournamentRatingRiseSection
+          session={session}
+          currentPlayerId={playerId}
+        />
+      </LiveSessionCard>
       {renderTournamentMyMatch()}
       <TournamentBracketSection
         matches={live.matches}
