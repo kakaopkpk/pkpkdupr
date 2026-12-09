@@ -11,9 +11,9 @@ const RatingsPage: React.FC = () => {
   return (
     <>
       <PageHeader title="평점" />
-      <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-5">
-        <AchievementHoldersCard reloadKey={reloadKey} />
+      <div className="grid max-w-[780px] grid-cols-2 items-start gap-5">
         <RecalculateCard onRecalculated={reload} />
+        <AchievementHoldersCard reloadKey={reloadKey} />
       </div>
     </>
   );
