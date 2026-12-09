@@ -1,6 +1,10 @@
+import type { CompletedMatchOutcome } from "@pkpkdupr/db";
 import type { ManagedMatchSession } from "@pkpkdupr/shared/match";
-import type { Player } from "@pkpkdupr/shared/player";
-import type { TournamentPlacement } from "@pkpkdupr/shared/tournament";
+import type { Player, PlayerRatingChangeLog } from "@pkpkdupr/shared/player";
+import type {
+  TournamentPlacement,
+  TournamentRecordMatch,
+} from "@pkpkdupr/shared/tournament";
 import request from "supertest";
 import {
   afterEach,
@@ -271,6 +275,18 @@ describe("대회 최종 순위", () => {
       });
     });
 
+    it("관리자 입력 방식이면 평점 상승 순위를 싣지 않고 랭킹 원천을 읽지 않는다", async () => {
+      const getAllRatingChangeLogs = vi.spyOn(
+        MatchRepository.prototype,
+        "getAllRatingChangeLogs",
+      );
+
+      const response = await getDetail();
+
+      expect(response.body).not.toHaveProperty("ratingRiseRanking");
+      expect(getAllRatingChangeLogs).not.toHaveBeenCalled();
+    });
+
     it("대회가 아닌 세션은 placements를 생략하고 순위를 읽지 않는다", async () => {
       sessions = [makeSession({ kind: "custom", placementMethod: "rating_rise" })];
 
@@ -281,6 +297,190 @@ describe("대회 최종 순위", () => {
       expect(response.body).not.toHaveProperty("placementMethod");
       expect(response.body).not.toHaveProperty("placementsOverridden");
       expect(findTournamentPlacements).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("평점 상승 방식", () => {
+    // 2026-11-21 대회(09:00~17:00 KST, 끝 시각은 자동 완료 18:00 KST)
+    const ratedA = { ...playerA, duprRating: { singles: null, doubles: 3.6 } };
+    const ratedB = { ...playerB, duprRating: { singles: null, doubles: 3.5 } };
+    const ratedMember = { ...member, duprRating: { singles: null, doubles: 3.25 } };
+    const ratedOutsider = {
+      ...outsider,
+      duprRating: { singles: null, doubles: 3.15 },
+    };
+    const firstAt = new Date("2026-11-21T10:00:00+09:00");
+    const secondAt = new Date("2026-11-21T11:00:00+09:00");
+    const roundMatch: CompletedMatchOutcome = {
+      id: "Mround01",
+      type: "unrestricted-doubles",
+      sessionId: "Stourney",
+      matchStartsAt: firstAt,
+      completedAt: firstAt,
+      teamPlayerIds: [
+        [playerA.id, playerB.id],
+        [member.id, outsider.id],
+      ],
+      scores: [{ scoreA: 11, scoreB: 6 }],
+      ratingExcluded: false,
+      tournamentSession: true,
+    };
+    // 라운드 없는 게스트 경기도 승수·득실점에 센다(평점은 미반영)
+    const guestMatch: CompletedMatchOutcome = {
+      ...roundMatch,
+      id: "Mguest01",
+      matchStartsAt: secondAt,
+      completedAt: secondAt,
+      teamPlayerIds: [
+        [playerA.id, guest.id],
+        [playerB.id, member.id],
+      ],
+      scores: [{ scoreA: 9, scoreB: 11 }],
+      ratingExcluded: true,
+    };
+    const makeLog = (
+      playerId: string,
+      previous: number,
+      next: number,
+    ): PlayerRatingChangeLog => ({
+      id: `log-${playerId}`,
+      playerId,
+      source: "match_completed",
+      sourceLogId: `match-completed-${roundMatch.id}-${firstAt.getTime()}`,
+      previousRating: { singles: 3.5, doubles: previous },
+      nextRating: { singles: 3.5, doubles: next },
+      delta: { singles: 0, doubles: next - previous },
+      createdAt: firstAt,
+    });
+    const roundRecordMatch: TournamentRecordMatch = {
+      status: "completed",
+      round: 1,
+      teams: roundMatch.teamPlayerIds.map((team) => ({
+        players: team.map((id) => ({ id })),
+      })),
+      scores: roundMatch.scores,
+    };
+    let findCompletedRoundMatchesBySession: MockInstance<
+      MatchRepository["findCompletedRoundMatchesBySession"]
+    >;
+
+    const getDetail = () =>
+      request(app)
+        .get("/api/match-sessions/Stourney")
+        .set("Authorization", "Bearer token");
+
+    const rankingRows = (body: {
+      ratingRiseRanking: {
+        rank: number;
+        player: { id: string };
+        ratingDelta: number;
+        wins: number;
+        pointDiff: number;
+      }[];
+    }) =>
+      body.ratingRiseRanking.map((entry) => [
+        entry.rank,
+        entry.player.id,
+        entry.ratingDelta,
+        entry.wins,
+        entry.pointDiff,
+      ]);
+
+    const expectedRanking = [
+      [1, playerB.id, 0.1, 2, 7],
+      [2, playerA.id, 0.1, 1, 3],
+      [3, member.id, -0.05, 1, -3],
+      [4, outsider.id, -0.05, 0, -5],
+    ];
+
+    beforeEach(() => {
+      authenticate.mockResolvedValue(asSession(member, false));
+      sessions = [makeSession({ placementMethod: "rating_rise" })];
+      vi.spyOn(AuthService.prototype, "getAllPlayers").mockResolvedValue([
+        admin,
+        ratedMember,
+        ratedA,
+        ratedB,
+        guest,
+        ratedOutsider,
+      ]);
+      vi.spyOn(
+        MatchRepository.prototype,
+        "getAllRatingChangeLogs",
+      ).mockResolvedValue([
+        makeLog(playerA.id, 3.5, 3.6),
+        makeLog(playerB.id, 3.4, 3.5),
+        makeLog(member.id, 3.3, 3.25),
+        makeLog(outsider.id, 3.2, 3.15),
+      ]);
+      vi.spyOn(
+        MatchRepository.prototype,
+        "findCompletedMatchOutcomes",
+      ).mockResolvedValue([roundMatch, guestMatch]);
+      findCompletedRoundMatchesBySession = vi
+        .spyOn(MatchRepository.prototype, "findCompletedRoundMatchesBySession")
+        .mockResolvedValue(new Map([["Stourney", [roundRecordMatch]]]));
+    });
+
+    it("끝난 뒤 정정이 없으면 평점 상승 1~3위를 1명 단위 최종 순위로 싣는다", async () => {
+      const response = await getDetail();
+
+      expect(response.status).toBe(200);
+      expect(rankingRows(response.body)).toEqual(expectedRanking);
+      expect(response.body.placements).toEqual([
+        {
+          place: 1,
+          players: [{ id: playerB.id, username: playerB.username }],
+          record: { wins: 1, losses: 0 },
+        },
+        {
+          place: 2,
+          players: [{ id: playerA.id, username: playerA.username }],
+          record: { wins: 1, losses: 0 },
+        },
+        {
+          place: 3,
+          players: [{ id: member.id, username: member.username }],
+          record: { wins: 0, losses: 1 },
+        },
+      ]);
+      expect(findTournamentPlacements).not.toHaveBeenCalledWith(["Stourney"]);
+      expect(findCompletedRoundMatchesBySession).toHaveBeenCalledWith([
+        "Stourney",
+      ]);
+    });
+
+    it("끝나기 전에는 최종 순위가 비고 평점 상승 순위는 그대로 싣는다", async () => {
+      vi.setSystemTime(new Date("2026-11-21T17:30:00+09:00"));
+
+      const response = await getDetail();
+
+      expect(response.body.placements).toEqual([]);
+      expect(rankingRows(response.body)).toEqual(expectedRanking);
+    });
+
+    it("관리자가 정정했으면 저장한 순위를 싣고 평점 상승 순위는 계속 계산한다", async () => {
+      sessions = [
+        makeSession({ placementMethod: "rating_rise", placementsOverridden: true }),
+      ];
+
+      const response = await getDetail();
+
+      expect(findTournamentPlacements).toHaveBeenCalledWith(["Stourney"]);
+      expect(response.body.placements).toEqual(storedPlacements);
+      expect(rankingRows(response.body)).toEqual(expectedRanking);
+    });
+
+    it("완료 경기가 없으면 평점 상승 순위와 최종 순위가 빈 배열이다", async () => {
+      vi.spyOn(
+        MatchRepository.prototype,
+        "findCompletedMatchOutcomes",
+      ).mockResolvedValue([]);
+
+      const response = await getDetail();
+
+      expect(response.body.ratingRiseRanking).toEqual([]);
+      expect(response.body.placements).toEqual([]);
     });
   });
 });

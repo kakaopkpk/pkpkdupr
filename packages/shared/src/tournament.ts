@@ -29,10 +29,13 @@ export interface TournamentUnitRecord {
   losses: number;
 }
 
-/** 대회 최종 순위 한 칸. 관리자가 직접 정한다 */
+/**
+ * 대회 최종 순위 한 칸. 관리자 입력 방식이거나 관리자가 정정했으면 저장한 순위이고,
+ * 평점 상승 방식이면 세션이 끝난 뒤 평점 상승 1~3위(1명 단위)다
+ */
 export interface TournamentPlacement {
   place: TournamentPlace;
-  /** 참가 단위(1명·2명·팀). 관리자가 고른 순서이고 첫 사람이 대표 */
+  /** 참가 단위(1명·2명·팀). 저장한 순위는 관리자가 고른 순서이고 첫 사람이 대표 */
   players: MatchSessionParticipant[];
   /** 라운드 있는 완료 경기에서 이 단위의 승패를 셀 수 있을 때만. 셀 경기가 없으면 null */
   record: TournamentUnitRecord | null;
@@ -84,3 +87,42 @@ export const countTournamentUnitRecord = (
   }
   return record.wins + record.losses > 0 ? record : null;
 };
+
+/** 평점 상승 순위 계산 입력: 대회 세션 완료 경기를 1경기 이상 한 대상 회원 한 명 */
+export interface TournamentRatingRiseCandidate {
+  player: MatchSessionParticipant;
+  /** 세션 리포트 SessionPlayerReport.ratingDelta와 같은 값(복식, 소수 셋째 자리) */
+  ratingDelta: number;
+  /** 그 세션 완료 경기 승수(세션 리포트 wins와 같다) */
+  wins: number;
+  /** 그 세션 완료 경기의 (내 팀 점수 합 − 상대 팀 점수 합) */
+  pointDiff: number;
+}
+
+/** 평점 상승 순위 한 줄 */
+export interface TournamentRatingRiseEntry extends TournamentRatingRiseCandidate {
+  /** 1부터 빈틈없이 매긴다. 공동 순위는 없다 */
+  rank: number;
+}
+
+/**
+ * 문자열 `<` 비교(UTF-16 코드 유닛 순). localeCompare를 쓰지 않아 런타임 로캘과 상관없이 같은 순서다.
+ * 아이디·id는 BMP 문자라 코드 포인트 순과 같다.
+ */
+const compareCodePoints = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/** 평점 변화 내림차순 → 승수 내림차순 → 득실점 내림차순 → username 오름차순(코드 포인트) → id 오름차순 */
+export const rankTournamentRatingRise = (
+  candidates: readonly TournamentRatingRiseCandidate[],
+): TournamentRatingRiseEntry[] =>
+  [...candidates]
+    .sort(
+      (left, right) =>
+        right.ratingDelta - left.ratingDelta ||
+        right.wins - left.wins ||
+        right.pointDiff - left.pointDiff ||
+        compareCodePoints(left.player.username, right.player.username) ||
+        compareCodePoints(left.player.id, right.player.id),
+    )
+    .map((candidate, index) => ({ ...candidate, rank: index + 1 }));

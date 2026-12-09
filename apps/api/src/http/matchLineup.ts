@@ -25,7 +25,11 @@ import {
 import type { Player } from "@pkpkdupr/shared/player";
 import { MatchRepositoryError } from "../repositories/MatchRepository";
 import { buildSpecialMatchCandidatePlayers } from "../services/SpecialMatchService";
-import { authService, matchRepository } from "../appContext";
+import {
+  authService,
+  loadRankingContext,
+  matchRepository,
+} from "../appContext";
 import {
   buildMatchTeamsFromRequests,
   inferMatchTypeFromTeams,
@@ -33,7 +37,6 @@ import {
   validateCreateMatchTeams,
   type MatchTeamRequest,
 } from "./matchTeams";
-import { loadRankingContext } from "./rankingRequests";
 
 /** 경기 기록·수정 요청 검증 실패. status로 400·403을 구분한다. */
 export class MatchRecordRequestError extends Error {

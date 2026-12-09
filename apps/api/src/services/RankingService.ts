@@ -46,9 +46,16 @@ import type {
 } from "@pkpkdupr/shared/ranking";
 import {
   getEmptySessionExpiresAt,
+  getSessionEndsAt,
   toKstDateKey,
   type MatchSessionKind,
 } from "@pkpkdupr/shared/session";
+import {
+  rankTournamentRatingRise,
+  type TournamentPlacementMethod,
+  type TournamentRatingRiseCandidate,
+  type TournamentRatingRiseEntry,
+} from "@pkpkdupr/shared/tournament";
 import { computeCurrentWinStreaks } from "@pkpkdupr/shared/streak";
 
 /**
@@ -98,8 +105,15 @@ export interface RankingSession {
   participantIds: string[];
   /** 이 세션에 보낸 칭찬(칭찬 후보 칭찬 수·칭찬 업적). 없으면 칭찬이 없는 것으로 본다 */
   praises?: readonly SessionPraiseRecord[];
-  /** 대회 최종 순위에 든 선수(순위 업적). 대회 세션만 쓰고, 없으면 순위가 없는 것으로 본다 */
+  /**
+   * 저장한 대회 최종 순위에 든 선수(순위 업적). 대회 세션만 쓰고, 없으면 순위가 없는 것으로 본다.
+   * 평점 상승 방식이고 정정이 없으면 쓰지 않는다(`resolveAutoTournamentPlacements`)
+   */
   placements?: readonly { playerId: string; place: number }[];
+  /** 대회 순위 방식. 없으면 관리자 입력(manual)으로 본다 */
+  placementMethod?: TournamentPlacementMethod;
+  /** 관리자가 순위를 직접 저장했으면 true. 없으면 정정이 없는 것으로 본다 */
+  placementsOverridden?: boolean;
 }
 
 export type RankingSourcePlayer = Pick<
@@ -576,7 +590,7 @@ const compareSessionPlayerReports = (
  */
 const buildSessionPlayerStats = (
   context: RankingContext,
-  session: RankingSession,
+  session: Pick<RankingSession, "date">,
   sessionMatches: RankingMatch[],
 ): {
   before: RankingPoint;
@@ -671,6 +685,90 @@ export const buildSessionPlayerReports = (
 export const pickTopRiser = <T extends SessionPlayerStats>(players: T[]): T | null =>
   players[0] && players[0].ratingDelta > 0 ? players[0] : null;
 
+/** 그 회원이 뛴 경기마다 (내 팀 점수 합 − 상대 팀 점수 합)을 더한다 */
+const sumPointDiff = (matches: readonly RankingMatch[], playerId: string) =>
+  matches.reduce((total, match) => {
+    const teamIndex = match.teamPlayerIds.findIndex((team) =>
+      team.includes(playerId),
+    );
+    if (teamIndex < 0) return total;
+    const diff = match.scores.reduce(
+      (sum, score) => sum + score.scoreA - score.scoreB,
+      0,
+    );
+    return total + (teamIndex === 0 ? diff : -diff);
+  }, 0);
+
+/**
+ * 대회 평점 상승 순위. 그 세션 완료 경기(라운드 없는 경기·게스트가 낀 경기 포함) 전부로 센다.
+ * ratingDelta·wins는 세션 리포트(`buildSessionPlayerStats`)와 같은 값이다.
+ * 게스트와 세션 뒤에도 복식 평점이 없는 회원(ratingAfter null)은 빼고, 비활성 회원은 넣는다.
+ * 완료 경기가 없거나 대상이 없으면 빈 배열이다.
+ */
+export const buildTournamentRatingRiseRanking = (
+  context: RankingContext,
+  session: Pick<RankingSession, "date">,
+  sessionMatches: RankingMatch[],
+): TournamentRatingRiseEntry[] => {
+  const stats = buildSessionPlayerStats(context, session, sessionMatches);
+  if (!stats) return [];
+  const candidates = stats.players.flatMap(
+    (report): TournamentRatingRiseCandidate[] => {
+      if (report.ratingAfter == null) return [];
+      if (context.playersById.get(report.player.id)?.isGuest) return [];
+      return [
+        {
+          player: report.player,
+          ratingDelta: report.ratingDelta,
+          wins: report.wins,
+          pointDiff: sumPointDiff(sessionMatches, report.player.id),
+        },
+      ];
+    },
+  );
+  return rankTournamentRatingRise(candidates);
+};
+
+/** 자동 순위 판정에 쓰는 세션 정보 */
+export type TournamentPlacementSession = Pick<
+  RankingSession,
+  | "kind"
+  | "date"
+  | "startTime"
+  | "endTime"
+  | "completedAt"
+  | "placementMethod"
+  | "placementsOverridden"
+>;
+
+/** 자동 순위로 세는 순위 수(1~3위) */
+const AUTO_TOURNAMENT_PLACEMENT_COUNT = 3;
+
+/**
+ * 대회 최종 순위를 저장값 대신 평점 상승 순위로 정할 때 그 순위 줄(1명 단위, place = rank)을 돌려준다.
+ * 세션 응답 placements와 순위 업적이 이 함수 하나로 정한다.
+ * - 관리자 입력 방식이거나 관리자가 정정했으면 null(저장한 순위를 쓴다). 대회가 아닌 세션도 null이다.
+ * - 평점 상승 방식이고 정정이 없으면 세션이 끝난 뒤(`getSessionEndsAt` ≤ now) 순위 앞 1~3위, 끝나기 전이면 빈 배열이다.
+ * getRanking은 끝난 세션에서만 부른다.
+ */
+export const resolveAutoTournamentPlacements = (
+  session: TournamentPlacementSession,
+  now: Date,
+  getRanking: () => readonly TournamentRatingRiseEntry[],
+): TournamentRatingRiseEntry[] | null => {
+  if (
+    session.kind !== "tournament" ||
+    session.placementMethod !== "rating_rise" ||
+    session.placementsOverridden
+  ) {
+    return null;
+  }
+  if (getSessionEndsAt(session.kind, session.date, session) > now) return [];
+  return getRanking().filter(
+    (entry) => entry.rank <= AUTO_TOURNAMENT_PLACEMENT_COUNT,
+  );
+};
+
 /**
  * 만료된 세션(`getEmptySessionExpiresAt` ≤ now)과 그 세션들의 지배자를 모은다.
  * 진행 중이거나 오늘 아직 끝나지 않은 세션은 무패 여부·지배자가 바뀔 수 있어 넣지 않는다.
@@ -697,7 +795,12 @@ export const findEndedSessions = (
   }
   return Object.assign(endedSessions, {
     praisedSessionsByPlayerId: findPraisedSessions(matchesBySession, sessions),
-    placedSessionsByPlayerId: findPlacedSessions(matchesBySession, sessions),
+    placedSessionsByPlayerId: findPlacedSessions(
+      context,
+      matchesBySession,
+      sessions,
+      now,
+    ),
     rulesGuideCompletedAtByPlayerId: findRulesGuideCompletions(context),
   });
 };
@@ -732,20 +835,31 @@ const findLastSessionMatch = (
 
 /**
  * 순위 업적 입력: 회원별 대회 최종 순위에 든 대회. 지금 대회 세션인 세션의 순위만 센다(종류가 바뀌어 남은 행은 뺀다).
+ * 순위는 세션 응답 placements와 같은 판정(`resolveAutoTournamentPlacements`)으로 정한다.
+ * 저장한 순위는 세션 만료 여부를 보지 않고, 평점 상승 자동 순위는 세션이 끝난 뒤에만 센다.
  * 받은 시각은 그 대회에서 그 회원의 마지막 완료 경기 시각이고, 그 대회에서 경기를 하지 않은 회원은 세지 않는다.
  */
 const findPlacedSessions = (
+  context: RankingContext,
   matchesBySession: ReadonlyMap<string, RankingMatch[]>,
   sessions: RankingSession[],
+  now: Date,
 ): Map<string, PlacedSession[]> => {
   const result = new Map<string, PlacedSession[]>();
-  const placedTournaments = sessions.filter(
-    (session) => session.kind === "tournament" && session.placements?.length,
-  );
-  if (placedTournaments.length === 0) return result;
-  for (const session of placedTournaments) {
+  for (const session of sessions) {
+    if (session.kind !== "tournament") continue;
     const sessionMatches = matchesBySession.get(session.id) ?? [];
-    for (const { playerId, place } of session.placements ?? []) {
+    const autoPlacements = resolveAutoTournamentPlacements(session, now, () =>
+      buildTournamentRatingRiseRanking(context, session, sessionMatches),
+    );
+    const placements =
+      autoPlacements?.map((entry) => ({
+        playerId: entry.player.id,
+        place: entry.rank,
+      })) ??
+      session.placements ??
+      [];
+    for (const { playerId, place } of placements) {
       const lastMatch = findLastSessionMatch(sessionMatches, playerId);
       if (!lastMatch) continue;
       const items = result.get(playerId) ?? [];

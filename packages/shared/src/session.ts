@@ -8,6 +8,7 @@ import type { PublicPlayerDupr } from "./player.js";
 import type {
   TournamentPlacement,
   TournamentPlacementMethod,
+  TournamentRatingRiseEntry,
 } from "./tournament.js";
 
 /** 정기 세션 요일(KST, 0=일요일). 월·목 */
@@ -490,12 +491,21 @@ export interface MatchSessionDetail {
   /** active 회원만 */
   participants: MatchSessionMember[];
   matchCount: number;
-  /** 대회 세션의 최종 순위(순위 오름차순, 입력 전이면 빈 배열). 대회가 아닌 세션은 생략 */
+  /**
+   * 대회 세션의 최종 순위(순위 오름차순). 대회가 아닌 세션은 생략.
+   * - 관리자 입력 방식이거나 관리자가 정정했으면(placementsOverridden) 저장한 순위(입력 전이면 빈 배열).
+   * - 평점 상승 방식이면 세션이 끝난 뒤(getSessionEndsAt ≤ now) ratingRiseRanking 1~3위(1명 단위), 끝나기 전이면 빈 배열
+   */
   placements?: TournamentPlacement[];
   /** 대회 세션의 순위 방식. 대회가 아닌 세션은 생략 */
   placementMethod?: TournamentPlacementMethod;
   /** 대회 세션에서 관리자가 순위를 직접 저장했으면 true. 대회가 아닌 세션은 생략 */
   placementsOverridden?: boolean;
+  /**
+   * 평점 상승 순위(rank 오름차순). 대회 세션이고 placementMethod가 "rating_rise"일 때만 있고, 그 밖에는 생략한다.
+   * 완료 경기가 없거나 대상이 없으면 빈 배열. 세션이 끝난 뒤에도 같은 기준으로 계속 계산한다
+   */
+  ratingRiseRanking?: TournamentRatingRiseEntry[];
 }
 
 /** GET /api/match-sessions/today 응답 */

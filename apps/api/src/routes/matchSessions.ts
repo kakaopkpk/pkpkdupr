@@ -164,7 +164,7 @@ matchSessionsRouter.get("/api/match-sessions/today", async (req, res) => {
       toMatchSessionDetail(session, activePlayersById, now),
     );
     const [sessionsWithPlacements, winStreaks] = await Promise.all([
-      attachTournamentPlacements(details),
+      attachTournamentPlacements(details, now),
       loadPlayerWinStreaks(
         details.flatMap((session) => session.participants),
         "TODAY_SESSIONS",
@@ -209,6 +209,7 @@ matchSessionsRouter.get("/api/match-sessions/upcoming", async (req, res) => {
       sessions.map((session) =>
         toMatchSessionDetail(session, activePlayersById, now),
       ),
+      now,
     );
     // 저장소가 시각 오름차순으로 주므로 날짜 키·정기 여부로만 다시 정렬한다(정렬은 안정적이다).
     details.sort(compareSessionDetailsByDay);
@@ -571,9 +572,10 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/complete", async (req, 
       matchRepository.completeSession(sessionId, now),
       loadActivePlayersById(),
     ]);
-    const [detail] = await attachTournamentPlacements([
-      toMatchSessionDetail(session, activePlayersById, now),
-    ]);
+    const [detail] = await attachTournamentPlacements(
+      [toMatchSessionDetail(session, activePlayersById, now)],
+      now,
+    );
     res.json(detail);
   } catch (err) {
     sendMatchSessionFailure(res, err);

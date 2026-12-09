@@ -23,6 +23,7 @@ import {
   type TournamentPlace,
   type TournamentPlacement,
   type TournamentPlacementMethod,
+  type TournamentRecordMatch,
 } from "@pkpkdupr/shared/tournament";
 import type {
   PlayerRatingChangeLog,
@@ -654,19 +655,9 @@ export class MatchRepository {
     );
     if (!placements.length) return result;
 
-    const placedSessionIds = [
+    const matchesBySession = await this.findCompletedRoundMatchesBySession([
       ...new Set(placements.map((placement) => placement.sessionId)),
-    ];
-    const roundMatches = await this.run(
-      () => db.matches.findCompletedRoundMatches(placedSessionIds),
-      500,
-    );
-    const matchesBySession = new Map<string, typeof roundMatches>();
-    for (const match of roundMatches) {
-      const list = matchesBySession.get(match.sessionId) ?? [];
-      list.push(match);
-      matchesBySession.set(match.sessionId, list);
-    }
+    ]);
     for (const placement of placements) {
       const sessionMatches = matchesBySession.get(placement.sessionId) ?? [];
       const list = result.get(placement.sessionId) ?? [];
@@ -679,6 +670,24 @@ export class MatchRepository {
         ),
       });
       result.set(placement.sessionId, list);
+    }
+    return result;
+  }
+
+  /** 세션별 라운드 있는 완료 경기(대진 승패 `countTournamentUnitRecord` 입력). 경기 없는 세션은 결과에 없다 */
+  async findCompletedRoundMatchesBySession(
+    sessionIds: string[],
+  ): Promise<Map<string, TournamentRecordMatch[]>> {
+    const result = new Map<string, TournamentRecordMatch[]>();
+    if (!sessionIds.length) return result;
+    const roundMatches = await this.run(
+      () => db.matches.findCompletedRoundMatches(sessionIds),
+      500,
+    );
+    for (const match of roundMatches) {
+      const list = result.get(match.sessionId) ?? [];
+      list.push(match);
+      result.set(match.sessionId, list);
     }
     return result;
   }

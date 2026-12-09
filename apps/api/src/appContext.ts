@@ -9,8 +9,22 @@ import {
   type MatchSessionMember,
 } from "@pkpkdupr/shared/session";
 import type { Player } from "@pkpkdupr/shared/player";
+import {
+  countTournamentUnitRecord,
+  type TournamentPlace,
+  type TournamentPlacement,
+  type TournamentRatingRiseEntry,
+  type TournamentRecordMatch,
+} from "@pkpkdupr/shared/tournament";
 import { MatchRepository } from "./repositories/MatchRepository";
 import { AuthService } from "./services/AuthService";
+import {
+  buildTournamentRatingRiseRanking,
+  createRankingContext,
+  groupMatchesBySession,
+  resolveAutoTournamentPlacements,
+  type RankingContext,
+} from "./services/RankingService";
 import { PlayerRatingChartProjectionService } from "./services/PlayerRatingChartProjectionService";
 import { getRuntimeWaitUntil } from "./runtime";
 import {
@@ -105,21 +119,93 @@ export const compareSessionDetailsByDay = (
   a.dateKey.localeCompare(b.dateKey) ||
   Number(b.kind === "regular") - Number(a.kind === "regular");
 
-/** 대회 세션 상세에 최종 순위를 붙인다(입력 전이면 빈 배열). 대회가 아닌 세션은 그대로 둔다 */
+/** 랭킹 계산 원천만(세션 없이). 경기 기록·시작의 특수 매치 판정과 대회 평점 상승 순위가 쓴다 */
+export const loadRankingContext = async () => {
+  const [players, logs, matches] = await Promise.all([
+    authService.getAllPlayers(),
+    matchRepository.getAllRatingChangeLogs(),
+    matchRepository.findCompletedMatchOutcomes(),
+  ]);
+  return createRankingContext(players, logs, matches);
+};
+
+/** 평점 상승 자동 순위 줄을 최종 순위 칸(1명 단위, place = rank)으로 바꾼다 */
+const toAutoPlacement = (
+  entry: TournamentRatingRiseEntry,
+  roundMatches: readonly TournamentRecordMatch[],
+): TournamentPlacement => ({
+  place: entry.rank as TournamentPlace,
+  players: [entry.player],
+  record: countTournamentUnitRecord([entry.player.id], roundMatches),
+});
+
+/**
+ * 대회 세션 상세에 최종 순위를 붙인다. 대회가 아닌 세션은 그대로 둔다.
+ * - 평점 상승 방식이면 평점 상승 순위 `ratingRiseRanking`을 붙인다(랭킹 원천을 읽는다, 이미 읽었으면 rankingContext로 넘긴다).
+ * - `placements`는 `resolveAutoTournamentPlacements`로 정한다. 자동 순위가 아니면 저장한 순위(입력 전이면 빈 배열)다.
+ */
 export const attachTournamentPlacements = async <T extends MatchSessionDetail>(
   details: T[],
+  now: Date,
+  { rankingContext }: { rankingContext?: RankingContext } = {},
 ): Promise<T[]> => {
-  const tournamentIds = details
-    .filter((detail) => detail.kind === "tournament")
-    .map((detail) => detail.id);
-  if (!tournamentIds.length) return details;
-  const placementsBySession =
-    await matchRepository.findTournamentPlacements(tournamentIds);
-  return details.map((detail) =>
-    detail.kind === "tournament"
-      ? { ...detail, placements: placementsBySession.get(detail.id) ?? [] }
-      : detail,
+  const tournaments = details.filter((detail) => detail.kind === "tournament");
+  if (!tournaments.length) return details;
+
+  const ratingRiseTournaments = tournaments.filter(
+    (detail) => detail.placementMethod === "rating_rise",
   );
+  // ratingRiseRanking은 끝나기 전에도 붙이므로 평점 상승 대회는 모두 먼저 계산하고, 자동 순위 판정은 이 결과를 다시 쓴다
+  const rankingBySession = new Map<string, TournamentRatingRiseEntry[]>();
+  if (ratingRiseTournaments.length) {
+    const context = rankingContext ?? (await loadRankingContext());
+    const matchesBySession = groupMatchesBySession(context.matches);
+    for (const detail of ratingRiseTournaments) {
+      rankingBySession.set(
+        detail.id,
+        buildTournamentRatingRiseRanking(
+          context,
+          detail,
+          matchesBySession.get(detail.id) ?? [],
+        ),
+      );
+    }
+  }
+  const autoBySession = new Map(
+    tournaments.flatMap((detail) => {
+      const auto = resolveAutoTournamentPlacements(
+        detail,
+        now,
+        () => rankingBySession.get(detail.id) ?? [],
+      );
+      return auto ? [[detail.id, auto] as const] : [];
+    }),
+  );
+
+  const storedIds = tournaments
+    .filter((detail) => !autoBySession.has(detail.id))
+    .map((detail) => detail.id);
+  const autoPlacedIds = [...autoBySession]
+    .filter(([, entries]) => entries.length > 0)
+    .map(([sessionId]) => sessionId);
+  const [storedBySession, roundMatchesBySession] = await Promise.all([
+    matchRepository.findTournamentPlacements(storedIds),
+    matchRepository.findCompletedRoundMatchesBySession(autoPlacedIds),
+  ]);
+
+  return details.map((detail) => {
+    if (detail.kind !== "tournament") return detail;
+    const auto = autoBySession.get(detail.id);
+    const roundMatches = roundMatchesBySession.get(detail.id) ?? [];
+    const ranking = rankingBySession.get(detail.id);
+    return {
+      ...detail,
+      placements: auto
+        ? auto.map((entry) => toAutoPlacement(entry, roundMatches))
+        : (storedBySession.get(detail.id) ?? []),
+      ...(ranking ? { ratingRiseRanking: ranking } : {}),
+    };
+  });
 };
 
 /** 세션 상세를 만든다. 없으면 undefined. withPlacements가 false면 대회 순위를 읽지 않는다 */
@@ -135,7 +221,7 @@ export const loadMatchSessionDetail = async (
   if (!session) return undefined;
   const detail = toMatchSessionDetail(session, activePlayersById, now);
   return withPlacements
-    ? (await attachTournamentPlacements([detail]))[0]
+    ? (await attachTournamentPlacements([detail], now))[0]
     : detail;
 };
 
