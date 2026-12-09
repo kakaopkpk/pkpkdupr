@@ -7,13 +7,12 @@ import { RankBadge } from "@/components/ui/RankBadge";
 import { cx } from "@/components/ui/cx";
 import { formatRatingDelta } from "@/lib/format";
 import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
+import { getDeepDeltaClassName, getRatingRiseRanking } from "@/lib/tournament";
 import {
   DeepRankRow,
   DeepRatingDelta,
   RatingRiseMineRow,
   dividerClassName,
-  getDeepDeltaClassName,
-  getRatingRiseRanking,
 } from "./TournamentRatingRiseSection";
 
 const MAX_UNIT_AVATARS = 4;

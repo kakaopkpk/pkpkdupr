@@ -5,6 +5,7 @@ import { RankBadge } from "@/components/ui/RankBadge";
 import { cx } from "@/components/ui/cx";
 import { formatRatingDelta } from "@/lib/format";
 import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
+import { getDeepDeltaClassName, getRatingRiseRanking } from "@/lib/tournament";
 
 const MAX_LIVE_RANKS = 3;
 export const RANK_ROW_AVATAR_SIZE = 24;
@@ -12,15 +13,6 @@ export const DEEP_RING_COLOR = "var(--color-pk-deep)";
 
 /** 카드 안 구분선(흰색 14%) */
 export const dividerClassName = "border-t border-white/[0.14]";
-
-/** 남색 바탕 위 평점 변화 색. 상승·하락은 연한 초록·코랄, 0은 흐린 흰색 */
-export const getDeepDeltaClassName = (delta: number) => {
-  // formatRatingDelta와 같이 소수 셋째 자리에서 0이 되는 값은 보합으로 본다
-  const rounded = Math.round(delta * 1000) / 1000;
-  if (rounded > 0) return "text-pk-up-on-deep";
-  if (rounded < 0) return "text-pk-down-on-deep";
-  return "text-white/70";
-};
 
 /** 순위 줄 오른쪽 평점 변화 글자 */
 export const DeepRatingDelta: React.FC<{ delta: number }> = ({ delta }) => (
@@ -91,12 +83,6 @@ export const RatingRiseMineRow: React.FC<{
     />
   </div>
 );
-
-/** 평점 상승 방식 대회의 순위. 그 밖의 세션은 null */
-export const getRatingRiseRanking = (session: MatchSessionDetailInfo) =>
-  session.kind === "tournament" && session.placementMethod === "rating_rise"
-    ? (session.ratingRiseRanking ?? [])
-    : null;
 
 /**
  * 평점 상승 방식 대회 LIVE 영역: 구분선 → "평점 상승 순위" 라벨 → 1~3위 줄,

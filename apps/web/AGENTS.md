@@ -190,7 +190,7 @@
     - `TournamentRatingRiseSection`: 평점 상승 방식 대회 LIVE 영역(홈 대회 카드·세션 상세 LIVE 머리). 모양은 `docs/design.md` "대회 세션"의 평점 상승 영역.
       - 세션 응답 `ratingRiseRanking`만 쓰고 다시 정렬·계산하지 않는다. 앞 3줄이 1~3위이고, 나는 `currentPlayerId`로 찾는다.
       - 관리자 입력 방식·대회 아님·순위가 비면 null이다.
-      - 순위 한 줄 `DeepRankRow`·내 줄 `RatingRiseMineRow`·남색 위 변화 색 `getDeepDeltaClassName`을 export해 `TournamentRankCard`가 같이 쓴다.
+      - 순위 한 줄 `DeepRankRow`·내 줄 `RatingRiseMineRow`를 export해 `TournamentRankCard`가 같이 쓴다. 남색 위 변화 색 `getDeepDeltaClassName`·평점 상승 순위 고르기 `getRatingRiseRanking`은 `lib/tournament.ts`에 있다.
     - `TournamentRankCard`: 끝난 대회 순위 카드. 대회 카드 틀(D-day 자리 "종료", 참여 줄은 `onOpenParticipants`가 있을 때만(세션 상세) 누를 수 있음)에 구분선(흰색 14%) → 1~3위 줄(`placements`) → 구분선 → 내 줄.
       - 순위 줄은 금·은·동 원 + 참가 단위 아바타(최대 4개)·이름(1명 아이디, 2명 "a · b", 3명 이상 "대표 외 N명") + 오른쪽이고, 줄 높이는 같다.
       - 관리자 입력 방식: 오른쪽은 승패(`record`가 있을 때만), 내 줄은 "내 기록" + 승패 + 평점 변화(`pk-up-on-deep`·`pk-down-on-deep`, 0은 흐린 흰색, 세션 후 평점이 없으면 승패만).
