@@ -41,6 +41,9 @@ interface FormValues {
   location: string;
 }
 
+/** 대회 세션 만들기의 기본 순위 방식 */
+const DEFAULT_PLACEMENT_METHOD: TournamentPlacementMethod = "manual";
+
 /** 시간 입력 칸 오류. 둘 다 비었거나 서로 다른 두 시각이면 null */
 const getTimeError = (startTime: string, endTime: string): string | null => {
   if (!startTime && !endTime) return null;
@@ -83,7 +86,7 @@ export const SessionFormDialog: React.FC<{
   const fieldId = useId();
   const [values, setValues] = useState<FormValues>({
     kind: "custom",
-    placementMethod: "manual",
+    placementMethod: DEFAULT_PLACEMENT_METHOD,
     name: "",
     dateKey: todayKey,
     startTime: "",
@@ -101,7 +104,7 @@ export const SessionFormDialog: React.FC<{
       mode.kind === "create"
         ? {
             kind: "custom",
-            placementMethod: "manual",
+            placementMethod: DEFAULT_PLACEMENT_METHOD,
             name: "",
             dateKey: mode.dateKey,
             startTime: "",
