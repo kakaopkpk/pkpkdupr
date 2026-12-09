@@ -27,10 +27,6 @@ export interface SessionsRouteParams {
   month?: string;
 }
 
-export interface RatingsRouteParams {
-  playerId?: string;
-}
-
 const MEMBER_KINDS: readonly MemberKindFilter[] = [
   "all",
   "member",
@@ -82,8 +78,7 @@ export const sessionsPath = (params: SessionsRouteParams = {}): string =>
     ["month", params.month],
   ]);
 
-export const ratingsPath = (params: RatingsRouteParams = {}): string =>
-  buildPath("/ratings", [["player", params.playerId]]);
+export const ratingsPath = (): string => "/ratings";
 
 export const parseMembersParams = (
   search: URLSearchParams,
@@ -119,9 +114,3 @@ export const parseSessionsParams = (
     month: month && MONTH_PATTERN.test(month) ? month : undefined,
   };
 };
-
-export const parseRatingsParams = (
-  search: URLSearchParams,
-): RatingsRouteParams => ({
-  playerId: readString(search, "player"),
-});
