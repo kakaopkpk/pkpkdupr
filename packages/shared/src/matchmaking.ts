@@ -116,6 +116,8 @@ export interface DoublesRecommendationPlan {
 export interface StartRecommendedMatchesRequest {
   /** 이번 추천에서만 뺄 선수 id. 생략하면 빈 목록 */
   excludedPlayerIds?: string[];
+  /** 이번에 만드는 코트 전부에 적용. true면 평점 반영, 생략·false면 미반영(고정 규칙 getMatchRatingLockReason이 우선해 게스트 코트는 미반영) */
+  rated?: boolean;
 }
 
 /** POST /api/match-sessions/:sessionId/recommended-matches 응답 */
