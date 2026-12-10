@@ -117,19 +117,17 @@ const getResultView = (match: MatchInfo, resultPlayerId?: string) => {
     <MatchRow match={match} resultPlayerId={resultPlayerId} />,
   );
   const result = /data-match-result="(win|lose)"/.exec(markup)?.[1] ?? null;
-  const nameSpans = [
+  const teamNames = [
     ...markup.matchAll(
-      /<span class="min-w-0 flex-1 truncate[^"]*">(.*?)<\/span>(?=<span class="min-w-6|<\/div>)/g,
+      /<span class="flex min-w-0 flex-col text-pk-13[^"]*">((?:<span[^>]*>[^<]*<\/span>)+)<\/span>/g,
     ),
-  ].map(([, inner]) => inner);
-  const teamLabels = nameSpans.map((inner) =>
-    inner.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, ""),
-  );
-  const boldNames = nameSpans.flatMap((inner) =>
-    [...inner.matchAll(/<span class="font-bold">([^<]+)<\/span>/g)].map(([, name]) => name),
+  ].map(([, inner]) => [...inner.matchAll(/<span class="([^"]*)">([^<]*)<\/span>/g)]);
+  const teamLabels = teamNames.map((names) => names.map(([, , name]) => name).join(" · "));
+  const boldNames = teamNames.flatMap((names) =>
+    names.filter(([, cls]) => cls.includes("font-bold")).map(([, , name]) => name),
   );
   const scoreColors = [
-    ...markup.matchAll(/<span class="min-w-6 [^"]*(text-pk-[a-z]+)">/g),
+    ...markup.matchAll(/<span class="min-w-5 text-(?:right|left) (text-pk-[a-z]+)">/g),
   ].map(([, color]) => color);
   const delta =
     /<span class="tabular-nums (text-pk-[a-z]+) text-pk-12 font-bold">([^<]+)<\/span>/.exec(markup);
@@ -159,7 +157,7 @@ const withRatingChange = (match: MatchInfo, playerId: string, doubles: number): 
 });
 
 describe("MatchRow 기준 회원 승패", () => {
-  it("기준 회원이 이긴 경기는 그 팀을 위에 두고 그 아이디만 굵게, 그 팀 점수를 블루로 칠한다", () => {
+  it("기준 회원이 이긴 경기는 그 팀을 왼쪽에 두고 그 아이디만 굵게, 그 팀 점수를 블루로 칠한다", () => {
     expect(getResultView(makeMatch(false), "alice")).toMatchObject({
       result: "win",
       teamLabels: ["alice · bob", "carol · dave"],
@@ -168,7 +166,7 @@ describe("MatchRow 기준 회원 승패", () => {
     });
   });
 
-  it("기준 회원이 진 경기도 그 팀을 위에 두고 그 팀 점수를 빨강, 상대 점수를 회색으로 칠한다", () => {
+  it("기준 회원이 진 경기도 그 팀을 왼쪽에 두고 그 팀 점수를 빨강, 상대 점수를 회색으로 칠한다", () => {
     expect(getResultView(makeMatch(false), "carol")).toMatchObject({
       result: "lose",
       teamLabels: ["carol · dave", "alice · bob"],
@@ -193,7 +191,7 @@ describe("MatchRow 기준 회원 승패", () => {
     expect(getResultView(withRatingChange(makeMatch(false), "bob", 0.02), "alice").delta).toBeNull();
   });
 
-  it("기준 회원이 없으면 지금처럼 이긴 팀이 위이고 이긴 팀 전체가 굵다", () => {
+  it("기준 회원이 없으면 이긴 팀이 왼쪽이고 이긴 팀 전체가 굵다", () => {
     const loserFirst: MatchInfo = { ...makeMatch(false), scores: [{ scoreA: 7, scoreB: 11 }] };
     expect(getResultView(loserFirst)).toMatchObject({
       result: null,
@@ -208,12 +206,53 @@ describe("MatchRow 기준 회원 승패", () => {
     });
   });
 
-  it("점수가 없거나 승자가 없으면 기준 회원 표시가 없다", () => {
+  it("점수가 없거나 승자가 없으면 기준 회원 강조는 없고 그 팀만 왼쪽에 둔다", () => {
     expect(
       getResultView({ ...makeMatch(false), status: "created", scores: [], completedAt: null }, "carol"),
-    ).toMatchObject({ result: null, teamLabels: ["alice · bob", "carol · dave"], boldNames: [] });
+    ).toMatchObject({ result: null, teamLabels: ["carol · dave", "alice · bob"], boldNames: [] });
     expect(
       getResultView({ ...makeMatch(false), scores: [{ scoreA: 11, scoreB: 11 }] }, "carol").result,
     ).toBeNull();
+  });
+});
+
+/** 가운데 칸 글자(점수 제외)와 메타 줄 유무 */
+const renderRow = (match: MatchInfo, timeLabel?: "time" | "none") =>
+  renderToStaticMarkup(<MatchRow match={match} timeLabel={timeLabel} />);
+
+describe("MatchRow 가운데 칸", () => {
+  it("점수가 있으면 왼쪽 팀 점수 : 오른쪽 팀 점수다", () => {
+    const html = renderRow({ ...makeMatch(false), scores: [{ scoreA: 7, scoreB: 11 }] });
+    expect(html.indexOf(">11<")).toBeLessThan(html.indexOf(">7<"));
+    expect(html).not.toContain(">vs<");
+  });
+
+  it("진행 중이면 앰버 점과 진행 중, 예정이면 vs다", () => {
+    const live = renderRow({ ...makeMatch(false), status: "created", scores: [], completedAt: null });
+    expect(live).toContain("bg-pk-hl");
+    expect(live).toContain("진행 중");
+    expect(live).not.toContain(">vs<");
+    const scheduled = renderRow({ ...makeMatch(false), status: "scheduled", scores: [], completedAt: null });
+    expect(scheduled).toContain(">vs<");
+    expect(scheduled).not.toContain("진행 중");
+  });
+
+  it("시간이 none이고 보일 것이 없으면 메타 줄이 없고, 특수 매치만 있으면 그것만 보인다", () => {
+    expect(renderRow(makeMatch(false), "none")).not.toContain("text-pk-12 text-pk-muted tabular-nums");
+    const html = renderRow(
+      {
+        ...makeMatch(false),
+        specialMatch: {
+          kind: "rival",
+          defendingTeamIndex: 1,
+          protagonistIds: ["alice", "carol"],
+          rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
+          outcome: null,
+        },
+      },
+      "none",
+    );
+    expect(html).not.toContain("21:50");
+    expect(html).toContain("라이벌전");
   });
 });

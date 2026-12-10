@@ -186,7 +186,7 @@
     - `onOpenParticipants`를 생략하면 참여자 줄은 누를 수 없다.
   - `tournament/`: 대회 대진·순위 조각. 세션 상세·홈·일정 탭이 같이 쓴다.
     - `TournamentBracketSection`: "대진" 섹션. 라운드마다 흰 카드(첫 줄 라운드 이름), 제목 줄 오른쪽 전체/내 경기 전환(`showFilter`).
-    - `BracketMatchRow`: 끝난 경기는 `MatchRow` 그대로, 예정·진행 중은 `home/TeamBlock`의 `TeamsVersusWithAverages` 줄 모양(위 팀 평균, 아래 vs, 추천 매칭 결과 판과 별개). 진행 중은 오른쪽 앰버 점 + "진행 중".
+    - 대진 경기 줄은 예정·진행 중·끝난 경기 모두 `MatchRow`(`timeLabel` `none`)다. 라운드 없는 "그 밖의 경기"만 기록 시각을 보인다. "내 경기" 보기의 내 평점 변화는 라운드 카드(`BracketRoundCard`) 제목 줄 오른쪽에 둔다(`lib/matchResult`의 `getMatchRatingDelta`).
     - `TournamentRatingRiseSection`: 평점 상승 방식 대회 LIVE 영역(홈 대회 카드·세션 상세 LIVE 머리). 모양은 `docs/design.md` "대회 세션"의 평점 상승 영역.
       - 세션 응답 `ratingRiseRanking`만 쓰고 다시 정렬·계산하지 않는다. 앞 3줄이 1~3위이고, 나는 `currentPlayerId`로 찾는다.
       - 관리자 입력 방식·대회 아님·순위가 비면 null이다.
@@ -200,7 +200,7 @@
   - `ui/`: 새 디자인 공통 컴포넌트. 새 화면은 여기 것을 먼저 씁니다.
     - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
     - `MatchRow.tsx`(`MatchRow`), `PlayerAvatar.tsx`(`PlayerAvatar`·`TeamAvatars`), `Delta.tsx`(`RatingDelta`·`RankChange`), `RankBadge.tsx`, `Badges.tsx`(`LivePill`·`HighlightBadge`), `StatusMessageChip.tsx`, `StateMessage.tsx`(빈 상태 `empty`·불러오기 실패 `error`(항상 "다시 시도") 문구, size `panel` 탭·화면 전체·`inline` 카드·목록·시트 안), `CountUpText.tsx`(카운트업 숫자의 자리 폭을 최종 내용으로 고정), `PraisedAvatarFrame.tsx`(한 세션 칭찬 3개 이상 아바타의 앰버 링·빛·엄지 배지, 세션 상세 칭찬 줄·홈 소식 칭찬 줄. 세션 요약 공유 이미지는 `sessionReportShareImage`가 같은 모양을 canvas로 그린다), `SheenOverlay.tsx`(한 번 지나가는 흰 빛, 부모 `relative`·`overflow-hidden` 필요), `Icons.tsx`, `cx.ts`
-      - `MatchRow`는 특수 매치(`Match.specialMatch`)면 메타 줄 오른쪽 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음).
+      - `MatchRow`는 특수 매치(`Match.specialMatch`)면 메타 줄 오른쪽 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음). 메타 줄은 보일 것이 하나도 없으면(`timeLabel` `none` 등) 그리지 않는다.
       - `SpecialMatchLabel.tsx`: 특수 매치 유형 아이콘 `SpecialMatchIcon`(currentColor)과 아이콘 + 굵은 블루 이름 `SpecialMatchLabel`.
         - 손바닥·주먹·칼·깃발 선 모양은 `Icons.tsx`의 경로를 업적 배지와 같이 쓴다.
   - `praise/`: 세션 칭찬. 모양·연출은 `docs/design.md` "세션 칭찬".
@@ -404,9 +404,10 @@
   - 예외로 규칙 안내 그림(`rules/figures/`) 안 글자는 11~13이고, 그림 속 점수 숫자·말풍선만 15·17·18·22·26입니다.
   - 예외로 공유 이미지 canvas(`shareFont`)는 `sessionReportShareImage` 큰 평점 56, 특수 매치 캡션(15에서 한 줄에 안 들어가면 12까지 줄임), `lib/shareImageAvatar` 이니셜(지름×0.42)입니다.
 - Barlow Condensed(`font-num`)는 화면당 주인공 큰 숫자 하나에만 쓰고, 본문은 Pretendard입니다.
-- 경기 행은 팀 아바타 쌍을 넣고 이긴 쪽만 강조합니다(A·B팀 색 구분·승 배지 없음). 줄 맨 위 메타 줄에 시간을 두고, 세션 상세·홈의 경기 줄은 내 경기여도 표시를 붙이지 않으며(전체/내 경기 전환이 구분), 시간 열은 따로 없고, 코트 번호는 어디에도 표시하지 않습니다.
-  - 전체/내 경기 전환(`MatchFilterControl`)의 "내 경기" 보기(홈 "경기 기록"·세션 상세 "경기"·대진의 끝난 경기)도 `getMatchFilterResultPlayerId`로 나를 `resultPlayerId`로 넘겨 아래 한 사람의 경기 목록과 같은 모양입니다. "전체" 보기는 넘기지 않습니다.
-  - 예외로 한 사람의 경기 목록(나 탭·회원 프로필 "최근 경기", `PlayerMatchesDrawer`)은 `MatchRow`의 `resultPlayerId`로 그 사람 팀을 위에 두고 그 사람 아이디만 굵게, 그 팀 점수를 승(`pk-primary`)·패(`pk-down`)로 칠하며, 메타 줄 끝에 경기 응답 `ratingChanges`의 그 사람 평점 변화를 붙입니다(`docs/design.md` "프로필").
+- 경기 행(`MatchRow`)은 왼쪽 팀 · 가운데 칸(점수, 진행 중이면 앰버 점 + "진행 중", 예정이면 vs) · 오른쪽 팀의 가로 한 줄이고, 이긴 팀을 왼쪽에 두고 이긴 쪽만 강조합니다(A·B팀 색 구분·승 배지 없음). 줄 맨 위 메타 줄에 시간을 두고, 세션 상세·홈의 경기 줄은 내 경기여도 표시를 붙이지 않으며(전체/내 경기 전환이 구분), 시간 열은 따로 없고, 코트 번호는 어디에도 표시하지 않습니다.
+  - 전체/내 경기 전환(`MatchFilterControl`)의 "내 경기" 보기(홈 "경기 기록"·세션 상세 "경기"·대진)도 `getMatchFilterResultPlayerId`로 나를 `resultPlayerId`로 넘겨 아래 한 사람의 경기 목록과 같은 모양입니다. "전체" 보기는 넘기지 않습니다.
+    - 예외로 대진 라운드 경기 줄은 기록 시각이 없고 내 평점 변화를 라운드 제목 줄에 둡니다(한 라운드에 내 경기가 둘 이상이면 경기 줄 메타 줄).
+  - 예외로 한 사람의 경기 목록(나 탭·회원 프로필 "최근 경기", `PlayerMatchesDrawer`)은 `MatchRow`의 `resultPlayerId`로 그 사람 팀을 왼쪽에 두고 그 사람 아이디만 굵게, 그 팀 점수를 승(`pk-primary`)·패(`pk-down`)로 칠하며, 메타 줄 끝에 경기 응답 `ratingChanges`의 그 사람 평점 변화를 붙입니다(`docs/design.md` "프로필").
 - 바텀시트는 고정 높이(화면의 약 3/4)이고 헤더·하단 버튼은 고정, 가운데만 스크롤합니다.
   - 예외로 업적 상세 시트(`AchievementDetailSheet`)는 내용 높이이고(최대 화면 높이 − 48px), 넘칠 때만 본문이 스크롤합니다.
   - 그랩바·헤더(위 56px) 또는 맨 위에서 시작한 본문을 아래로 끌어 닫을 수 있습니다(`hooks/useSheetDrag.ts`).
