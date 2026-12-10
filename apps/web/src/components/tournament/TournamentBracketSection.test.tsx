@@ -153,14 +153,21 @@ describe("BracketRoundCard", () => {
     expect(html.indexOf(ME)).toBeLessThan(html.indexOf("bob"));
   });
 
-  it("내 경기 보기에서 한 라운드에 내 경기가 둘이면 경기 줄마다 메타 줄로 평점 변화를 보인다", () => {
+  it("내 경기 보기에서 한 라운드에 내 경기가 둘이면 경기 줄마다 메타 줄에 평점 변화를 보인다(시각 없음)", () => {
     const html = renderCard(
       [myLossInRound(1), { ...myLossInRound(1), id: "m2" }],
       1,
       ME,
     );
     expect(html.match(/0\.042/g)).toHaveLength(2);
-    expect(html).toContain("19:20");
+    expect(html).not.toContain("19:20");
+  });
+
+  it("라운드 경기 줄도 평점 미반영 경기는 메타 줄에 평점 미반영만 보인다", () => {
+    const html = renderCard([{ ...myLossInRound(1), ratingExcluded: true, ratingChanges: [] }]);
+    expect(html).toContain("평점 미반영");
+    expect(html).not.toContain("19:20");
+    expect(html).not.toContain(" · ");
   });
 
   it("그 밖의 경기는 메타 줄(시각·평점 변화)이 있는 일반 경기 줄이다", () => {

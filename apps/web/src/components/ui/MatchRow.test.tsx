@@ -217,8 +217,8 @@ describe("MatchRow 기준 회원 승패", () => {
 });
 
 /** 가운데 칸 글자(점수 제외)와 메타 줄 유무 */
-const renderRow = (match: MatchInfo, showMeta?: boolean) =>
-  renderToStaticMarkup(<MatchRow match={match} showMeta={showMeta} />);
+const renderRow = (match: MatchInfo, timeLabel?: "time" | "none") =>
+  renderToStaticMarkup(<MatchRow match={match} timeLabel={timeLabel} />);
 
 describe("MatchRow 가운데 칸", () => {
   it("점수가 있으면 왼쪽 팀 점수 : 오른쪽 팀 점수다", () => {
@@ -237,7 +237,8 @@ describe("MatchRow 가운데 칸", () => {
     expect(scheduled).not.toContain("진행 중");
   });
 
-  it("showMeta가 거짓이면 메타 줄(시각·특수 매치)이 없다", () => {
+  it("시간이 none이고 보일 것이 없으면 메타 줄이 없고, 특수 매치만 있으면 그것만 보인다", () => {
+    expect(renderRow(makeMatch(false), "none")).not.toContain("text-pk-12 text-pk-muted tabular-nums");
     const html = renderRow(
       {
         ...makeMatch(false),
@@ -249,9 +250,9 @@ describe("MatchRow 가운데 칸", () => {
           outcome: null,
         },
       },
-      false,
+      "none",
     );
     expect(html).not.toContain("21:50");
-    expect(html).not.toContain("라이벌전");
+    expect(html).toContain("라이벌전");
   });
 });

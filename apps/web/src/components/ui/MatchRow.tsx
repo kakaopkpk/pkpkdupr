@@ -1,12 +1,19 @@
 import React from "react";
-import { getMatchRecordedAt } from "@pkpkdupr/shared/match";
+import {
+  getMatchRecordedAt,
+  getWinningTeamIndex,
+} from "@pkpkdupr/shared/match";
 import { getTeamResultScores, type MatchInfo } from "@/types/match";
 import {
   formatKstDateTime,
   formatKstTime,
   formatKstWeekdayTime,
 } from "@/lib/format";
-import { getMatchRatingDelta, getMatchResultName } from "@/lib/matchResult";
+import {
+  findPlayerTeamIndex,
+  getMatchRatingDelta,
+  getMatchResultName,
+} from "@/lib/matchResult";
 import { rowPressClassName } from "./Button";
 import { RatingDelta } from "./Delta";
 import { TeamAvatars } from "./PlayerAvatar";
@@ -82,22 +89,17 @@ const InProgressMark: React.FC = () => (
   </span>
 );
 
-interface TeamSideStyle {
-  nameClassName: string;
-  scoreClassName: string;
-}
-
 /**
  * 팀 칸 강조. 기본은 이긴 팀 굵게·블루 점수, 진 팀 회색이다.
  * 기준 회원 승패가 있으면 그 팀은 이름 `pk-ink`·점수 승 블루/패 빨강, 상대 팀은 이름 `pk-sub`·점수 회색이다.
- * 승자가 없으면 두 팀이 같다(예정·진행 중은 굵게, 끝난 경기는 보통 굵기)
+ * 승자가 없으면 두 팀이 같다(점수 없는 예정·진행 중은 굵게, 점수가 있으면 보통 굵기)
  */
 const getTeamSideStyle = (
   isWinner: boolean,
   hasWinner: boolean,
   result: { isWin: boolean } | null,
-  isFinished: boolean,
-): TeamSideStyle => {
+  hasScores: boolean,
+) => {
   if (result) {
     const isResultTeam = isWinner === result.isWin;
     return {
@@ -111,7 +113,7 @@ const getTeamSideStyle = (
   }
   if (!hasWinner) {
     return {
-      nameClassName: cx(isFinished ? "font-medium" : "font-bold", "text-pk-ink"),
+      nameClassName: cx(hasScores ? "font-medium" : "font-bold", "text-pk-ink"),
       scoreClassName: "text-pk-muted",
     };
   }
@@ -124,7 +126,8 @@ const timeLabelFormatters = {
   time: formatKstTime,
   "weekday-time": formatKstWeekdayTime,
   "date-time": formatKstDateTime,
-} satisfies Record<string, (date: Date | string) => string>;
+  none: () => null,
+} satisfies Record<string, (date: Date | string) => string | null>;
 
 /**
  * 경기 한 줄. 왼쪽 팀 · 가운데 칸 · 오른쪽 팀을 가로로 놓는다.
@@ -135,6 +138,7 @@ const timeLabelFormatters = {
  * 특수 매치면 메타 줄 오른쪽 끝에 유형 이름을 두고, 결과(라이벌전 승리 등)는 쓰지 않는다.
  * 한 사람의 경기 목록(resultPlayerId)이면 그 사람 팀을 왼쪽에 두고, 승패가 갈린 경기면 그 사람 아이디만 굵게,
  * 그 팀 점수를 승(블루)·패(빨강)로 칠하고 메타 줄 오른쪽 끝에 그 경기로 바뀐 그 사람 평점(ratingChanges)을 붙인다.
+ * 메타 줄은 보일 것(시간·내 경기·평점 미반영·특수 매치·평점 변화)이 하나도 없으면 그리지 않는다.
  * 긴 아이디는 13px 그대로 말줄임한다. 코트 번호는 보이지 않는다.
  */
 export const MatchRow: React.FC<{
@@ -142,7 +146,7 @@ export const MatchRow: React.FC<{
   /** 이 선수가 든 경기면 메타 줄 시간 뒤에 " · 내 경기"를 붙인다 */
   currentPlayerId?: string;
   onPress?: () => void;
-  /** 기본 "time"("20:01"), "weekday-time"은 "목 20:01", "date-time"은 "11월 13일 목 20:01". 기준은 기록 시각(getMatchRecordedAt, 완료 경기는 점수 입력 시각) */
+  /** 기본 "time"("20:01"), "weekday-time"은 "목 20:01", "date-time"은 "11월 13일 목 20:01", "none"은 시간 없음(대진 라운드 경기 줄). 기준은 기록 시각(getMatchRecordedAt, 완료 경기는 점수 입력 시각) */
   timeLabel?: keyof typeof timeLabelFormatters;
   /** 팀 아바타 테 색. 흰 바탕이 아닌 곳에 놓을 때 바탕색을 넘긴다(기본 흰색) */
   avatarRingColor?: string;
@@ -151,8 +155,8 @@ export const MatchRow: React.FC<{
    * 승패가 갈린 경기면 이 회원 기준 강조·평점 변화를 보인다
    */
   resultPlayerId?: string;
-  /** 메타 줄(시간·특수 매치·평점 변화)을 보일지. 대진 라운드 경기 줄은 false다(기본 true) */
-  showMeta?: boolean;
+  /** 기준 회원 평점 변화를 메타 줄에 두지 않는다. 대진 라운드 제목 줄로 올릴 때 쓴다 */
+  hideRatingDelta?: boolean;
 }> = ({
   match,
   currentPlayerId,
@@ -160,39 +164,30 @@ export const MatchRow: React.FC<{
   timeLabel = "time",
   avatarRingColor,
   resultPlayerId,
-  showMeta = true,
+  hideRatingDelta = false,
 }) => {
   const hasScores = (match.scores?.length ?? 0) > 0;
   const [scoreA, scoreB] = getTeamResultScores(match);
-  const isMine =
-    !!currentPlayerId &&
-    match.teams.some((team) =>
-      team.players.some((player) => player.id === currentPlayerId),
-    );
-  const hasWinner = hasScores && scoreA !== scoreB;
-  const isTeamAWinner = hasWinner && scoreA > scoreB;
+  const isMine = findPlayerTeamIndex(match, currentPlayerId) >= 0;
+  const winnerIndex = getWinningTeamIndex(match);
+  const hasWinner = winnerIndex !== null;
   // 경기 상세 결과 이름과 같은 기준의 승패. 경기하지 않았거나 승패가 갈리지 않으면 null
   const result = resultPlayerId
     ? getMatchResultName(match, resultPlayerId)
     : null;
-  const resultTeamIndex = resultPlayerId
-    ? match.teams.findIndex((team) =>
-        team.players.some((player) => player.id === resultPlayerId),
-      )
-    : -1;
+  const resultTeamIndex = findPlayerTeamIndex(match, resultPlayerId);
   // 기준 회원이 든 경기면 그 팀, 아니면 이긴 팀이 왼쪽. 둘 다 아니면 팀 순서 그대로다
   const isTeamALeft =
-    resultTeamIndex >= 0 ? resultTeamIndex === 0 : !hasWinner || isTeamAWinner;
-  const resultRatingDelta = result
-    ? getMatchRatingDelta(match, resultPlayerId)
-    : null;
-  const isFinished = match.status === "completed";
+    resultTeamIndex >= 0 ? resultTeamIndex === 0 : winnerIndex !== 1;
+  const resultRatingDelta = hideRatingDelta
+    ? null
+    : getMatchRatingDelta(match, resultPlayerId);
   const sides = [
-    { team: match.teams[0], score: scoreA, isWinner: isTeamAWinner },
-    { team: match.teams[1], score: scoreB, isWinner: hasWinner && !isTeamAWinner },
+    { team: match.teams[0], score: scoreA, isWinner: winnerIndex === 0 },
+    { team: match.teams[1], score: scoreB, isWinner: winnerIndex === 1 },
   ].map((side) => ({
     ...side,
-    ...getTeamSideStyle(side.isWinner, hasWinner, result, isFinished),
+    ...getTeamSideStyle(side.isWinner, hasWinner, result, hasScores),
   }));
   const [left, right] = isTeamALeft ? sides : [sides[1], sides[0]];
   const boldPlayerId = result ? resultPlayerId : undefined;
@@ -213,27 +208,40 @@ export const MatchRow: React.FC<{
     <span className="text-pk-12 font-bold text-pk-muted">vs</span>
   );
 
-  const meta = showMeta ? (
-    <div className="flex min-w-0 items-center gap-2 text-pk-12 text-pk-muted tabular-nums">
-      <span className="min-w-0 truncate">
-        {timeLabelFormatters[timeLabel](getMatchRecordedAt(match))}
-        {isMine ? (
-          <span className="font-bold text-pk-sub"> · 내 경기</span>
-        ) : null}
-        {match.ratingExcluded ? " · 평점 미반영" : null}
+  const time = timeLabelFormatters[timeLabel](getMatchRecordedAt(match));
+  const metaLeft = [
+    time,
+    isMine ? (
+      <span key="mine" className="font-bold text-pk-sub">
+        내 경기
       </span>
-      {match.specialMatch || resultRatingDelta !== null ? (
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {match.specialMatch ? (
-            <SpecialMatchLabel kind={match.specialMatch.kind} />
-          ) : null}
-          {resultRatingDelta !== null ? (
-            <RatingDelta value={resultRatingDelta} className="text-pk-12 font-bold" />
-          ) : null}
+    ) : null,
+    match.ratingExcluded ? "평점 미반영" : null,
+  ].filter((part) => part !== null);
+  const hasMetaRight = !!match.specialMatch || resultRatingDelta !== null;
+  const meta =
+    metaLeft.length > 0 || hasMetaRight ? (
+      <div className="flex min-w-0 items-center gap-2 text-pk-12 text-pk-muted tabular-nums">
+        <span className="min-w-0 truncate">
+          {metaLeft.map((part, index) => (
+            <React.Fragment key={index}>
+              {index > 0 ? " · " : null}
+              {part}
+            </React.Fragment>
+          ))}
         </span>
-      ) : null}
-    </div>
-  ) : null;
+        {hasMetaRight ? (
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {match.specialMatch ? (
+              <SpecialMatchLabel kind={match.specialMatch.kind} />
+            ) : null}
+            {resultRatingDelta !== null ? (
+              <RatingDelta value={resultRatingDelta} className="text-pk-12 font-bold" />
+            ) : null}
+          </span>
+        ) : null}
+      </div>
+    ) : null;
 
   return (
     <RowContainer

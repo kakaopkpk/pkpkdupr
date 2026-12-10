@@ -22,21 +22,9 @@ const countMatches = (groups: readonly { matches: readonly MatchInfo[] }[]) =>
   groups.reduce((sum, group) => sum + group.matches.length, 0);
 
 /**
- * "내 경기" 보기 라운드 제목 줄 오른쪽의 내 평점 변화. 라운드마다 내 경기는 하나라 경기 줄 대신 여기에 둔다.
- * 라운드 없는 경기 묶음·내 경기가 둘 이상·평점 변화가 없으면 null
- */
-const getRoundRatingDelta = (
-  round: number | null,
-  matches: readonly MatchInfo[],
-  playerId: string | undefined,
-) =>
-  round !== null && matches.length === 1
-    ? getMatchRatingDelta(matches[0], playerId)
-    : null;
-
-/**
  * 라운드 카드 하나. 라운드 줄의 평점 변화는 제목 줄로 올리고, 그 밖의 경기는 일반 경기 줄 그대로다.
- * "내 경기" 보기에서 한 라운드에 내 경기가 둘 이상이면(관리자가 그렇게 만든 경우) 제목 줄 대신 경기 줄마다 메타 줄을 보인다
+ * 라운드 경기 줄은 기록 시각을 보이지 않는다. "내 경기" 보기는 라운드마다 내 경기가 하나라 내 평점 변화를 제목 줄 오른쪽에 두고,
+ * 내 경기가 둘 이상이면(관리자가 그렇게 만든 경우) 제목 줄 대신 경기 줄마다 메타 줄에 둔다
  */
 export const BracketRoundCard: React.FC<{
   round: number | null;
@@ -45,9 +33,11 @@ export const BracketRoundCard: React.FC<{
   resultPlayerId?: string;
   onOpenMatch: (matchId: string) => void;
 }> = ({ round, matches, resultPlayerId, onOpenMatch }) => {
-  const roundDelta = getRoundRatingDelta(round, matches, resultPlayerId);
-  const showRowMeta =
-    round === null || (resultPlayerId !== undefined && matches.length > 1);
+  const isOtherMatches = round === null;
+  const rowsShowDelta = isOtherMatches || matches.length !== 1;
+  const roundDelta = rowsShowDelta
+    ? null
+    : getMatchRatingDelta(matches[0], resultPlayerId);
   return (
     <Card className="pt-3">
       <div className="flex items-center justify-between gap-2">
@@ -63,7 +53,8 @@ export const BracketRoundCard: React.FC<{
           key={match.id}
           match={match}
           resultPlayerId={resultPlayerId}
-          showMeta={showRowMeta}
+          timeLabel={isOtherMatches ? "time" : "none"}
+          hideRatingDelta={!rowsShowDelta}
           onPress={() => onOpenMatch(match.id)}
         />
       ))}
@@ -73,7 +64,7 @@ export const BracketRoundCard: React.FC<{
 
 /**
  * 대회 세션의 "대진" 섹션. 라운드마다 흰 카드 하나이고 라운드 이름은 카드 안 첫 줄이다.
- * 라운드 경기 줄은 메타 줄(시각) 없이 가로 경기 줄만이고, 라운드 없는 "그 밖의 경기"는 일반 경기 줄(메타 줄 포함)이다
+ * 라운드 경기 줄은 기록 시각 없는 가로 경기 줄이고, 라운드 없는 "그 밖의 경기"는 일반 경기 줄(메타 줄 시각 포함)이다
  */
 export const TournamentBracketSection: React.FC<{
   /** 그 세션의 경기 전부(GET /api/match-sessions/:sessionId/matches) */
