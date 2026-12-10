@@ -123,7 +123,7 @@
     - `match/`: 경기 상세
       - 진행 중 경기 랠리 팀 줄 `RallyTeamRow`(`LiveMatchRally.tsx`): 아바타 쌍·네트 칸·랠리를 그리고 이름은 호출부가 그린다. 홈 내 경기 카드는 같은 파일의 판 위 랠리 조각을 쓴다.
       - 예정 경기면 vs 글자만, 화면이 안 보이면 멈춘다. 공·패들·충격선은 `index.css`의 `pk-rally-*`, 움직임 줄이기면 공이 네트 위에 멈춘다.
-      - 평점 변화 섹션은 평점 반영 경기에만 있고 제목 글자 앞에 장식 `AppLogoMark`(18)를 둔다. 미반영 경기(`ratingExcluded`)는 섹션이 없다. 기록 완료(`record/RecordDoneStep`)도 미반영 경기는 평점 변화 상자가 없다.
+      - 평점 변화 섹션의 로고·미반영 경기 처리는 `docs/design.md`의 경기 상세 "평점 변화" 섹션 항목을 따른다. 기록 완료(`record/RecordDoneStep`)도 같은 기준이다.
       - 완료 경기는 평점 변화 아래 '이 경기로 받은 업적'(응답 `achievements`)을 기록 완료 띠와 같은 줄 `MatchAchievementRow`로 보인다.
       - 완료 경기 하단 "같은 멤버로 한 판 더"는 기록(`completedAt`, 없으면 시작 시각) 1시간 안에만 보인다(`isWithinRematchWindow`). 지나면 수정 버튼만 전체 너비로 남는다.
       - 한 판 더(경기 상세·기록 완료)는 원래 경기의 팀·세션·장소로 `startMatch`를 부르고, 리벤지 매치 판정은 서버가 같은 대진의 가장 최근 경기로 한다.
