@@ -244,6 +244,8 @@ export default function MatchDetailDrawer({
         teams: toTeamRequests(getMatchTeamPlayerIds(match)),
         sessionId: match.session?.id,
         location: match.location,
+        // 원래 경기의 반영 여부를 잇는다. 고정 규칙은 서버가 다시 적용한다
+        rated: !match.ratingExcluded,
       });
       invalidateData(["matches"]);
       closeThen(() => {

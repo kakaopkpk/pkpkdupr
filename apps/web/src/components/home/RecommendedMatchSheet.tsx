@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { getMatchRatingLockReason } from "@pkpkdupr/shared/match";
 import { MATCHMAKING_PLAYERS_PER_COURT } from "@pkpkdupr/shared/matchmaking";
 import BottomSheet from "@/components/BottomSheet";
 import HoldToConfirmButton from "@/components/HoldToConfirmButton";
 import { PkButton } from "@/components/ui/Button";
 import { CheckMark } from "@/components/ui/CheckMark";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { RatedMatchRow } from "@/components/ui/RatedMatchRow";
 import { SheetTitle } from "@/components/ui/SheetTitle";
 import { cx } from "@/components/ui/cx";
 import { useAuth } from "@/context/AuthContext";
@@ -12,11 +14,16 @@ import { useInvalidateData } from "@/context/DataSyncContext";
 import { useLiveSession } from "@/context/LiveSessionContext";
 import { useTabNavigation } from "@/context/TabNavigationContext";
 import { useLayerDepth } from "@/hooks/useLayerDepth";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { prefersReducedMotion } from "@/hooks/useSheetDrag";
 import {
   startRecommendedMatches,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
+import {
+  RECOMMENDED_GUEST_COURT_NOTE,
+  resolveRatedSelection,
+} from "@/lib/ratedMatch";
 import { findRecommendedStartMatches } from "@/lib/recommendedStart";
 import { getMatchPlayerIds } from "@/types/match";
 import RecommendedCourtBoard from "./RecommendedCourtBoard";
@@ -87,6 +94,9 @@ const RecommendedMatchSheetContent: React.FC<{
   const [isStarting, setIsStarting] = useState(false);
   const [hasStartFailed, setHasStartFailed] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
+  // 회원이 고른 평점 반영 값(기본 꺼짐). 정기 세션 8시 이후 켬 고정이 풀리면 이 값으로 돌아간다
+  const [ratedChoice, setRatedChoice] = useState(false);
+  const now = useMinuteClock();
   const [isRevealing, setIsRevealing] = useState(false);
   // 결과가 보인 직후. 판의 연출 클래스를 잠깐 더 남겨 VS 원·유형 알약이 끝까지 나타나게 한다
   const [isSettling, setIsSettling] = useState(false);
@@ -105,9 +115,22 @@ const RecommendedMatchSheetContent: React.FC<{
   const busy = session.participants.filter((participant) =>
     busyIds.has(participant.id),
   );
-  const checkedCount = waiting.filter(
+  const checkedWaiting = waiting.filter(
     (participant) => !excludedIds.has(participant.id),
-  ).length;
+  );
+  const checkedCount = checkedWaiting.length;
+  // 게스트는 코트마다 들어가는 사람이 달라 잠그지 않는다. 서버가 게스트 코트만 미반영으로 만든다
+  const ratedSelection = resolveRatedSelection(
+    ratedChoice,
+    getMatchRatingLockReason({
+      hasGuest: false,
+      sessionKind: session.kind,
+      startsAt: now,
+    }),
+  );
+  const ratedNote = checkedWaiting.some((participant) => participant.isGuest)
+    ? RECOMMENDED_GUEST_COURT_NOTE
+    : ratedSelection.lockLabel;
 
   const showResult = useCallback((next: MatchResult) => {
     setResult(next);
@@ -179,9 +202,11 @@ const RecommendedMatchSheetContent: React.FC<{
     setHasStartFailed(false);
     onBusyChange(true);
     try {
-      const response = await startRecommendedMatches(session.id, [
-        ...excludedIds,
-      ]);
+      const response = await startRecommendedMatches(
+        session.id,
+        [...excludedIds],
+        ratedSelection.rated,
+      );
       invalidateData(["matches"]);
       const restingIds = new Set(response.restingPlayerIds);
       showResult({
@@ -330,6 +355,12 @@ const RecommendedMatchSheetContent: React.FC<{
         </div>
       </BottomSheet.Body>
       <BottomSheet.Footer className="-mx-4 flex flex-col gap-2.5 border-t border-pk-divider px-4">
+        <RatedMatchRow
+          rated={ratedSelection.rated}
+          onRatedChange={setRatedChoice}
+          isLocked={ratedSelection.isLocked}
+          note={ratedNote}
+        />
         {hasStartFailed && !isStarting ? (
           <p role="alert" className="px-1 text-pk-13 font-medium text-pk-down">
             {START_FAILURE_MESSAGE}

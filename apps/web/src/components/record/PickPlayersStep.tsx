@@ -3,8 +3,11 @@ import type { SpecialMatchKind } from "@pkpkdupr/shared/specialMatch";
 import BottomSheet from "@/components/BottomSheet";
 import { PkButton, buttonPressClassName } from "@/components/ui/Button";
 import { GuestLabel } from "@/components/ui/GuestLabel";
-import { InfoIcon } from "@/components/ui/Icons";
 import { PlayerAvatar, type AvatarPlayer } from "@/components/ui/PlayerAvatar";
+import {
+  RatedMatchRow,
+  type RatedMatchRowProps,
+} from "@/components/ui/RatedMatchRow";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetTitle } from "@/components/ui/SheetTitle";
 import { SpecialMatchPill } from "@/components/ui/SpecialMatchLabel";
@@ -58,6 +61,8 @@ export interface PickPlayersStepProps {
   onStartMatch: () => void;
   /** 자리가 다 찬 팀 구성의 특수 매치 미리보기 유형(useSpecialMatchPreview). 없으면 제목 줄에 아무것도 없다 */
   specialMatchKind?: SpecialMatchKind | null;
+  /** 새 경기의 평점 반영 줄. 고치는 경기(edit)면 null이라 줄이 없다 */
+  ratedRow?: RatedMatchRowProps | null;
 }
 
 /** 자리 아바타를 감싸는 원(아바타 44px + 링 안쪽 여백 3px) */
@@ -108,6 +113,7 @@ export default function PickPlayersStep({
   onNext,
   onStartMatch,
   specialMatchKind = null,
+  ratedRow = null,
 }: PickPlayersStepProps): React.ReactElement {
   const [query, setQuery] = useState("");
   // 사용자가 누른 빈자리. 비어 있는 동안만 다음 자리가 된다
@@ -125,10 +131,6 @@ export default function PickPlayersStep({
   const isFull = pickedIds.size >= slots.length;
   const slotTeams = getSlotTeams(slots);
   const isTeamReady = !!slotTeams;
-  // 게스트가 낀 경기는 평점에 반영되지 않으므로 버튼 위에 알린다
-  const hasGuest = [...pickedIds].some(
-    (id) => playerById.get(id)?.isGuest === true,
-  );
   const list = useMemo(
     () =>
       buildPickList(players, {
@@ -399,11 +401,8 @@ export default function PickPlayersStep({
         )}
       </BottomSheet.Body>
       <BottomSheet.Footer className="-mx-4 border-t border-pk-divider px-4">
-        {hasGuest ? (
-          <p className="flex items-center gap-1.5 px-1 pb-2 text-pk-13 text-pk-sub">
-            <InfoIcon />
-            게스트가 있어 평점에 반영되지 않아요
-          </p>
+        {footerMode === "new" && ratedRow ? (
+          <RatedMatchRow {...ratedRow} />
         ) : null}
         <FooterError message={error} />
         {footerMode === "new" ? (

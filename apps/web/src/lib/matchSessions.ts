@@ -174,9 +174,11 @@ export type StartRecommendedMatchesInfo = Omit<
 export const startRecommendedMatches = (
   sessionId: string,
   excludedPlayerIds: readonly string[],
+  rated: boolean,
 ) => {
   const body: StartRecommendedMatchesRequest = {
     excludedPlayerIds: [...excludedPlayerIds],
+    rated,
   };
   return requestJson<StartRecommendedMatchesInfo>(
     `${sessionPath(sessionId)}/recommended-matches`,
@@ -244,10 +246,12 @@ export const getPrioritySessionMemberIds = (
 export const fetchSpecialMatchPreview = async (
   teams: readonly [readonly string[], readonly string[]],
   sessionId: string | undefined,
+  rated: boolean,
 ): Promise<SpecialMatch | null> => {
   const params = new URLSearchParams({
     teamA: teams[0].join(","),
     teamB: teams[1].join(","),
+    rated: String(rated),
   });
   if (sessionId) params.set("sessionId", sessionId);
   const response = await requestJson<SpecialMatchPreviewResponse>(

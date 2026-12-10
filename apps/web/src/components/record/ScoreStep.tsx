@@ -11,6 +11,10 @@ import {
   type AvatarPlayer,
 } from "@/components/ui/PlayerAvatar";
 import { ChevronRightIcon } from "@/components/ui/Icons";
+import {
+  RatedMatchRow,
+  type RatedMatchRowProps,
+} from "@/components/ui/RatedMatchRow";
 import { SheetTitle } from "@/components/ui/SheetTitle";
 import { SpecialMatchLabel } from "@/components/ui/SpecialMatchLabel";
 import { cx } from "@/components/ui/cx";
@@ -43,6 +47,8 @@ export interface ScoreStepProps {
   onSave: () => void;
   /** 저장 전 미리 판정한 특수 매치 유형(useSpecialMatchPreview). 없으면 제목 줄에 아무것도 없다 */
   specialMatchKind?: SpecialMatchKind | null;
+  /** 새 경기의 평점 반영 줄(플레이어 선택 단계와 같은 값). 고치는 경기면 null이라 줄이 없다 */
+  ratedRow?: RatedMatchRowProps | null;
 }
 
 export default function ScoreStep({
@@ -58,6 +64,7 @@ export default function ScoreStep({
   onBack,
   onSave,
   specialMatchKind = null,
+  ratedRow = null,
 }: ScoreStepProps): React.ReactElement {
   const [isEditingLocation, setIsEditingLocation] = useState(false);
   const isTie = isScoreTie(score);
@@ -139,6 +146,7 @@ export default function ScoreStep({
         ))}
       </BottomSheet.Body>
       <BottomSheet.Footer>
+        {ratedRow ? <RatedMatchRow {...ratedRow} /> : null}
         <FooterError
           message={
             isAskingScore ? "11점제 점수가 아니에요. 이 점수가 맞나요?" : error
