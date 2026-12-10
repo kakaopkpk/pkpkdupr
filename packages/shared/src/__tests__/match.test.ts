@@ -350,6 +350,15 @@ describe("getMatchEditFields", () => {
     expect(getMatchEditFields(base, after)).toEqual(["scores", "players", "session"]);
   });
 
+  it("평점 반영 여부만 바뀌면 ratingExcluded를 돌려준다", () => {
+    const included = { ...base, ratingExcluded: false } as Match;
+    const excluded = { ...base, ratingExcluded: true } as Match;
+    expect(getMatchEditFields(included, excluded)).toEqual(["ratingExcluded"]);
+    expect(getMatchEditFields(excluded, included)).toEqual(["ratingExcluded"]);
+    // ratingExcluded가 없는 오래된 스냅샷은 반영(false)으로 본다
+    expect(getMatchEditFields(base, included)).toEqual([]);
+  });
+
   describe("복식 팀 순서", () => {
     const doubles = {
       ...base,

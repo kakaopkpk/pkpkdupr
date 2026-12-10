@@ -12,19 +12,23 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   className,
+  disabled = false,
 }: {
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
   className?: string;
+  disabled?: boolean;
 }): React.ReactElement {
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
       className={cx(
         "inline-flex shrink-0 items-center rounded-pk-sm bg-pk-neutral p-[3px]",
+        disabled && "opacity-50",
         className,
       )}
     >
@@ -36,6 +40,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
+            disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cx(
               // 바깥 12px에서 안쪽 여백 3px을 뺀 둥글기
@@ -43,7 +48,7 @@ export function SegmentedControl<T extends string>({
               "focus-visible:outline-2 focus-visible:outline-pk-primary",
               selected
                 ? "bg-white text-pk-ink"
-                : "text-pk-sub hover:text-pk-ink",
+                : cx("text-pk-sub", !disabled && "hover:text-pk-ink"),
             )}
           >
             {option.label}

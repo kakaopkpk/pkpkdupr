@@ -2,6 +2,7 @@ import express from "express";
 import { randomUUID } from "crypto";
 import {
   getMatchTopLevelType,
+  hasGuestPlayer,
   resolveRatingExcludedAfterEdit,
   isMatchInProgress,
   isMatchRecordDeletable,
@@ -176,31 +177,46 @@ const parseRequestedSessionId = (value: unknown): string | undefined => {
 
 const ADMIN_ONLY_MATCH_EDIT_FIELDS_MESSAGE =
   "세션·경기 시각은 관리자만 바꿀 수 있어요.";
+const ADMIN_ONLY_RATING_EXCLUDED_MESSAGE =
+  "평점 반영 여부는 관리자만 바꿀 수 있어요.";
+const GUEST_MATCH_RATED_MESSAGE =
+  "게스트가 낀 경기는 평점에 반영할 수 없어요.";
+
+interface AdminMatchEditFields {
+  sessionId?: string | null;
+  matchStartsAt?: Date;
+  ratingExcluded?: boolean;
+}
 
 /**
- * 경기 수정(PUT /api/matches/:matchId) 본문의 관리자 전용 필드(sessionId·matchStartsAt)를 읽는다.
- * 관리자가 아닌 회원이 둘 중 하나라도 넣으면 값이 null이어도 403이다. 생략한 필드는 결과에 키가 없다.
+ * 경기 수정(PUT /api/matches/:matchId) 본문의 관리자 전용 필드(sessionId·matchStartsAt·ratingExcluded)를 읽는다.
+ * 관리자가 아닌 회원이 하나라도 넣으면 값이 null이어도 403이다. 생략한 필드는 결과에 키가 없다.
  */
 const parseAdminMatchEditFields = (
   body: Partial<RecordMatchRequest> | undefined,
   isAdmin: boolean,
-): { sessionId?: string | null; matchStartsAt?: Date } => {
+): AdminMatchEditFields => {
   if (!body || typeof body !== "object") {
     return {};
   }
-  const hasSessionId = Object.prototype.hasOwnProperty.call(body, "sessionId");
-  const hasMatchStartsAt = Object.prototype.hasOwnProperty.call(
-    body,
-    "matchStartsAt",
-  );
-  if (!hasSessionId && !hasMatchStartsAt) {
+  const has = (key: keyof RecordMatchRequest) =>
+    Object.prototype.hasOwnProperty.call(body, key);
+  const hasSessionId = has("sessionId");
+  const hasMatchStartsAt = has("matchStartsAt");
+  const hasRatingExcluded = has("ratingExcluded");
+  if (!hasSessionId && !hasMatchStartsAt && !hasRatingExcluded) {
     return {};
   }
   if (!isAdmin) {
-    throw new MatchRecordRequestError(ADMIN_ONLY_MATCH_EDIT_FIELDS_MESSAGE, 403);
+    throw new MatchRecordRequestError(
+      hasSessionId || hasMatchStartsAt
+        ? ADMIN_ONLY_MATCH_EDIT_FIELDS_MESSAGE
+        : ADMIN_ONLY_RATING_EXCLUDED_MESSAGE,
+      403,
+    );
   }
 
-  const fields: { sessionId?: string | null; matchStartsAt?: Date } = {};
+  const fields: AdminMatchEditFields = {};
   if (hasSessionId) {
     if (body.sessionId !== null && typeof body.sessionId !== "string") {
       throw new MatchRecordRequestError("유효한 세션 ID가 필요합니다.", 400);
@@ -216,6 +232,15 @@ const parseAdminMatchEditFields = (
       throw new MatchRecordRequestError("유효한 경기 시각이 필요해요.", 400);
     }
     fields.matchStartsAt = matchStartsAt;
+  }
+  if (hasRatingExcluded) {
+    if (typeof body.ratingExcluded !== "boolean") {
+      throw new MatchRecordRequestError(
+        "평점 반영 여부는 true나 false여야 해요.",
+        400,
+      );
+    }
+    fields.ratingExcluded = body.ratingExcluded;
   }
   return fields;
 };
@@ -952,7 +977,8 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
   try {
     const body = req.body as Partial<RecordMatchRequest> | undefined;
     const expectedUpdatedAt = parseExpectedUpdatedAt(body?.expectedUpdatedAt);
-    const adminEdit = parseAdminMatchEditFields(body, decoded.isAdmin);
+    const { ratingExcluded: adminRatingExcluded, ...adminEdit } =
+      parseAdminMatchEditFields(body, decoded.isAdmin);
     const now = new Date();
     await matchRepository.cleanupExpired(now);
     const existing = await matchRepository.findById(matchId);
@@ -1002,6 +1028,9 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
         : [],
       allowScoreBelowWinMinimum: decoded.isAdmin,
     });
+    if (adminRatingExcluded === false && hasGuestPlayer(prepared.teams)) {
+      return res.status(400).json({ error: GUEST_MATCH_RATED_MESSAGE });
+    }
     const movedSession =
       typeof adminEdit.sessionId === "string"
         ? await matchRepository.findSessionById(adminEdit.sessionId)
@@ -1027,11 +1056,14 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
       ...adminEdit,
       resultSubmittedByPlayerId: decoded.playerId,
       resultSubmittedAt: now,
-      ratingExcluded: resolveRatingExcludedAfterEdit(existing, {
-        teams: prepared.teams,
-        sessionKind: nextSessionKind,
-        matchStartsAt: adminEdit.matchStartsAt ?? existing.matchStartsAt,
-      }),
+      // 관리자가 보낸 값은 고정 규칙(대회·정기 20시 이후 반영)보다 우선한다. 게스트 경기 반영은 위에서 막았다
+      ratingExcluded:
+        adminRatingExcluded ??
+        resolveRatingExcludedAfterEdit(existing, {
+          teams: prepared.teams,
+          sessionKind: nextSessionKind,
+          matchStartsAt: adminEdit.matchStartsAt ?? existing.matchStartsAt,
+        }),
       // 판정한 선수 구성이 아니게 되면 특수 매치가 아니다
       ...(existing.specialMatch &&
       !hasSameTeamPlayers(existing.teams, prepared.teams)

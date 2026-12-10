@@ -24,6 +24,7 @@ const EDIT_FIELD_LABELS: Record<MatchEditField, string> = {
   matchStartsAt: "경기 시각",
   location: "장소",
   name: "이름",
+  ratingExcluded: "평점 반영",
 };
 
 const MatchLine: React.FC<{ match: Match }> = ({ match }) => (

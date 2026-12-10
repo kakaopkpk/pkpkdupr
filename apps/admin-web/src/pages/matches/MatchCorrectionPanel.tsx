@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+  hasGuestPlayer,
   resolveRatingExcludedAfterEdit,
   type ManagedMatchSession,
   type Match,
@@ -16,6 +17,7 @@ import { textInputClassName } from "../../components/ui/TextInput";
 import { useToast } from "../../components/ui/Toast";
 import { formatKstDateTime, formatKstMonthDay } from "../../lib/format";
 import { MatchLineupEditor } from "./MatchLineupEditor";
+import { RatingReflectionControl } from "./RatingReflectionControl";
 import {
   ADMIN_MAX_SCORE,
   isSameLineupScores,
@@ -94,6 +96,8 @@ export const MatchCorrectionPanel: React.FC<{
   const [lineup, setLineup] = useState<MatchLineupValue>(original);
   const [sessionId, setSessionId] = useState(originalSessionId);
   const [startsAtInput, setStartsAtInput] = useState(originalStartsAtInput);
+  // 관리자가 고른 평점 미반영 여부. 고르기 전(null)이면 수정 규칙대로 정해진다
+  const [chosenRatingExcluded, setChosenRatingExcluded] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,14 +147,6 @@ export const MatchCorrectionPanel: React.FC<{
     )
     .filter((change): change is string => change !== null);
   const scoresChanged = !isSameLineupScores(lineup.scores, original.scores);
-  const hasChanges =
-    sessionChanged || startsAtChanged || teamChanges.length > 0 || scoresChanged;
-
-  const blockedReason = isCancelled
-    ? null
-    : (validateMatchLineup(lineup, original) ??
-      (parsedStartsAt ? null : "경기 시각을 넣어 주세요.") ??
-      (hasChanges ? null : "바뀐 내용이 없어요."));
 
   const ratingExcludedBefore = match.ratingExcluded;
   // 저장 뒤 경기의 세션 종류. 목록에 없는 지금 세션은 경기의 세션 정보로 읽는다
@@ -159,13 +155,37 @@ export const MatchCorrectionPanel: React.FC<{
       ? null
       : (sessions.find((session) => session.id === sessionId)?.kind ??
         (sessionId === match.session?.id ? (match.session.kind ?? null) : null));
-  const ratingExcludedAfter = resolveRatingExcludedAfterEdit(match, {
-    teams: lineup.teams.map((team) => ({
-      players: team.map((id) => ({ isGuest: playersById.get(id)?.isGuest ?? false })),
-    })),
+  const nextTeams = lineup.teams.map((team) => ({
+    players: team.map((id) => ({ isGuest: playersById.get(id)?.isGuest ?? false })),
+  }));
+  const nextHasGuest = hasGuestPlayer(nextTeams);
+  // 관리자가 고르지 않고 저장했을 때 서버가 정하는 값
+  const ruleRatingExcluded = resolveRatingExcludedAfterEdit(match, {
+    teams: nextTeams,
     sessionKind: nextSessionKind,
     matchStartsAt: parsedStartsAt ?? toDate(match.matchStartsAt),
   });
+  // 게스트가 낀 경기는 관리자도 반영으로 바꿀 수 없다
+  const ratingExcludedAfter = nextHasGuest
+    ? true
+    : (chosenRatingExcluded ?? ruleRatingExcluded);
+  const ratingChanged = ratingExcludedAfter !== ratingExcludedBefore;
+  // 지금 값과 다르면 보낸다. 같아도 생략하면 수정 규칙이 다른 값으로 정하는 경우(첫 점수)에는 보낸다
+  const sendsRatingExcluded =
+    ratingChanged || ratingExcludedAfter !== ruleRatingExcluded;
+
+  const hasChanges =
+    sessionChanged ||
+    startsAtChanged ||
+    teamChanges.length > 0 ||
+    scoresChanged ||
+    ratingChanged;
+
+  const blockedReason = isCancelled
+    ? null
+    : (validateMatchLineup(lineup, original) ??
+      (parsedStartsAt ? null : "경기 시각을 넣어 주세요.") ??
+      (hasChanges ? null : "바뀐 내용이 없어요."));
 
   const changeLines = [
     ...teamChanges,
@@ -202,6 +222,7 @@ export const MatchCorrectionPanel: React.FC<{
       expectedUpdatedAt: toDate(match.updatedAt).toISOString(),
       ...(sessionChanged && { sessionId: sessionId || null }),
       ...(startsAtChanged && { matchStartsAt: parsedStartsAt.toISOString() }),
+      ...(sendsRatingExcluded && { ratingExcluded: ratingExcludedAfter }),
     };
     try {
       await updateMatch(match.id, body);
@@ -273,6 +294,17 @@ export const MatchCorrectionPanel: React.FC<{
           onChange={(event) => setStartsAtInput(event.target.value)}
           className={textInputClassName}
         />
+      </PanelSection>
+
+      <PanelSection title="평점 반영">
+        <RatingReflectionControl
+          ratingExcluded={ratingExcludedAfter}
+          onChange={setChosenRatingExcluded}
+          disabled={inputsDisabled || nextHasGuest}
+        />
+        {nextHasGuest && (
+          <p className="mt-2 text-pk-12 text-pk-muted">게스트가 낀 경기는 미반영이에요.</p>
+        )}
       </PanelSection>
 
       <PanelSection title="선수와 점수">

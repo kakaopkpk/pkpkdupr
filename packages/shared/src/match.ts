@@ -398,7 +398,8 @@ export type MatchEditField =
   | "session"
   | "matchStartsAt"
   | "location"
-  | "name";
+  | "name"
+  | "ratingExcluded";
 
 /**
  * 수정 전·후 경기에서 바뀐 항목. 서버는 빈 배열이면 수정 기록을 남기지 않고, 어드민은 "바뀐 것"으로 보인다.
@@ -426,6 +427,8 @@ export const getMatchEditFields = (before: Match, after: Match): MatchEditField[
       new Date(before.matchStartsAt).getTime() !== new Date(after.matchStartsAt).getTime(),
     location: before.location !== after.location,
     name: (before.name || null) !== (after.name || null),
+    // 오래된 스냅샷은 ratingExcluded가 없을 수 있다
+    ratingExcluded: Boolean(before.ratingExcluded) !== Boolean(after.ratingExcluded),
   };
   return (Object.keys(changed) as MatchEditField[]).filter((field) => changed[field]);
 };
@@ -461,6 +464,11 @@ export interface RecordMatchRequest {
    * PUT은 무시한다(저장 뒤 회원은 반영 여부를 바꿀 수 없다)
    */
   rated?: boolean;
+  /**
+   * PUT 관리자 전용. 평점 미반영이면 true. 보내면 고정 규칙(대회·정기 20시 이후)보다 우선하고, 수정 뒤 팀에 게스트가 있는데 false면 400.
+   * 생략하면 수정 규칙(resolveRatingExcludedAfterEdit)대로. 회원이 보내면 403
+   */
+  ratingExcluded?: boolean;
 }
 
 /** POST /api/admin/match-sessions/:sessionId/bracket-matches 요청. 대회 세션에 점수 없는 예정 경기(대진) 하나를 만든다 */
@@ -530,6 +538,8 @@ export interface AdminBatchMatchRequest {
   /** 기존 세션에 넣을 때. 선수들은 그 세션 참여자로 들어간다 */
   sessionId?: string;
   matches: AdminBatchMatchItemRequest[];
+  /** 요청의 모든 경기를 평점 미반영으로 넣으면 true. 생략·false면 반영. 게스트가 낀 경기는 값과 상관없이 미반영 */
+  ratingExcluded?: boolean;
 }
 
 /** POST /api/admin/matches/batch 응답(201) */
