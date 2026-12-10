@@ -940,6 +940,87 @@ describe("POST /api/matches", () => {
       });
     });
 
+    describe("평점 반영(rated)", () => {
+      const postRated = (rated: unknown, sessionId?: string) =>
+        request(app)
+          .post("/api/matches")
+          .set("Authorization", "Bearer test-token")
+          .send({
+            teams: validDoublesTeams,
+            location: "야탑초등학교",
+            scores: [{ scoreA: 11, scoreB: 7 }],
+            sessionId,
+            rated,
+          });
+
+      it("세션 없는 경기는 rated를 따르고 생략하면 미반영이다", async () => {
+        // 2026-11-11(수) 20:30 KST, 정기 요일이 아니다
+        setNow("2026-11-11T11:30:00.000Z");
+
+        expect((await postRated(undefined)).status).toBe(201);
+        expect(capturedCreatePayload?.session).toBeUndefined();
+        expect(capturedCreatePayload?.ratingExcluded).toBe(true);
+
+        expect((await postRated(true)).status).toBe(201);
+        expect(capturedCreatePayload?.ratingExcluded).toBe(false);
+      });
+
+      it("정기 세션 19:59 기록은 rated를 따르고, 20:00 기록은 rated가 false여도 반영이다", async () => {
+        findOrCreateRegularSession.mockResolvedValue(buildManagedSession());
+
+        // 2026-11-12(목) 19:59 KST
+        setNow("2026-11-12T10:59:00.000Z");
+        expect((await postRated(undefined)).status).toBe(201);
+        expect(capturedCreatePayload?.session?.id).toBe("Sregular1");
+        expect(capturedCreatePayload?.ratingExcluded).toBe(true);
+
+        // 2026-11-12(목) 20:00 KST
+        setNow("2026-11-12T11:00:00.000Z");
+        expect((await postRated(false)).status).toBe(201);
+        expect(capturedCreatePayload?.session?.id).toBe("Sregular1");
+        expect(capturedCreatePayload?.ratingExcluded).toBe(false);
+      });
+
+      it("완료한 정기 세션 뒤 기록해 세션 없이 저장되면 20시 이후여도 rated를 따른다", async () => {
+        // 2026-11-12(목) 21:30 KST, 정기 세션은 21:10에 완료
+        setNow("2026-11-12T12:30:00.000Z");
+        findOrCreateRegularSession.mockResolvedValue(
+          buildManagedSession({
+            completedAt: new Date("2026-11-12T12:10:00.000Z"),
+          }),
+        );
+
+        expect((await postRated(undefined)).status).toBe(201);
+        expect(capturedCreatePayload?.session).toBeUndefined();
+        expect(capturedCreatePayload?.ratingExcluded).toBe(true);
+      });
+
+      it("대회 세션이면 rated가 false여도 반영이다", async () => {
+        // 2026-11-12(목) 15:00 KST
+        setNow("2026-11-12T06:00:00.000Z");
+        const tournament = buildManagedSession({
+          id: "Stourney",
+          name: "대회",
+          kind: "tournament",
+          autoCreated: false,
+        });
+        findSessionById.mockResolvedValue(tournament);
+
+        expect((await postRated(false, tournament.id)).status).toBe(201);
+        expect(capturedCreatePayload?.session?.id).toBe("Stourney");
+        expect(capturedCreatePayload?.ratingExcluded).toBe(false);
+      });
+
+      it("rated가 boolean이 아니면 400이고 저장하지 않는다", async () => {
+        setNow("2026-11-11T11:30:00.000Z");
+
+        const response = await postRated("true");
+
+        expect(response.status).toBe(400);
+        expect(capturedCreatePayload).toBeNull();
+      });
+    });
+
     it("지난 회원 세션 id를 지정하면 403을 반환하고 저장하지 않는다", async () => {
       // 2026-11-12(목) 19:00 KST
       setNow("2026-11-12T10:00:00.000Z");

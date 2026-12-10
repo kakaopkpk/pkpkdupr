@@ -63,7 +63,9 @@ import {
   judgeSpecialMatchForLineup,
   loadPlayerWinStreaks,
   MatchRecordRequestError,
+  parseRatedFlag,
   prepareMatchLineup,
+  resolveNewMatchRatingExcluded,
   resolveSessionForNewMatch,
   sendMatchRecordFailure,
   startInProgressMatch,
@@ -341,6 +343,8 @@ matchSessionsRouter.post(
         | Partial<StartRecommendedMatchesRequest>
         | undefined;
       const excludedPlayerIds = parseExcludedPlayerIds(body?.excludedPlayerIds);
+      // 한 값을 이번에 만드는 코트 전부에 적용한다(게스트 코트는 고정 규칙으로 미반영)
+      const rated = parseRatedFlag(body?.rated);
 
       await matchRepository.cleanupExpired(new Date());
 
@@ -458,6 +462,12 @@ matchSessionsRouter.post(
                 session,
                 location: session.location,
                 specialMatch: plan.courts[index].specialMatch,
+                ratingExcluded: resolveNewMatchRatingExcluded(
+                  lineup,
+                  session,
+                  now,
+                  rated,
+                ),
                 now,
               }),
             ),
@@ -660,6 +670,7 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/matches", async (req, r
     }
     const body = req.body as Partial<StartSessionMatchRequest> | undefined;
     const { type, teams, location, courtName } = body ?? {};
+    const rated = parseRatedFlag(body?.rated);
     if (type != null && !isMatchType(type)) {
       throw new MatchRecordRequestError("유효한 매치 타입이 필요합니다.", 400);
     }
@@ -696,6 +707,7 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/matches", async (req, r
       location: normalizeOptionalName(location) ?? requestedSession.location,
       courtName: normalizedCourtName ?? undefined,
       specialMatch,
+      ratingExcluded: resolveNewMatchRatingExcluded(lineup, session, now, rated),
       now,
     });
     res.status(201).json(match);

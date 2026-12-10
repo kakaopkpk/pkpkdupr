@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getMatchEditFields,
+  getMatchRatingLockReason,
   isMatchRecordDeletable,
   isMatchRecordEditable,
   isMatchScoreBelowWinMinimum,
@@ -8,6 +9,7 @@ import {
   isValidBracketRound,
   isWithinMatchEditWindow,
   MATCH_EDIT_WINDOW_MS,
+  resolveMatchRatingExcluded,
   resolveRatingExcludedAfterEdit,
   type Match,
 } from "../match";
@@ -144,6 +146,115 @@ describe("isMatchRecordDeletable", () => {
   });
 });
 
+// 2026-12-10(목) KST 19:59·20:00
+const BEFORE_EVENING = new Date("2026-12-10T10:59:00.000Z");
+const EVENING = new Date("2026-12-10T11:00:00.000Z");
+
+describe("getMatchRatingLockReason", () => {
+  it("게스트가 있으면 세션·시각과 상관없이 guest다", () => {
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: true,
+        sessionKind: "tournament",
+        startsAt: EVENING,
+      }),
+    ).toBe("guest");
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: true,
+        sessionKind: "regular",
+        startsAt: EVENING,
+      }),
+    ).toBe("guest");
+  });
+
+  it("대회 세션이면 시각과 상관없이 tournament다", () => {
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: false,
+        sessionKind: "tournament",
+        startsAt: BEFORE_EVENING,
+      }),
+    ).toBe("tournament");
+  });
+
+  it("정기 세션은 20:00 KST부터 regular_evening이고 19:59는 고정이 아니다", () => {
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: false,
+        sessionKind: "regular",
+        startsAt: EVENING,
+      }),
+    ).toBe("regular_evening");
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: false,
+        sessionKind: "regular",
+        startsAt: BEFORE_EVENING,
+      }),
+    ).toBeNull();
+  });
+
+  it("회원 세션·세션 없음은 20시 이후여도 고정이 아니다", () => {
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: false,
+        sessionKind: "custom",
+        startsAt: EVENING,
+      }),
+    ).toBeNull();
+    expect(
+      getMatchRatingLockReason({
+        hasGuest: false,
+        sessionKind: null,
+        startsAt: EVENING,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("resolveMatchRatingExcluded", () => {
+  it("게스트면 rated가 true여도 미반영이다", () => {
+    expect(
+      resolveMatchRatingExcluded({
+        hasGuest: true,
+        sessionKind: "regular",
+        startsAt: EVENING,
+        rated: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("대회·정기 20시 이후면 rated가 false여도 반영이다", () => {
+    expect(
+      resolveMatchRatingExcluded({
+        hasGuest: false,
+        sessionKind: "tournament",
+        startsAt: BEFORE_EVENING,
+        rated: false,
+      }),
+    ).toBe(false);
+    expect(
+      resolveMatchRatingExcluded({
+        hasGuest: false,
+        sessionKind: "regular",
+        startsAt: EVENING,
+      }),
+    ).toBe(false);
+  });
+
+  it("고정이 아니면 rated가 true일 때만 반영이고 생략은 미반영이다", () => {
+    const input = {
+      hasGuest: false,
+      sessionKind: "regular",
+      startsAt: BEFORE_EVENING,
+    } as const;
+    expect(resolveMatchRatingExcluded({ ...input, rated: true })).toBe(false);
+    expect(resolveMatchRatingExcluded({ ...input, rated: false })).toBe(true);
+    expect(resolveMatchRatingExcluded(input)).toBe(true);
+  });
+});
+
 describe("resolveRatingExcludedAfterEdit", () => {
   const teamsOf = (...guestFlags: boolean[][]) =>
     guestFlags.map((flags) => ({
@@ -151,23 +262,63 @@ describe("resolveRatingExcludedAfterEdit", () => {
     }));
   const members = teamsOf([false, false], [false, false]);
   const withGuest = teamsOf([false, false], [false, true]);
+  const nextOf = (
+    teams: ReturnType<typeof teamsOf>,
+    sessionKind: "regular" | "custom" | "tournament" | null = null,
+    matchStartsAt = BEFORE_EVENING,
+  ) => ({ teams, sessionKind, matchStartsAt });
 
-  it("진행 중 경기에 처음 점수를 넣으면 다음 팀의 게스트 여부로 정한다", () => {
+  it("진행 중 경기에 처음 점수를 넣으면 게스트가 있을 때 미반영이다", () => {
     const created = { status: "created", ratingExcluded: false } as const;
-    expect(resolveRatingExcludedAfterEdit(created, withGuest)).toBe(true);
-    expect(resolveRatingExcludedAfterEdit(created, members)).toBe(false);
+    expect(resolveRatingExcludedAfterEdit(created, nextOf(withGuest))).toBe(
+      true,
+    );
   });
 
-  it("이미 completed이고 미반영이면 게스트가 모두 정회원이 돼도 true를 유지한다", () => {
+  it("진행 중 경기에 처음 점수를 넣으면 고정 규칙이 없을 때 시작 때 저장값을 유지한다", () => {
+    const rated = { status: "created", ratingExcluded: false } as const;
+    const unrated = { status: "created", ratingExcluded: true } as const;
+    expect(resolveRatingExcludedAfterEdit(rated, nextOf(members))).toBe(false);
+    expect(resolveRatingExcludedAfterEdit(unrated, nextOf(members))).toBe(true);
+    expect(
+      resolveRatingExcludedAfterEdit(unrated, nextOf(members, "regular")),
+    ).toBe(true);
+  });
+
+  it("진행 중 경기에 처음 점수를 넣을 때 대회·정기 20시 이후면 저장값이 미반영이어도 반영이다", () => {
+    const unrated = { status: "scheduled", ratingExcluded: true } as const;
+    expect(
+      resolveRatingExcludedAfterEdit(unrated, nextOf(members, "tournament")),
+    ).toBe(false);
+    expect(
+      resolveRatingExcludedAfterEdit(
+        unrated,
+        nextOf(members, "regular", EVENING),
+      ),
+    ).toBe(false);
+  });
+
+  it("이미 completed이고 미반영이면 게스트가 모두 정회원이 돼도, 정기 20시 이후여도 true를 유지한다", () => {
     const excluded = { status: "completed", ratingExcluded: true } as const;
-    expect(resolveRatingExcludedAfterEdit(excluded, members)).toBe(true);
-    expect(resolveRatingExcludedAfterEdit(excluded, withGuest)).toBe(true);
+    expect(resolveRatingExcludedAfterEdit(excluded, nextOf(members))).toBe(
+      true,
+    );
+    expect(
+      resolveRatingExcludedAfterEdit(
+        excluded,
+        nextOf(members, "regular", EVENING),
+      ),
+    ).toBe(true);
   });
 
   it("이미 completed이고 반영이면 게스트가 새로 들어올 때만 true다", () => {
     const included = { status: "completed", ratingExcluded: false } as const;
-    expect(resolveRatingExcludedAfterEdit(included, members)).toBe(false);
-    expect(resolveRatingExcludedAfterEdit(included, withGuest)).toBe(true);
+    expect(resolveRatingExcludedAfterEdit(included, nextOf(members))).toBe(
+      false,
+    );
+    expect(resolveRatingExcludedAfterEdit(included, nextOf(withGuest))).toBe(
+      true,
+    );
   });
 });
 

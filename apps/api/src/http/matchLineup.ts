@@ -1,7 +1,9 @@
 import type express from "express";
 import {
   getMatchTopLevelType,
+  hasGuestPlayer,
   matchTypeLabels,
+  resolveMatchRatingExcluded,
   type ManagedMatchSession,
   type Match,
   type MatchType,
@@ -130,6 +132,32 @@ export const resolveSessionForNewMatch = async (
 
 export type PreparedMatchLineup = Awaited<ReturnType<typeof prepareMatchLineup>>;
 
+/** 요청 rated 값. 생략·null은 false, boolean이 아니면 MatchRecordRequestError(400) */
+export const parseRatedFlag = (value: unknown): boolean => {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== "boolean") {
+    throw new MatchRecordRequestError("rated는 true나 false여야 합니다.", 400);
+  }
+  return value;
+};
+
+/**
+ * 새로 기록·시작하는 경기의 ratingExcluded(resolveMatchRatingExcluded). 경기가 실제로 묶일 세션을 정한 뒤 부른다.
+ * startsAt은 시작 시각이고, 직접 기록은 기록 시각이다
+ */
+export const resolveNewMatchRatingExcluded = (
+  lineup: Pick<PreparedMatchLineup, "teams">,
+  session: Pick<ManagedMatchSession, "kind"> | undefined,
+  startsAt: Date,
+  rated: boolean,
+): boolean =>
+  resolveMatchRatingExcluded({
+    hasGuest: hasGuestPlayer(lineup.teams),
+    sessionKind: session?.kind ?? null,
+    startsAt,
+    rated,
+  });
+
 export interface InProgressMatchStart {
   requesterPlayerId: string;
   lineup: PreparedMatchLineup;
@@ -138,6 +166,8 @@ export interface InProgressMatchStart {
   courtName?: string;
   /** 시작 때 판정한 특수 매치. 생략하면 null */
   specialMatch?: SpecialMatch | null;
+  /** 시작 때 정한 평점 미반영 여부(resolveNewMatchRatingExcluded). 첫 점수 때 고정 규칙을 다시 적용한다 */
+  ratingExcluded: boolean;
   now: Date;
 }
 
@@ -149,6 +179,7 @@ export const toInProgressMatchInput = ({
   location,
   courtName,
   specialMatch = null,
+  ratingExcluded,
   now,
 }: InProgressMatchStart) => ({
   type: lineup.type,
@@ -171,8 +202,7 @@ export const toInProgressMatchInput = ({
   courtName,
   matchStartsAt: now,
   completedAt: null,
-  // 평점 미반영 여부는 첫 점수로 completed가 될 때(PUT) 정한다.
-  ratingExcluded: false,
+  ratingExcluded,
   specialMatch,
 });
 

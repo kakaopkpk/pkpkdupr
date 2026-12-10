@@ -2,7 +2,6 @@ import express from "express";
 import { randomUUID } from "crypto";
 import {
   getMatchTopLevelType,
-  hasGuestPlayer,
   resolveRatingExcludedAfterEdit,
   isMatchInProgress,
   isMatchRecordDeletable,
@@ -88,7 +87,9 @@ import {
   judgeSpecialMatchForLineup,
   loadPlayerWinStreaks,
   MatchRecordRequestError,
+  parseRatedFlag,
   prepareMatchLineup,
+  resolveNewMatchRatingExcluded,
   resolveSessionForNewMatch,
   sendMatchRecordFailure,
   startInProgressMatch,
@@ -539,6 +540,7 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
     const body = req.body as Partial<StartMatchRequest> | undefined;
     const { type, teams, location } = body ?? {};
     const requestedSessionId = parseRequestedSessionId(body?.sessionId);
+    const rated = parseRatedFlag(body?.rated);
     if (type != null && !isMatchType(type)) {
       throw new MatchRecordRequestError("유효한 매치 타입이 필요합니다.", 400);
     }
@@ -565,6 +567,7 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
         session?.location ??
         DEFAULT_MATCH_LOCATION,
       specialMatch,
+      ratingExcluded: resolveNewMatchRatingExcluded(lineup, session, now, rated),
       now,
     });
     res.status(201).json(match);
@@ -737,6 +740,7 @@ matchesRouter.post("/api/matches", async (req, res) => {
   try {
     const body = req.body as Partial<RecordMatchRequest> | undefined;
     const requestedSessionId = parseRequestedSessionId(body?.sessionId);
+    const rated = parseRatedFlag(body?.rated);
     const prepared = await prepareRecordedMatch(body, decoded.playerId);
     // 시작 시각은 24시간 수정 기한·정기 세션 판정의 기준이므로 클라이언트 값을 받지 않고 서버 now로 정한다.
     const now = new Date();
@@ -766,7 +770,13 @@ matchesRouter.post("/api/matches", async (req, res) => {
         resultSubmittedAt: now,
         matchStartsAt: now,
         completedAt: now,
-        ratingExcluded: hasGuestPlayer(prepared.teams),
+        // 직접 기록은 기록 시각으로 정기 세션 20시 판정을 한다
+        ratingExcluded: resolveNewMatchRatingExcluded(
+          prepared,
+          session,
+          now,
+          rated,
+        ),
         specialMatch,
       },
       RECORDED_MATCH_DUPLICATE_WINDOW_SECONDS,
@@ -992,12 +1002,19 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
         : [],
       allowScoreBelowWinMinimum: decoded.isAdmin,
     });
-    if (
-      typeof adminEdit.sessionId === "string" &&
-      !(await matchRepository.findSessionById(adminEdit.sessionId))
-    ) {
+    const movedSession =
+      typeof adminEdit.sessionId === "string"
+        ? await matchRepository.findSessionById(adminEdit.sessionId)
+        : undefined;
+    if (typeof adminEdit.sessionId === "string" && !movedSession) {
       return res.status(400).json({ error: MATCH_SESSION_NOT_FOUND_MESSAGE });
     }
+    // 반영 여부 판정은 저장 뒤 경기의 세션 종류·시각으로 한다(관리자가 같은 요청에서 바꾸면 바꾼 값).
+    // 회원이 보낸 rated는 읽지 않는다(저장 뒤 반영 여부는 회원이 바꿀 수 없다)
+    const nextSessionKind =
+      adminEdit.sessionId === undefined
+        ? (existing.session?.kind ?? null)
+        : (movedSession?.kind ?? null);
     wasCompleted = existing.status === "completed";
     previous = existing;
     // 요청에 없어도 미리 읽은 updatedAt을 조건으로 저장해, 그사이 다른 회원이 고쳤으면 409로 막는다.
@@ -1010,10 +1027,11 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
       ...adminEdit,
       resultSubmittedByPlayerId: decoded.playerId,
       resultSubmittedAt: now,
-      ratingExcluded: resolveRatingExcludedAfterEdit(
-        existing,
-        prepared.teams,
-      ),
+      ratingExcluded: resolveRatingExcludedAfterEdit(existing, {
+        teams: prepared.teams,
+        sessionKind: nextSessionKind,
+        matchStartsAt: adminEdit.matchStartsAt ?? existing.matchStartsAt,
+      }),
       // 판정한 선수 구성이 아니게 되면 특수 매치가 아니다
       ...(existing.specialMatch &&
       !hasSameTeamPlayers(existing.teams, prepared.teams)
