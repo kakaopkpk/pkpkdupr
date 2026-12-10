@@ -364,7 +364,11 @@ describe("POST /api/matches/start", () => {
     });
 
     it("세션에서 시작한 경기는 도전 매치로 판정해 저장한다", async () => {
-      const response = await startMatch({ teams: challengeTeams, sessionId: "Scustom1" });
+      const response = await startMatch({
+        teams: challengeTeams,
+        sessionId: "Scustom1",
+        rated: true,
+      });
 
       expect(response.status).toBe(201);
       expect(createInProgress.mock.calls[0]![0].specialMatch).toMatchObject({
@@ -375,11 +379,19 @@ describe("POST /api/matches/start", () => {
     });
 
     it("세션 없이 시작한 경기도 도전 매치로 판정한다", async () => {
-      const response = await startMatch({ teams: challengeTeams });
+      const response = await startMatch({ teams: challengeTeams, rated: true });
 
       expect(response.status).toBe(201);
       expect(createInProgress.mock.calls[0]![0].session).toBeUndefined();
       expect(createInProgress.mock.calls[0]![0].specialMatch?.kind).toBe("challenge");
+    });
+
+    it("평점 미반영(rated 생략)이면 도전 매치가 아니다", async () => {
+      const response = await startMatch({ teams: challengeTeams });
+
+      expect(response.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+      expect(createInProgress.mock.calls[0]![0].specialMatch).toBeNull();
     });
   });
 

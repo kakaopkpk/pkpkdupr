@@ -689,6 +689,22 @@ describe("POST /api/match-sessions/:sessionId/recommended-matches", () => {
       expect(batchInputs().every((input) => !input.ratingExcluded)).toBe(true);
     });
 
+    it("세션 단위 반영 여부를 추천 계산(ratingExcluded)에 넘겨 코트 판정·가산점이 같은 값을 쓴다", async () => {
+      const ratingExcludedInput = () =>
+        vi.mocked(recommendDoublesMatches).mock.calls.at(-1)![0].ratingExcluded;
+
+      // 정기 세션 20시 전: rated를 따른다
+      expect((await startRecommended("Stoday00")).status).toBe(201);
+      expect(ratingExcludedInput()).toBe(true);
+      expect((await startRecommended("Stoday00", { rated: true })).status).toBe(201);
+      expect(ratingExcludedInput()).toBe(false);
+
+      // 정기 세션 20시부터는 rated를 생략해도 반영이다
+      vi.setSystemTime(new Date("2026-11-12T20:00:00+09:00"));
+      expect((await startRecommended("Stoday00")).status).toBe(201);
+      expect(ratingExcludedInput()).toBe(false);
+    });
+
     it("rated가 boolean이 아니면 400이다", async () => {
       const response = await startRecommended("Stoday00", { rated: "true" });
 

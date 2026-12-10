@@ -375,6 +375,7 @@ describe("POST /api/match-sessions/:sessionId/matches", () => {
 
       const response = await startMatch("Scustom1", {
         ...doublesBody,
+        rated: true,
       });
 
       expect(response.status).toBe(201);
@@ -485,6 +486,7 @@ describe("POST /api/match-sessions/:sessionId/matches", () => {
         { playerIds: [playerA.id, playerC.id] },
         { playerIds: [playerB.id, playerD.id] },
       ],
+      rated: true,
     };
 
     it("도전 매치면 저장한다", async () => {
@@ -501,6 +503,23 @@ describe("POST /api/match-sessions/:sessionId/matches", () => {
         ratingGap: 0.56,
         outcome: null,
       });
+    });
+
+    it("평점 미반영(rated 생략)이면 라이벌전·도전 매치가 아니다", async () => {
+      mockRankingSource();
+
+      const rival = await startMatch("Scustom1", { ...doublesBody });
+      expect(rival.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+      expect(createInProgress.mock.calls[0]![0].specialMatch).toBeNull();
+
+      const challenge = await startMatch("Scustom1", {
+        ...challengeBody,
+        rated: undefined,
+      });
+      expect(challenge.status).toBe(201);
+      expect(createInProgress.mock.calls[1]![0].ratingExcluded).toBe(true);
+      expect(createInProgress.mock.calls[1]![0].specialMatch).toBeNull();
     });
 
   });
