@@ -246,11 +246,13 @@ export const toRevengeHistoryScope = (
 
 /**
  * 회원이 기록·시작하는 경기의 특수 매치(judgeSpecialMatch). 지금 그 경기 종류 랭킹·연승과 리벤지 범위의 완료 경기로 판정한다.
+ * ratingExcluded는 그 경기의 평점 미반영 여부(resolveNewMatchRatingExcluded)이고, true면 라이벌전·도전 매치가 아니다.
  * 판정하지 못하면 null이다(기록·시작 요청은 실패시키지 않는다).
  */
 export const judgeSpecialMatchForLineup = async (
   lineup: Pick<PreparedMatchLineup, "type" | "teams">,
   scope: RevengeHistoryScope,
+  ratingExcluded: boolean,
 ): Promise<SpecialMatch | null> => {
   try {
     const context = await loadRankingContext();
@@ -272,6 +274,7 @@ export const judgeSpecialMatchForLineup = async (
     return judgeSpecialMatch(
       [toCandidates(lineup.teams[0]), toCandidates(lineup.teams[1])],
       history,
+      { ratingExcluded },
     );
   } catch (error) {
     console.error("[MATCH] 특수 매치 판정 실패", error);

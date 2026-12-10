@@ -161,6 +161,12 @@ export const SPECIAL_MATCH_RECOMMENDATION_BONUS = {
 const toRatingGap = (left: number, right: number) =>
   Math.round(Math.abs(left - right) * 1e6) / 1e6;
 
+/** 특수 매치 판정 선택 입력 */
+export interface SpecialMatchJudgeOptions {
+  /** 이 경기가 평점 미반영이면 true. 라이벌전·도전 매치로 판정하지 않는다 */
+  ratingExcluded?: boolean;
+}
+
 type CandidateTeams = readonly [
   readonly SpecialMatchCandidatePlayer[],
   readonly SpecialMatchCandidatePlayer[],
@@ -297,9 +303,13 @@ const judgeRivalMatch = (teams: CandidateTeams): SpecialMatch | null => {
 
 /**
  * 도전 매치: 두 팀 평균 평점 차가 CHALLENGE_MIN_RATING_GAP 이상이다. 높은 팀이 지키는 쪽이고 주인공은 없다.
- * 게스트가 낀 경기는 평점에 반영하지 않아 업적·칭찬 "도전자"와 기준이 어긋나므로 도전 매치가 아니다
+ * 평점 미반영 경기(게스트가 낀 경기 포함)는 업적·칭찬 "도전자"와 기준이 어긋나므로 도전 매치가 아니다
  */
-export const judgeChallengeMatch = (teams: CandidateTeams): SpecialMatch | null => {
+export const judgeChallengeMatch = (
+  teams: CandidateTeams,
+  options?: SpecialMatchJudgeOptions,
+): SpecialMatch | null => {
+  if (options?.ratingExcluded) return null;
   if (teams.some((team) => team.length === 0 || team.some((player) => player.isGuest))) {
     return null;
   }
@@ -349,18 +359,20 @@ const judgeSameGenderMatch = (teams: CandidateTeams): SpecialMatch | null => {
  * 우선순위는 연승(최강자전·연승 매치) > 라이벌전 > 도전 매치 > 남복·여복 매치다.
  * 라이벌전 팀 평균 조건(차 ≤ 0.1)과 도전 매치(차 ≥ 0.1)가 0.1에서 겹치면 라이벌전이다.
  * 게스트가 낀 코트도 정회원 연승 회원이 있으면 연승 매치·최강자전이고, 게스트는 연승 주인공이 되지 않는다.
- * 라이벌전은 평점 반영 뒤 순위 역전으로 결과가 정해지는데 게스트가 낀 경기는 평점에 반영하지 않으므로,
- * 게스트가 한 명이라도 있으면 같은 코트 정회원끼리도 라이벌전이 아니다.
+ * 라이벌전은 평점 반영 뒤 순위 역전으로 결과가 정해지므로, 평점 미반영 경기(options.ratingExcluded)이거나
+ * 게스트가 한 명이라도 있으면(게스트가 낀 경기는 평점 미반영) 같은 코트 정회원끼리도 라이벌전이 아니다.
+ * 미반영이면 라이벌전·도전 매치 단계만 건너뛰고 나머지 우선순위는 같다.
  */
 export const judgeRecommendedSpecialMatch = (
   teams: CandidateTeams,
+  options?: SpecialMatchJudgeOptions,
 ): SpecialMatch | null => {
   const streakMatch = judgeStreakMatch(teams);
   if (streakMatch) return streakMatch;
   const hasGuest = teams.some((team) => team.some((player) => player.isGuest));
-  const rivalMatch = hasGuest ? null : judgeRivalMatch(teams);
+  const rivalMatch = hasGuest || options?.ratingExcluded ? null : judgeRivalMatch(teams);
   if (rivalMatch) return rivalMatch;
-  return judgeChallengeMatch(teams) ?? judgeSameGenderMatch(teams);
+  return judgeChallengeMatch(teams, options) ?? judgeSameGenderMatch(teams);
 };
 
 /** 리벤지 판정에 쓰는 같은 세션(세션 없으면 같은 KST 날) 완료 경기 */
@@ -449,15 +461,17 @@ export const judgeRevengeMatch = (
  * 회원이 기록·시작하는 경기와 추천 카드의 특수 매치 판정. 해당 없으면 null. outcome은 null.
  * 우선순위는 리벤지 > 연승(최강자전·연승 매치) > 라이벌전 > 도전 매치 > 남복·여복 매치다.
  * history는 리벤지 판정용 같은 세션(세션 없으면 같은 KST 날) 완료 경기, 완료 시각 오름차순이다.
+ * 평점 미반영 경기(options.ratingExcluded)는 라이벌전·도전 매치가 아니다.
  */
 export const judgeSpecialMatch = (
   teams: CandidateTeams,
   history: readonly SpecialMatchHistoryMatch[],
+  options?: SpecialMatchJudgeOptions,
 ): SpecialMatch | null =>
   judgeRevengeMatch(
     [teams[0].map((player) => player.id), teams[1].map((player) => player.id)],
     history,
-  ) ?? judgeRecommendedSpecialMatch(teams);
+  ) ?? judgeRecommendedSpecialMatch(teams, options);
 
 /**
  * GET /api/special-match-preview 응답. 기록 시트에서 선수를 다 고른 팀 구성을 저장 없이 판정한 결과(outcome null)다.

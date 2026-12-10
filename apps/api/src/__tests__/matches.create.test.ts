@@ -225,7 +225,10 @@ describe("POST /api/matches", () => {
     vi.restoreAllMocks();
   });
 
-  const postMatch = async (teamPlayerIds: [string[], string[]]) =>
+  const postMatch = async (
+    teamPlayerIds: [string[], string[]],
+    extra: Record<string, unknown> = {},
+  ) =>
     request(app)
       .post("/api/matches")
       .set("Authorization", "Bearer test-token")
@@ -236,6 +239,7 @@ describe("POST /api/matches", () => {
         ],
         location: "Court TBD",
         scores: [{ scoreA: 11, scoreB: 7 }],
+        ...extra,
       });
 
   const validDoublesTeams = [
@@ -574,6 +578,37 @@ describe("POST /api/matches", () => {
       expect(response.body.specialMatchCelebration).toBeNull();
     });
 
+    /** abVsCd 앞 팀(creator·player-f-1)이 평균 0.7 높아 반영 경기면 도전 매치다 */
+    const mockChallengeRatings = () => {
+      const ratings: Record<string, number> = {
+        [creator.id]: 3.8,
+        "player-f-1": 3.6,
+      };
+      vi.spyOn(AuthService.prototype, "getAllPlayers").mockResolvedValue(
+        [creator, ...players].map((player) => {
+          const rating = ratings[player.id] ?? 3;
+          return { ...player, duprRating: { singles: rating, doubles: rating } };
+        }),
+      );
+    };
+
+    it("평점 반영 경기는 도전 매치로 저장하고, 미반영(rated 생략)이면 도전 매치가 아니다", async () => {
+      mockChallengeRatings();
+      // 2026-07-08(수) 19:00 KST라 세션 없는 경기이고 반영 여부는 rated를 따른다
+      const rated = await postMatch(abVsCd, { rated: true });
+      expect(rated.status).toBe(201);
+      expect(capturedCreatePayload?.ratingExcluded).toBe(false);
+      expect(capturedCreatePayload?.specialMatch).toMatchObject({
+        kind: "challenge",
+        defendingTeamIndex: 0,
+      });
+
+      const excluded = await postMatch(abVsCd);
+      expect(excluded.status).toBe(201);
+      expect(capturedCreatePayload?.ratingExcluded).toBe(true);
+      expect(capturedCreatePayload?.specialMatch).toBeNull();
+    });
+
     it("해당 유형이 없으면 특수 매치 없이 저장한다", async () => {
       const response = await postMatch(abVsCd);
 
@@ -615,6 +650,37 @@ describe("POST /api/matches", () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ specialMatch: null });
+      });
+
+      it("rated=true만 반영으로 보고, 생략·그 밖의 값이면 미반영이라 도전 매치가 아니다", async () => {
+        mockChallengeRatings();
+        const teams = `teamA=${abVsCd[0].join(",")}&teamB=${abVsCd[1].join(",")}`;
+
+        const rated = await preview(`${teams}&rated=true`);
+        expect(rated.status).toBe(200);
+        expect(rated.body.specialMatch).toMatchObject({ kind: "challenge" });
+
+        for (const query of [teams, `${teams}&rated=false`, `${teams}&rated=1`]) {
+          const response = await preview(query);
+          expect(response.status).toBe(200);
+          expect(response.body).toEqual({ specialMatch: null });
+        }
+      });
+
+      it("정기 세션 20:00 이후면 rated가 없어도 반영으로 판정한다", async () => {
+        mockChallengeRatings();
+        // 2026-11-12(목) 20:30 KST, 오늘 정기 세션이 있다
+        vi.setSystemTime(new Date("2026-11-12T11:30:00.000Z"));
+        vi.spyOn(MatchRepository.prototype, "findSessionsByDateKey").mockResolvedValue([
+          buildManagedSession(),
+        ]);
+
+        const response = await preview(
+          `teamA=${abVsCd[0].join(",")}&teamB=${abVsCd[1].join(",")}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.specialMatch).toMatchObject({ kind: "challenge" });
       });
 
       it("팀 구성이 맞지 않으면 400이다", async () => {

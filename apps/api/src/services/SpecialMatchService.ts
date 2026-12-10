@@ -72,7 +72,7 @@ const getRankById = (
 /** 결과 판정·연출 입력 경기. completedAt은 평점 로그 시각과 같아 이 경기 반영 전·후 시점을 가른다 */
 export type SpecialMatchSettleTarget = Pick<
   Match,
-  "id" | "type" | "teams" | "scores" | "completedAt"
+  "id" | "type" | "teams" | "scores" | "completedAt" | "ratingExcluded"
 > & { completedAt: Date };
 
 type SpecialMatchEvaluation =
@@ -104,9 +104,9 @@ const evaluateSpecialMatch = (
 
   switch (specialMatch.kind) {
     case "rival": {
-      // 게스트가 낀 경기는 평점에 반영하지 않아 순위가 뒤집히지 않으므로 라이벌전 결과를 정하지 않는다.
-      // 참가자가 바뀌는 수정은 specialMatch를 지우므로 지금 경로로는 생기지 않는 방어용이다
-      if (hasGuestPlayer(match.teams)) {
+      // 평점 미반영 경기는 순위가 뒤집히지 않으므로 라이벌전 결과를 정하지 않는다(관리자가 반영 여부를 바꾸면 다음 판정에서 다시 정한다).
+      // 게스트 검사는 참가자가 바뀌는 수정이 specialMatch를 지워 지금 경로로는 생기지 않는 방어용이다
+      if (match.ratingExcluded || hasGuestPlayer(match.teams)) {
         return { outcome: null };
       }
       const rankAfter = getRankById(

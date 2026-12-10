@@ -140,7 +140,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 랭킹 순위 변동 `rankChange`의 기준 세션(`selectBaselineSession`).
   - 평점 업적의 복식 경기 수(`ratedDoublesMatches`, 10경기 조건)와 평점 진행도, 도전자.
   - 세션 칭찬 도전자 후보.
-  - 특수 매치 도전 매치(게스트가 낀 경기는 판정하지 않음).
+  - 특수 매치 라이벌전·도전 매치(미반영 경기는 두 유형으로 판정하지 않고, 라이벌전 결과도 정하지 않음).
 - 세는 것
   - 연승(`computeCurrentWinStreaks`): 랭킹·진행 중 경기·추천·프로필 `winStreak`, 오늘 세션 `winStreaks`(홈 세션 연승), 특수 매치 판정 입력·큰 연출 `streakBefore`.
   - 업적 전부(연승 저지의 상대 직전 연승, 환영 인사의 파트너 첫 경기 포함)와 경기 상세·세션 리포트 `achievements`.
@@ -179,8 +179,14 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 리벤지는 같은 두 팀(팀·팀 안 순서 무관)의 가장 최근 완료 경기가 있으면이고, 그 경기에서 이긴 팀이 `defendingTeamIndex`다. 승패가 없으면 리벤지가 아니다.
   - 요청의 카드 유형·원래 경기 id는 받지 않는다. 판정 실패면 null로 저장하고 요청은 실패하지 않는다.
   - 관리자 생성·일괄 등록·대진 예정·대진 시작은 null이다.
+- 평점 미반영 경기(`ratingExcluded`)는 라이벌전·도전 매치가 아니다. 순위가 바뀌지 않고 업적·칭찬 "도전자"도 반영 경기만 세기 때문이다.
+  - 판정 함수(`judgeSpecialMatch`·`judgeRecommendedSpecialMatch`·`judgeChallengeMatch`)는 선택 인자 `options.ratingExcluded`(생략하면 false)로 받는다. 미반영이면 라이벌전·도전 매치 단계만 건너뛰고, 연승 매치·최강자전·리벤지·남복·여복과 우선순위는 같다.
+  - 기록·시작 경로는 그 경기에 저장할 반영 여부(`resolveNewMatchRatingExcluded`)를 `judgeSpecialMatchForLineup` 세 번째 인자로 넘긴다.
+  - 이미 저장된 경기의 `specialMatch`는 다시 판정하지 않는다(소급 없음).
 - 기록 시트 미리보기 `GET /api/special-match-preview`는 같은 판정을 저장 없이 돌려준다. 정기 시간대에 아직 없는 정기 세션은 만들지 않고 볼 경기가 없는 것으로 본다.
+  - 쿼리 `rated`(`true`만 참)와 리벤지 범위로 찾은 세션 종류(못 찾으면 세션 없음)·지금 시각으로 기록·시작과 같은 고정 규칙을 적용해 반영 여부를 정한다.
 - 추천 매칭 시작은 만드는 경기마다 같은 `judgeSpecialMatch`(세션 완료 경기의 승패 포함)로 판정해 저장하므로 한 번에 여러 경기가 특수 유형일 수 있다. 대진 가산점은 리벤지를 뺀 `judgeRecommendedSpecialMatch`로 정한다.
+  - 요청 `rated`와 고정 규칙으로 정한 세션 단위 반영 여부(게스트 없는 코트 기준) 하나를 `RecommendDoublesMatchesInput.ratingExcluded`로 넘겨 코트 판정과 가산점이 같이 쓴다. 게스트가 든 코트는 선수 `isGuest`로 빠진다.
 - 게스트가 낀 코트(`judgeRecommendedSpecialMatch`)
   - 정회원 연승 회원이 있으면 연승 매치·최강자전으로 판정하고, 결과·큰 연출도 게스트가 없는 경기와 같다(연출 연승 수는 게스트가 낀 경기 포함).
   - 게스트가 한 명이라도 있으면 라이벌전이 아니다. 결과 판정에서도 게스트가 있는 라이벌전은 결과 null·연출 없음이다.
@@ -193,6 +199,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 남복·여복 매치(`men_doubles`·`women_doubles`)는 추천 코트 네 명 성별이 모두 같을 때이고, 연승 매치·최강자전·라이벌전·도전 매치가 아닐 때만 붙는다. 판정 입력 `SpecialMatchCandidatePlayer.gender`를 쓴다.
 - 결과(`SpecialMatch.outcome`)는 평점 반영 뒤 서버가 정한다. 승패가 갈리지 않으면 null이다.
   - 라이벌전: 이긴 팀에 공격자가 있는 라이벌 쌍 중 하나라도 반영 직후 그 경기 종류 랭킹(`rankPlayersAt`)에서 공격자 순위가 방어자보다 높아졌으면 `rival_overtaken`, 아니면 `rival_held`.
+    - 경기가 평점 미반영(`ratingExcluded`)이거나 게스트가 있으면 null이다. 관리자가 반영 여부를 바꾸면 다음 결과 판정에서 이 규칙으로 다시 정한다.
   - 연승 매치: 연승 회원 팀이 지면 `streak_stopped`, 이기면 `streak_defended`. 최강자전: `champions_won`.
   - 남복·여복 매치: 결과가 없어 항상 null이고 큰 연출도 없다.
   - 리벤지: 지키는 쪽이 아닌 팀이 이기면 `revenge_success`, 지면 `revenge_defended`.
