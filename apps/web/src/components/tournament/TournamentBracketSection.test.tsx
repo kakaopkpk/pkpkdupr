@@ -153,6 +153,16 @@ describe("BracketRoundCard", () => {
     expect(html.indexOf(ME)).toBeLessThan(html.indexOf("bob"));
   });
 
+  it("내 경기 보기에서 한 라운드에 내 경기가 둘이면 경기 줄마다 메타 줄로 평점 변화를 보인다", () => {
+    const html = renderCard(
+      [myLossInRound(1), { ...myLossInRound(1), id: "m2" }],
+      1,
+      ME,
+    );
+    expect(html.match(/0\.042/g)).toHaveLength(2);
+    expect(html).toContain("19:20");
+  });
+
   it("그 밖의 경기는 메타 줄(시각·평점 변화)이 있는 일반 경기 줄이다", () => {
     const html = renderCard([myLossInRound(null)], null, ME);
     expect(html).toContain("그 밖의 경기");

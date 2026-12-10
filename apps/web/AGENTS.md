@@ -405,7 +405,8 @@
   - 예외로 공유 이미지 canvas(`shareFont`)는 `sessionReportShareImage` 큰 평점 56, 특수 매치 캡션(15에서 한 줄에 안 들어가면 12까지 줄임), `lib/shareImageAvatar` 이니셜(지름×0.42)입니다.
 - Barlow Condensed(`font-num`)는 화면당 주인공 큰 숫자 하나에만 쓰고, 본문은 Pretendard입니다.
 - 경기 행(`MatchRow`)은 왼쪽 팀 · 가운데 칸(점수, 진행 중이면 앰버 점 + "진행 중", 예정이면 vs) · 오른쪽 팀의 가로 한 줄이고, 이긴 팀을 왼쪽에 두고 이긴 쪽만 강조합니다(A·B팀 색 구분·승 배지 없음). 줄 맨 위 메타 줄에 시간을 두고, 세션 상세·홈의 경기 줄은 내 경기여도 표시를 붙이지 않으며(전체/내 경기 전환이 구분), 시간 열은 따로 없고, 코트 번호는 어디에도 표시하지 않습니다.
-  - 전체/내 경기 전환(`MatchFilterControl`)의 "내 경기" 보기(홈 "경기 기록"·세션 상세 "경기"·대진의 끝난 경기)도 `getMatchFilterResultPlayerId`로 나를 `resultPlayerId`로 넘겨 아래 한 사람의 경기 목록과 같은 모양입니다. "전체" 보기는 넘기지 않습니다.
+  - 전체/내 경기 전환(`MatchFilterControl`)의 "내 경기" 보기(홈 "경기 기록"·세션 상세 "경기"·대진)도 `getMatchFilterResultPlayerId`로 나를 `resultPlayerId`로 넘겨 아래 한 사람의 경기 목록과 같은 모양입니다. "전체" 보기는 넘기지 않습니다.
+    - 예외로 대진 라운드 경기 줄은 메타 줄이 없고 내 평점 변화를 라운드 제목 줄에 둡니다(한 라운드에 내 경기가 둘 이상이면 경기 줄 메타 줄).
   - 예외로 한 사람의 경기 목록(나 탭·회원 프로필 "최근 경기", `PlayerMatchesDrawer`)은 `MatchRow`의 `resultPlayerId`로 그 사람 팀을 왼쪽에 두고 그 사람 아이디만 굵게, 그 팀 점수를 승(`pk-primary`)·패(`pk-down`)로 칠하며, 메타 줄 끝에 경기 응답 `ratingChanges`의 그 사람 평점 변화를 붙입니다(`docs/design.md` "프로필").
 - 바텀시트는 고정 높이(화면의 약 3/4)이고 헤더·하단 버튼은 고정, 가운데만 스크롤합니다.
   - 예외로 업적 상세 시트(`AchievementDetailSheet`)는 내용 높이이고(최대 화면 높이 − 48px), 넘칠 때만 본문이 스크롤합니다.

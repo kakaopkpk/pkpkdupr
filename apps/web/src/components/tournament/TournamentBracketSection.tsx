@@ -34,7 +34,10 @@ const getRoundRatingDelta = (
     ? getMatchRatingDelta(matches[0], playerId)
     : null;
 
-/** 라운드 카드 하나. 라운드 줄의 평점 변화는 제목 줄로 올리고, 그 밖의 경기는 일반 경기 줄 그대로다 */
+/**
+ * 라운드 카드 하나. 라운드 줄의 평점 변화는 제목 줄로 올리고, 그 밖의 경기는 일반 경기 줄 그대로다.
+ * "내 경기" 보기에서 한 라운드에 내 경기가 둘 이상이면(관리자가 그렇게 만든 경우) 제목 줄 대신 경기 줄마다 메타 줄을 보인다
+ */
 export const BracketRoundCard: React.FC<{
   round: number | null;
   matches: readonly MatchInfo[];
@@ -43,6 +46,8 @@ export const BracketRoundCard: React.FC<{
   onOpenMatch: (matchId: string) => void;
 }> = ({ round, matches, resultPlayerId, onOpenMatch }) => {
   const roundDelta = getRoundRatingDelta(round, matches, resultPlayerId);
+  const showRowMeta =
+    round === null || (resultPlayerId !== undefined && matches.length > 1);
   return (
     <Card className="pt-3">
       <div className="flex items-center justify-between gap-2">
@@ -58,7 +63,7 @@ export const BracketRoundCard: React.FC<{
           key={match.id}
           match={match}
           resultPlayerId={resultPlayerId}
-          showMeta={round === null}
+          showMeta={showRowMeta}
           onPress={() => onOpenMatch(match.id)}
         />
       ))}
