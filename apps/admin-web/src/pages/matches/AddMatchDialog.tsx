@@ -12,6 +12,7 @@ import { InlineError } from "../../components/ui/InlineError";
 import { TextInput, textInputClassName } from "../../components/ui/TextInput";
 import { useToast } from "../../components/ui/Toast";
 import { MatchLineupEditor } from "./MatchLineupEditor";
+import { RatingReflectionControl } from "./RatingReflectionControl";
 import {
   inferLineupMatchType,
   toMatchScore,
@@ -53,6 +54,7 @@ export const AddMatchDialog: React.FC<{
   );
   const [location, setLocation] = useState(DEFAULT_MATCH_LOCATION);
   const [lineup, setLineup] = useState<MatchLineupValue>(EMPTY_LINEUP);
+  const [ratingExcluded, setRatingExcluded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,6 +85,7 @@ export const AddMatchDialog: React.FC<{
     try {
       await createAdminMatches({
         ...(sessionId !== NO_SESSION_VALUE && { sessionId }),
+        ...(ratingExcluded && { ratingExcluded: true }),
         matches: [
           {
             type: matchType,
@@ -176,6 +179,15 @@ export const AddMatchDialog: React.FC<{
           players={players}
           disabled={saving}
         />
+        <div className="space-y-2">
+          <span className="block text-pk-12 font-bold text-pk-muted">평점 반영</span>
+          <RatingReflectionControl
+            ratingExcluded={ratingExcluded}
+            onChange={setRatingExcluded}
+            disabled={saving}
+          />
+          <p className="text-pk-12 text-pk-muted">게스트가 낀 경기는 미반영으로 넣어요.</p>
+        </div>
         {blockedReason && (
           <p className="text-pk-13 font-semibold text-pk-sub">{blockedReason}</p>
         )}
