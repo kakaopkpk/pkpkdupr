@@ -14,6 +14,7 @@ import {
   getMatchRatingDelta,
   getMatchResultName,
 } from "@/lib/matchResult";
+import { AppLogoMark } from "./AppLogoMark";
 import { rowPressClassName } from "./Button";
 import { RatingDelta } from "./Delta";
 import { TeamAvatars } from "./PlayerAvatar";
@@ -216,9 +217,10 @@ export const MatchRow: React.FC<{
         내 경기
       </span>
     ) : null,
-    match.ratingExcluded ? "평점 미반영" : null,
   ].filter((part) => part !== null);
-  const hasMetaRight = !!match.specialMatch || resultRatingDelta !== null;
+  const isRatedMatch = match.status === "completed" && !match.ratingExcluded;
+  const hasMetaRight =
+    !!match.specialMatch || resultRatingDelta !== null || isRatedMatch;
   const meta =
     metaLeft.length > 0 || hasMetaRight ? (
       <div className="flex min-w-0 items-center gap-2 text-pk-12 text-pk-muted tabular-nums">
@@ -238,6 +240,7 @@ export const MatchRow: React.FC<{
             {resultRatingDelta !== null ? (
               <RatingDelta value={resultRatingDelta} className="text-pk-12 font-bold" />
             ) : null}
+            {isRatedMatch ? <AppLogoMark size={18} label="평점 반영 경기" /> : null}
           </span>
         ) : null}
       </div>

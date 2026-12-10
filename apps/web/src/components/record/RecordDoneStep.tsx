@@ -6,7 +6,7 @@ import {
 import type { Player, PlayerRatingChangeLog } from "@pkpkdupr/shared/player";
 import BottomSheet from "@/components/BottomSheet";
 import { MatchAchievementRow } from "@/components/match/MatchAchievementRow";
-import { type MatchInfo, RATING_EXCLUDED_NOTICE } from "@/types/match";
+import type { MatchInfo } from "@/types/match";
 import { PkButton } from "@/components/ui/Button";
 import { MatchRatingChangeCount } from "@/components/match/MatchRatingChangeCount";
 import {
@@ -213,22 +213,16 @@ export default function RecordDoneStep({
             ))}
           </div>
         ) : null}
-        {match.ratingExcluded || ratingRows.length > 0 ? (
+        {!match.ratingExcluded && ratingRows.length > 0 ? (
           <div className="shrink-0 rounded-pk-lg bg-pk-bg px-4 py-1">
-            {match.ratingExcluded ? (
-              <p className="py-[11px] text-pk-15 text-pk-sub">
-                {RATING_EXCLUDED_NOTICE}
-              </p>
-            ) : (
-              ratingRows.map(({ player, change }) => (
-                <RatingRow
-                  key={player.id}
-                  player={player}
-                  change={change}
-                  ratingCategory={ratingCategory}
-                />
-              ))
-            )}
+            {ratingRows.map(({ player, change }) => (
+              <RatingRow
+                key={player.id}
+                player={player}
+                change={change}
+                ratingCategory={ratingCategory}
+              />
+            ))}
           </div>
         ) : null}
       </BottomSheet.Body>

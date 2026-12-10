@@ -3,11 +3,7 @@ import {
   getMatchRecordedAt,
   getMatchTopLevelType,
 } from "@pkpkdupr/shared/match";
-import {
-  getTeamResultScores,
-  type MatchInfo,
-  RATING_EXCLUDED_NOTICE,
-} from "@/types/match";
+import { getTeamResultScores, type MatchInfo } from "@/types/match";
 import SkeletonBlock from "@/components/SkeletonBlock";
 import { FooterError } from "@/components/record/RecordMatchParts";
 import { PkButton, rowPressClassName, buttonPressClassName } from "@/components/ui/Button";
@@ -17,6 +13,7 @@ import {
 } from "@/components/match/LiveMatchRally";
 import { MatchAchievementRow } from "@/components/match/MatchAchievementRow";
 import { MatchRatingChangeCount } from "@/components/match/MatchRatingChangeCount";
+import { AppLogoMark } from "@/components/ui/AppLogoMark";
 import { Card } from "@/components/ui/Card";
 import {
   COUNT_UP,
@@ -291,23 +288,19 @@ const RatingChangeCard: React.FC<{
       });
   }, [match.ratingChanges, match.teams]);
 
-  // 게스트가 낀 경기는 평점 변화가 없으므로 제목 아래 미반영 안내 한 줄만 보인다
-  if (match.ratingExcluded) {
-    return (
-      <Section title="평점 변화">
-        <Card>
-          <p className="py-[11px] text-pk-15 text-pk-sub">
-            {RATING_EXCLUDED_NOTICE}
-          </p>
-        </Card>
-      </Section>
-    );
-  }
-
-  if (entries.length === 0) return null;
+  // 평점 미반영 경기는 섹션 자체가 없다. 반영 경기도 변경 로그가 없으면 섹션이 없다
+  if (match.ratingExcluded || entries.length === 0) return null;
 
   return (
-    <Section title="평점 변화">
+    <Section
+      title={
+        // 제목 로고는 옆 글자 "평점 변화"가 있어 장식이다
+        <span className="flex items-center gap-1.5">
+          <AppLogoMark size={18} />
+          평점 변화
+        </span>
+      }
+    >
       <Card>
         {entries.map(({ player, change }) => (
           <button
