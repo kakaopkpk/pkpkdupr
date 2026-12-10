@@ -176,9 +176,18 @@ adminMatchesRouter.post("/api/admin/matches/batch", requireAdmin, async (req, re
       matches: payloadMatches,
       sessionId: requestedSessionId,
       session: requestedSession,
+      ratingExcluded: requestedRatingExcluded,
     } = (req.body ?? {}) as AdminBatchMatchPayload;
     if (!Array.isArray(payloadMatches) || payloadMatches.length === 0) {
       return res.status(400).json({ error: "한 개 이상의 경기가 필요합니다." });
+    }
+    if (
+      requestedRatingExcluded !== undefined &&
+      typeof requestedRatingExcluded !== "boolean"
+    ) {
+      return res
+        .status(400)
+        .json({ error: "평점 반영 여부는 true나 false여야 해요." });
     }
 
     if (requestedSession !== undefined) {
@@ -298,7 +307,9 @@ adminMatchesRouter.post("/api/admin/matches/batch", requireAdmin, async (req, re
         resultSubmittedAt: startsAt,
         matchStartsAt: startsAt,
         completedAt: startsAt,
-        ratingExcluded: hasGuestPlayer(match.teams),
+        // 게스트가 낀 경기는 관리자 선택과 상관없이 미반영이다
+        ratingExcluded:
+          requestedRatingExcluded === true || hasGuestPlayer(match.teams),
       };
     });
 

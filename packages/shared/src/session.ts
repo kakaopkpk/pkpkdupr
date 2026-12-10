@@ -17,6 +17,8 @@ export const REGULAR_SESSION_WEEKDAYS: readonly number[] = [1, 4];
 export const REGULAR_SESSION_START_HOUR = 18;
 /** 정기 세션 종료 시각(KST 시). 화면·캘린더의 끝 시각이다 */
 export const REGULAR_SESSION_END_HOUR = 21;
+/** 정기 세션에서 이 시각(KST 시)부터 시작·기록한 경기는 평점 반영 고정이다 */
+export const REGULAR_SESSION_RATED_FROM_HOUR = 20;
 /** 세션 종료 몇 분 전부터 회원이 세션을 완료할 수 있는지 */
 export const SESSION_COMPLETE_LEAD_MINUTES = 10;
 /** 세션이 종료 몇 시간 뒤 자동 완료되는지. 그 전까지 LIVE와 세션 완료 바가 남는다 */
@@ -61,6 +63,10 @@ const DAY_MS = 24 * HOUR_MS;
 /** KST 벽시계 값을 UTC 필드로 읽을 수 있게 옮긴 Date */
 const toKstShifted = (date: Date): Date =>
   new Date(date.getTime() + KST_OFFSET_MS);
+
+/** KST 기준 시(0~23) */
+export const getKstHour = (date: Date): number =>
+  toKstShifted(date).getUTCHours();
 
 /** KST 기준 날짜 키 YYYY-MM-DD */
 export const toKstDateKey = (date: Date): string =>
@@ -564,6 +570,8 @@ export interface StartSessionMatchRequest {
   location?: string;
   /** 예: "코트 1" */
   courtName?: string;
+  /** true면 평점 반영, 생략·false면 미반영(고정 규칙 getMatchRatingLockReason이 우선) */
+  rated?: boolean;
 }
 
 /**

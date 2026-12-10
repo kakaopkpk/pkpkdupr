@@ -387,7 +387,7 @@ describe("게스트가 낀 경기 기록·수정의 ratingExcluded", () => {
         }));
     });
 
-    const record = (teamB: string[]) =>
+    const record = (teamB: string[], rated?: boolean) =>
       request(app)
         .post("/api/matches")
         .set("Authorization", "Bearer token")
@@ -398,10 +398,11 @@ describe("게스트가 낀 경기 기록·수정의 ratingExcluded", () => {
           ],
           location: "야탑초등학교",
           scores: [{ scoreA: 11, scoreB: 7 }],
+          rated,
         });
 
-    it("게스트가 한 명이라도 있으면 ratingExcluded=true로 저장하고 응답에 싣는다", async () => {
-      const response = await record([opponentM.id, guest.id]);
+    it("게스트가 한 명이라도 있으면 rated가 true여도 ratingExcluded=true로 저장하고 응답에 싣는다", async () => {
+      const response = await record([opponentM.id, guest.id], true);
 
       expect(response.status).toBe(201);
       expect(create.mock.calls[0]![0]).toMatchObject({
@@ -411,8 +412,8 @@ describe("게스트가 낀 경기 기록·수정의 ratingExcluded", () => {
       expect(response.body.ratingExcluded).toBe(true);
     });
 
-    it("정회원끼리 경기는 ratingExcluded=false로 평점에 반영한다", async () => {
-      const response = await record([opponentM.id, opponentF.id]);
+    it("정회원끼리 반영을 고른 경기는 ratingExcluded=false로 평점에 반영한다", async () => {
+      const response = await record([opponentM.id, opponentF.id], true);
 
       expect(response.status).toBe(201);
       expect(create.mock.calls[0]![0]).toMatchObject({ ratingExcluded: false });
@@ -619,6 +620,128 @@ describe("게스트가 낀 경기 기록·수정의 ratingExcluded", () => {
       });
       expect(recalculate).not.toHaveBeenCalled();
       expect(applyMatchResult).toHaveBeenCalledTimes(1);
+    });
+
+    describe("진행 중 경기 첫 점수의 평점 반영", () => {
+      // 2026-11-12(목) 정기 세션
+      const regularSessionInfo = {
+        id: "Sregular",
+        name: "목요 정기운동",
+        date: new Date("2026-11-12T18:00:00+09:00"),
+        location: "야탑초등학교",
+        kind: "regular" as const,
+      };
+      const memberTeams: Match["teams"] = [
+        { id: "team-a", name: "Team A", players: [requester, partner] },
+        { id: "team-b", name: "Team B", players: [opponentM, opponentF] },
+      ];
+      const startedMatch = (
+        startsAt: Date,
+        overrides: Partial<Match> = {},
+      ): Match =>
+        buildMatch({
+          status: "created",
+          teams: memberTeams,
+          scores: [],
+          completedAt: null,
+          resultSubmittedByPlayerId: null,
+          resultSubmittedAt: null,
+          matchStartsAt: startsAt,
+          createdAt: startsAt,
+          updatedAt: startsAt,
+          ...overrides,
+        });
+
+      beforeEach(() => {
+        useNow(new Date("2026-11-12T20:40:00+09:00"));
+      });
+
+      it("고정 규칙이 없으면 시작 때 저장한 값을 그대로 쓴다", async () => {
+        existing = startedMatch(new Date("2026-11-12T20:10:00+09:00"), {
+          ratingExcluded: true,
+        });
+
+        const response = await update([opponentM.id, opponentF.id]);
+
+        expect(response.status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[0]![1]).toMatchObject({
+          ratingExcluded: true,
+        });
+      });
+
+      it("정기 세션 19:59 시작은 저장값을 따르고, 20:00 시작은 저장값이 미반영이어도 반영이다", async () => {
+        existing = startedMatch(new Date("2026-11-12T19:59:00+09:00"), {
+          session: regularSessionInfo,
+          ratingExcluded: true,
+        });
+        expect((await update([opponentM.id, opponentF.id])).status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[0]![1].ratingExcluded).toBe(
+          true,
+        );
+
+        existing = startedMatch(new Date("2026-11-12T20:00:00+09:00"), {
+          session: regularSessionInfo,
+          ratingExcluded: true,
+        });
+        expect((await update([opponentM.id, opponentF.id])).status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[1]![1].ratingExcluded).toBe(
+          false,
+        );
+      });
+
+      it("대회 세션 경기는 저장값이 미반영이어도 반영이고, 게스트가 있으면 미반영이다", async () => {
+        const tournamentInfo = {
+          ...regularSessionInfo,
+          id: "Stourney",
+          name: "대회",
+          kind: "tournament" as const,
+        };
+        existing = startedMatch(new Date("2026-11-12T19:00:00+09:00"), {
+          session: tournamentInfo,
+          ratingExcluded: true,
+        });
+        expect((await update([opponentM.id, opponentF.id])).status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[0]![1].ratingExcluded).toBe(
+          false,
+        );
+
+        existing = startedMatch(new Date("2026-11-12T19:00:00+09:00"), {
+          session: tournamentInfo,
+          ratingExcluded: false,
+        });
+        expect((await update([opponentM.id, guest.id])).status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[1]![1].ratingExcluded).toBe(
+          true,
+        );
+      });
+    });
+
+    it("회원이 보낸 rated는 읽지 않아 완료 경기의 반영 여부가 바뀌지 않는다", async () => {
+      existing = buildMatch({
+        ratingExcluded: true,
+        teams: [
+          { id: "team-a", name: "Team A", players: [requester, partner] },
+          { id: "team-b", name: "Team B", players: [opponentM, opponentF] },
+        ],
+      });
+
+      const response = await request(app)
+        .put(`/api/matches/${existing.id}`)
+        .set("Authorization", "Bearer token")
+        .send({
+          teams: [
+            { playerIds: [requester.id, partner.id] },
+            { playerIds: [opponentM.id, opponentF.id] },
+          ],
+          location: "야탑초등학교",
+          scores: [{ scoreA: 11, scoreB: 9 }],
+          rated: true,
+        });
+
+      expect(response.status).toBe(200);
+      expect(updateRecordedMatch.mock.calls[0]![1]).toMatchObject({
+        ratingExcluded: true,
+      });
     });
   });
 });
@@ -1273,6 +1396,7 @@ describe("POST /api/admin/players/:playerId/promote", () => {
           ],
           location: "야탑초등학교",
           scores: [{ scoreA: 11, scoreB: 7 }],
+          rated: true,
         });
     };
 

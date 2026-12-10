@@ -60,16 +60,50 @@ const getMetaText = (
   return meta.replace(/<[^>]+>/g, "").replace(/<!-- -->/g, "");
 };
 
+const LOGO_LABEL = 'aria-label="평점 반영 경기"';
+
 describe("MatchRow 메타 줄", () => {
-  it("게스트가 낀 경기는 끝에 ' · 평점 미반영'을 붙인다", () => {
-    expect(getMetaText(makeMatch(true), "alice")).toBe(
-      "21:50 · 내 경기 · 평점 미반영",
-    );
-    expect(getMetaText(makeMatch(true))).toBe("21:50 · 평점 미반영");
+  it("평점 미반영 경기는 로고도 '평점 미반영' 글자도 없다", () => {
+    const html = renderToStaticMarkup(<MatchRow match={makeMatch(true)} currentPlayerId="alice" />);
+    expect(html).not.toContain(LOGO_LABEL);
+    expect(html).not.toContain("평점 미반영");
+    expect(getMetaText(makeMatch(true), "alice")).toBe("21:50 · 내 경기");
   });
 
-  it("정상 경기는 붙이지 않는다", () => {
+  it("평점 반영 경기는 메타 줄 끝에 앱 로고(접근성 이름 '평점 반영 경기')를 둔다", () => {
+    const html = renderToStaticMarkup(<MatchRow match={makeMatch(false)} />);
+    expect(html).toContain(LOGO_LABEL);
+    expect(html).toContain("favicon-v3.png");
     expect(getMetaText(makeMatch(false), "alice")).toBe("21:50 · 내 경기");
+  });
+
+  it("진행 중·예정·취소 경기는 로고가 없다", () => {
+    for (const status of ["created", "scheduled", "cancelled"] as const) {
+      const html = renderToStaticMarkup(
+        <MatchRow match={{ ...makeMatch(false), status, scores: [], completedAt: null }} />,
+      );
+      expect(html).not.toContain(LOGO_LABEL);
+    }
+  });
+
+  it("평점 변화·특수 매치 이름이 있으면 로고는 그 뒤 맨 끝이다", () => {
+    const html = renderToStaticMarkup(
+      <MatchRow
+        match={{
+          ...withRatingChange(makeMatch(false), "alice", 0.0184),
+          specialMatch: {
+            kind: "rival",
+            defendingTeamIndex: 1,
+            protagonistIds: ["alice", "carol"],
+            rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
+            outcome: null,
+          },
+        }}
+        resultPlayerId="alice"
+      />,
+    );
+    expect(html.indexOf("라이벌전")).toBeLessThan(html.indexOf("+0.018"));
+    expect(html.indexOf("+0.018")).toBeLessThan(html.indexOf(LOGO_LABEL));
   });
 });
 
@@ -97,9 +131,6 @@ describe("MatchRow 시간 표기", () => {
   it("date-time은 날짜·요일·시각을 보인다", () => {
     expect(getMetaText(makeMatch(false), undefined, "date-time")).toBe(
       "11월 13일 금 21:50",
-    );
-    expect(getMetaText(makeMatch(true), undefined, "date-time")).toBe(
-      "11월 13일 금 21:50 · 평점 미반영",
     );
   });
 
@@ -238,7 +269,7 @@ describe("MatchRow 가운데 칸", () => {
   });
 
   it("시간이 none이고 보일 것이 없으면 메타 줄이 없고, 특수 매치만 있으면 그것만 보인다", () => {
-    expect(renderRow(makeMatch(false), "none")).not.toContain("text-pk-12 text-pk-muted tabular-nums");
+    expect(renderRow(makeMatch(true), "none")).not.toContain("text-pk-12 text-pk-muted tabular-nums");
     const html = renderRow(
       {
         ...makeMatch(false),

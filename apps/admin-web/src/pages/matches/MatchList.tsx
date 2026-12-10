@@ -112,7 +112,7 @@ const MatchRowContent: React.FC<{
   ].filter(Boolean);
 
   const chips = [
-    match.ratingExcluded && "평점 미반영 · 게스트",
+    match.ratingExcluded && "평점 미반영",
     !isWithinMatchEditWindow(toDate(match.matchStartsAt), now) && "24시간 지남 · 관리자만 수정",
     match.status === "scheduled" && "예정",
     match.status === "created" && "진행 중",

@@ -88,7 +88,9 @@ import {
   judgeSpecialMatchForLineup,
   loadPlayerWinStreaks,
   MatchRecordRequestError,
+  parseRatedFlag,
   prepareMatchLineup,
+  resolveNewMatchRatingExcluded,
   resolveSessionForNewMatch,
   sendMatchRecordFailure,
   startInProgressMatch,
@@ -175,31 +177,46 @@ const parseRequestedSessionId = (value: unknown): string | undefined => {
 
 const ADMIN_ONLY_MATCH_EDIT_FIELDS_MESSAGE =
   "세션·경기 시각은 관리자만 바꿀 수 있어요.";
+const ADMIN_ONLY_RATING_EXCLUDED_MESSAGE =
+  "평점 반영 여부는 관리자만 바꿀 수 있어요.";
+const GUEST_MATCH_RATED_MESSAGE =
+  "게스트가 낀 경기는 평점에 반영할 수 없어요.";
+
+interface AdminMatchEditFields {
+  sessionId?: string | null;
+  matchStartsAt?: Date;
+  ratingExcluded?: boolean;
+}
 
 /**
- * 경기 수정(PUT /api/matches/:matchId) 본문의 관리자 전용 필드(sessionId·matchStartsAt)를 읽는다.
- * 관리자가 아닌 회원이 둘 중 하나라도 넣으면 값이 null이어도 403이다. 생략한 필드는 결과에 키가 없다.
+ * 경기 수정(PUT /api/matches/:matchId) 본문의 관리자 전용 필드(sessionId·matchStartsAt·ratingExcluded)를 읽는다.
+ * 관리자가 아닌 회원이 하나라도 넣으면 값이 null이어도 403이다. 생략한 필드는 결과에 키가 없다.
  */
 const parseAdminMatchEditFields = (
   body: Partial<RecordMatchRequest> | undefined,
   isAdmin: boolean,
-): { sessionId?: string | null; matchStartsAt?: Date } => {
+): AdminMatchEditFields => {
   if (!body || typeof body !== "object") {
     return {};
   }
-  const hasSessionId = Object.prototype.hasOwnProperty.call(body, "sessionId");
-  const hasMatchStartsAt = Object.prototype.hasOwnProperty.call(
-    body,
-    "matchStartsAt",
-  );
-  if (!hasSessionId && !hasMatchStartsAt) {
+  const has = (key: keyof RecordMatchRequest) =>
+    Object.prototype.hasOwnProperty.call(body, key);
+  const hasSessionId = has("sessionId");
+  const hasMatchStartsAt = has("matchStartsAt");
+  const hasRatingExcluded = has("ratingExcluded");
+  if (!hasSessionId && !hasMatchStartsAt && !hasRatingExcluded) {
     return {};
   }
   if (!isAdmin) {
-    throw new MatchRecordRequestError(ADMIN_ONLY_MATCH_EDIT_FIELDS_MESSAGE, 403);
+    throw new MatchRecordRequestError(
+      hasSessionId || hasMatchStartsAt
+        ? ADMIN_ONLY_MATCH_EDIT_FIELDS_MESSAGE
+        : ADMIN_ONLY_RATING_EXCLUDED_MESSAGE,
+      403,
+    );
   }
 
-  const fields: { sessionId?: string | null; matchStartsAt?: Date } = {};
+  const fields: AdminMatchEditFields = {};
   if (hasSessionId) {
     if (body.sessionId !== null && typeof body.sessionId !== "string") {
       throw new MatchRecordRequestError("유효한 세션 ID가 필요합니다.", 400);
@@ -215,6 +232,15 @@ const parseAdminMatchEditFields = (
       throw new MatchRecordRequestError("유효한 경기 시각이 필요해요.", 400);
     }
     fields.matchStartsAt = matchStartsAt;
+  }
+  if (hasRatingExcluded) {
+    if (typeof body.ratingExcluded !== "boolean") {
+      throw new MatchRecordRequestError(
+        "평점 반영 여부는 true나 false여야 해요.",
+        400,
+      );
+    }
+    fields.ratingExcluded = body.ratingExcluded;
   }
   return fields;
 };
@@ -539,6 +565,7 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
     const body = req.body as Partial<StartMatchRequest> | undefined;
     const { type, teams, location } = body ?? {};
     const requestedSessionId = parseRequestedSessionId(body?.sessionId);
+    const rated = parseRatedFlag(body?.rated);
     if (type != null && !isMatchType(type)) {
       throw new MatchRecordRequestError("유효한 매치 타입이 필요합니다.", 400);
     }
@@ -552,9 +579,16 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
     const lineup = await prepareMatchLineup(type, teams, decoded.playerId);
     await assertPlayersNotInProgress(lineup, now);
     const session = await resolveSessionForStartedMatch(requestedSessionId, now);
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      lineup,
+      session,
+      now,
+      rated,
+    );
     const specialMatch = await judgeSpecialMatchForLineup(
       lineup,
       toRevengeHistoryScope(session, now),
+      ratingExcluded,
     );
     const match = await startInProgressMatch({
       requesterPlayerId: decoded.playerId,
@@ -565,6 +599,7 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
         session?.location ??
         DEFAULT_MATCH_LOCATION,
       specialMatch,
+      ratingExcluded,
       now,
     });
     res.status(201).json(match);
@@ -582,14 +617,20 @@ const parsePreviewTeam = (value: unknown, name: string): MatchTeamRequest => ({
       : [],
 });
 
+interface PreviewSessionTarget {
+  scope: RevengeHistoryScope;
+  /** 리벤지 범위를 정할 때 찾은 세션. 평점 반영 여부 판정의 세션 종류로 쓰고, 못 찾으면 undefined(세션 없음) */
+  session: Pick<ManagedMatchSession, "kind"> | undefined;
+}
+
 /**
- * 미리보기 경기가 들어갈 세션의 리벤지 범위. 경기 시작(resolveSessionForStartedMatch)과 같은 규칙이지만 정기 세션을 만들지 않는다.
- * 정기 시간대인데 오늘 정기 세션이 아직 없으면 새로 만들 세션이라 볼 경기가 없다.
+ * 미리보기 경기가 들어갈 세션과 리벤지 범위. 경기 시작(resolveSessionForStartedMatch)과 같은 규칙이지만 정기 세션을 만들지 않는다.
+ * 정기 시간대인데 오늘 정기 세션이 아직 없으면 새로 만들 세션이라 볼 경기가 없고 세션 없음으로 본다.
  */
-const resolvePreviewRevengeScope = async (
+const resolvePreviewSessionTarget = async (
   requestedSessionId: string | undefined,
   now: Date,
-): Promise<RevengeHistoryScope> => {
+): Promise<PreviewSessionTarget> => {
   if (requestedSessionId && isEntityId(requestedSessionId, "session")) {
     const requested = await matchRepository.findSessionById(requestedSessionId);
     if (
@@ -597,28 +638,30 @@ const resolvePreviewRevengeScope = async (
       requested.kind !== "regular" &&
       isSessionOnToday(requested, now)
     ) {
-      return { kind: "session", sessionId: requested.id };
+      return {
+        scope: { kind: "session", sessionId: requested.id },
+        session: requested,
+      };
     }
   }
   if (!isRegularSessionTime(now)) {
-    return toRevengeHistoryScope(undefined, now);
+    return { scope: toRevengeHistoryScope(undefined, now), session: undefined };
   }
   const regular = (
     await matchRepository.findSessionsByDateKey(toKstDateKey(now))
   ).find((session) => session.kind === "regular");
   if (!regular) {
-    return { kind: "empty" };
+    return { scope: { kind: "empty" }, session: undefined };
   }
   // 회원이 완료한 정기 세션에는 새 경기를 붙이지 않고 세션 없이 저장한다
-  return toRevengeHistoryScope(
-    isSessionOnToday(regular, now) ? regular : undefined,
-    now,
-  );
+  const session = isSessionOnToday(regular, now) ? regular : undefined;
+  return { scope: toRevengeHistoryScope(session, now), session };
 };
 
 /**
- * 기록 시트 특수 매치 미리보기. 쿼리 teamA·teamB(쉼표로 나눈 선수 id), 선택 type·sessionId.
+ * 기록 시트 특수 매치 미리보기. 쿼리 teamA·teamB(쉼표로 나눈 선수 id), 선택 type·sessionId·rated.
  * 기록·시작과 같은 판정(judgeSpecialMatch)을 저장 없이 돌려준다. 팀 구성이 맞지 않으면 400.
+ * rated는 GET 쿼리라 엄격히 검증하지 않고 "true"만 참이며, 기록·시작과 같은 고정 규칙으로 반영 여부를 정한다.
  */
 matchesRouter.get("/api/special-match-preview", async (req, res) => {
   const decoded = await getAuthPayload(req, res);
@@ -640,12 +683,22 @@ matchesRouter.get("/api/special-match-preview", async (req, res) => {
       ],
       decoded.playerId,
     );
-    const scope = await resolvePreviewRevengeScope(
+    const { scope, session } = await resolvePreviewSessionTarget(
       typeof sessionId === "string" && sessionId ? sessionId : undefined,
       now,
     );
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      lineup,
+      session,
+      now,
+      req.query.rated === "true",
+    );
     const response: SpecialMatchPreviewResponse = {
-      specialMatch: await judgeSpecialMatchForLineup(lineup, scope),
+      specialMatch: await judgeSpecialMatchForLineup(
+        lineup,
+        scope,
+        ratingExcluded,
+      ),
     };
     res.json(response);
   } catch (err) {
@@ -737,14 +790,23 @@ matchesRouter.post("/api/matches", async (req, res) => {
   try {
     const body = req.body as Partial<RecordMatchRequest> | undefined;
     const requestedSessionId = parseRequestedSessionId(body?.sessionId);
+    const rated = parseRatedFlag(body?.rated);
     const prepared = await prepareRecordedMatch(body, decoded.playerId);
     // 시작 시각은 24시간 수정 기한·정기 세션 판정의 기준이므로 클라이언트 값을 받지 않고 서버 now로 정한다.
     const now = new Date();
     const session = await resolveSessionForNewMatch(requestedSessionId, now);
+    // 직접 기록은 기록 시각으로 정기 세션 20시 판정을 한다
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      prepared,
+      session,
+      now,
+      rated,
+    );
     // 이 경기 평점 반영 전 랭킹·연승과 같은 세션(없으면 같은 날) 경기로 판정한다
     const specialMatch = await judgeSpecialMatchForLineup(
       prepared,
       toRevengeHistoryScope(session, now),
+      ratingExcluded,
     );
     // 세션이 있으면 저장소가 경기 저장과 같은 트랜잭션에서 팀 선수를 세션 참여자로 넣는다.
     // 같은 기록을 방금 저장했으면(응답 유실 뒤 다시 시도·연타) 새로 만들지 않고 그 경기로 아래 단계를 거친다.
@@ -766,7 +828,7 @@ matchesRouter.post("/api/matches", async (req, res) => {
         resultSubmittedAt: now,
         matchStartsAt: now,
         completedAt: now,
-        ratingExcluded: hasGuestPlayer(prepared.teams),
+        ratingExcluded,
         specialMatch,
       },
       RECORDED_MATCH_DUPLICATE_WINDOW_SECONDS,
@@ -942,7 +1004,8 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
   try {
     const body = req.body as Partial<RecordMatchRequest> | undefined;
     const expectedUpdatedAt = parseExpectedUpdatedAt(body?.expectedUpdatedAt);
-    const adminEdit = parseAdminMatchEditFields(body, decoded.isAdmin);
+    const { ratingExcluded: adminRatingExcluded, ...adminEdit } =
+      parseAdminMatchEditFields(body, decoded.isAdmin);
     const now = new Date();
     await matchRepository.cleanupExpired(now);
     const existing = await matchRepository.findById(matchId);
@@ -992,12 +1055,22 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
         : [],
       allowScoreBelowWinMinimum: decoded.isAdmin,
     });
-    if (
-      typeof adminEdit.sessionId === "string" &&
-      !(await matchRepository.findSessionById(adminEdit.sessionId))
-    ) {
+    if (adminRatingExcluded === false && hasGuestPlayer(prepared.teams)) {
+      return res.status(400).json({ error: GUEST_MATCH_RATED_MESSAGE });
+    }
+    const movedSession =
+      typeof adminEdit.sessionId === "string"
+        ? await matchRepository.findSessionById(adminEdit.sessionId)
+        : undefined;
+    if (typeof adminEdit.sessionId === "string" && !movedSession) {
       return res.status(400).json({ error: MATCH_SESSION_NOT_FOUND_MESSAGE });
     }
+    // 반영 여부 판정은 저장 뒤 경기의 세션 종류·시각으로 한다(관리자가 같은 요청에서 바꾸면 바꾼 값).
+    // 회원이 보낸 rated는 읽지 않는다(저장 뒤 반영 여부는 회원이 바꿀 수 없다)
+    const nextSessionKind =
+      adminEdit.sessionId === undefined
+        ? (existing.session?.kind ?? null)
+        : (movedSession?.kind ?? null);
     wasCompleted = existing.status === "completed";
     previous = existing;
     // 요청에 없어도 미리 읽은 updatedAt을 조건으로 저장해, 그사이 다른 회원이 고쳤으면 409로 막는다.
@@ -1010,10 +1083,14 @@ matchesRouter.put("/api/matches/:matchId", async (req, res) => {
       ...adminEdit,
       resultSubmittedByPlayerId: decoded.playerId,
       resultSubmittedAt: now,
-      ratingExcluded: resolveRatingExcludedAfterEdit(
-        existing,
-        prepared.teams,
-      ),
+      // 관리자가 보낸 값은 고정 규칙(대회·정기 20시 이후 반영)보다 우선한다. 게스트 경기 반영은 위에서 막았다
+      ratingExcluded:
+        adminRatingExcluded ??
+        resolveRatingExcludedAfterEdit(existing, {
+          teams: prepared.teams,
+          sessionKind: nextSessionKind,
+          matchStartsAt: adminEdit.matchStartsAt ?? existing.matchStartsAt,
+        }),
       // 판정한 선수 구성이 아니게 되면 특수 매치가 아니다
       ...(existing.specialMatch &&
       !hasSameTeamPlayers(existing.teams, prepared.teams)

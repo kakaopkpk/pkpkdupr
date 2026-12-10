@@ -11,6 +11,7 @@ import { Dialog } from "../../components/ui/Dialog";
 import { InlineError } from "../../components/ui/InlineError";
 import { textInputClassName } from "../../components/ui/TextInput";
 import { useToast } from "../../components/ui/Toast";
+import { RatingReflectionControl } from "./RatingReflectionControl";
 import type { SessionOption } from "./sessionOptions";
 import {
   buildImportedPreview,
@@ -41,6 +42,7 @@ export const SheetImportDialog: React.FC<{
   const { showToast } = useToast();
   const [sessionId, setSessionId] = useState(NO_SESSION_VALUE);
   const [pastedText, setPastedText] = useState("");
+  const [ratingExcluded, setRatingExcluded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +70,7 @@ export const SheetImportDialog: React.FC<{
     try {
       const result = await createAdminMatches({
         ...(session && { sessionId: session.id }),
+        ...(ratingExcluded && { ratingExcluded: true }),
         matches: preview.validMatches,
       });
       showToast(
@@ -134,6 +137,18 @@ export const SheetImportDialog: React.FC<{
             세션이 없으면 {DEFAULT_MATCH_LOCATION}예요.
           </span>
         </label>
+
+        <div className="space-y-2">
+          <span className="block text-pk-12 font-bold text-pk-muted">평점 반영</span>
+          <RatingReflectionControl
+            ratingExcluded={ratingExcluded}
+            onChange={setRatingExcluded}
+            disabled={saving}
+          />
+          <span className="block text-pk-12 text-pk-muted">
+            모든 경기에 같이 적용해요. 게스트가 낀 경기는 미반영으로 넣어요.
+          </span>
+        </div>
 
         <label className="block space-y-2">
           <span className="block text-pk-12 font-bold text-pk-muted">시트 표 붙여 넣기</span>

@@ -52,6 +52,7 @@ const teamBWin: MatchScore[] = [{ scoreA: 7, scoreB: 11 }];
 const toTarget = (
   scores: MatchScore[],
   guestIds: readonly string[] = [],
+  ratingExcluded = guestIds.length > 0,
 ): SpecialMatchSettleTarget => {
   const toPlayer = (id: string) =>
     ({
@@ -65,6 +66,7 @@ const toTarget = (
     type: "mixed-doubles",
     completedAt,
     scores,
+    ratingExcluded,
     teams: [
       { id: "team-a", name: "A", players: teamA.map(toPlayer) },
       { id: "team-b", name: "B", players: teamB.map(toPlayer) },
@@ -327,6 +329,17 @@ describe("특수 매치 결과 판정", () => {
 
     expect(
       settleSpecialMatch(context, rival, toTarget(teamAWin, ["a2"])),
+    ).toEqual({ outcome: null, celebration: null });
+  });
+
+  it("평점 미반영 라이벌전은 게스트가 없어도 결과가 null이고 연출이 없다", () => {
+    const context = buildContext(
+      { a1: 3.6, a2: 3.2, d1: 3.4, d2: 3.8 },
+      teamAWin,
+    );
+
+    expect(
+      settleSpecialMatch(context, rival, toTarget(teamAWin, [], true)),
     ).toEqual({ outcome: null, celebration: null });
   });
 

@@ -106,22 +106,41 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 승급하면 게스트 때 받은 계정의 아이디·비밀번호를 그대로 씁니다. 계정이 없던 게스트만 새로 발급합니다.
   - 정회원이 된 시각은 `getPlayerJoinedAt`(`promotedAt ?? createdAt`)으로 읽습니다.
 
-### 평점 미반영 경기(게스트 참가)
+### 경기별 평점 반영 여부
 
-- 경기가 completed가 되는 순간(회원 기록, 진행 중 경기 첫 점수, 관리자 일괄 등록) 참가자 중 게스트가 있으면 `matches.rating_excluded`(`Match.ratingExcluded`)를 true로 저장합니다.
-- 수정(회원·관리자 모두)
-  - 이미 completed인 경기의 true는 참가자가 바뀌어도 유지됩니다(`resolveRatingExcludedAfterEdit`).
-  - 수정으로 게스트가 새로 들어오면 true가 됩니다.
-  - 진행 중 경기에 첫 점수를 넣는 수정은 그 시점 게스트 여부로 정합니다.
+- 경기마다 평점 반영 여부를 `matches.rating_excluded`(`Match.ratingExcluded`, true=미반영)에 저장합니다. 미반영 이유(게스트·회원 선택)는 저장하지 않습니다.
+- 판정 규칙은 `packages/shared/src/match.ts`의 `getMatchRatingLockReason`·`resolveMatchRatingExcluded`이고, 위에서부터 먼저 맞는 것을 씁니다.
+  1. 게스트가 낀 경기는 미반영 고정(`guest`)입니다.
+  2. 대회 세션 경기는 반영 고정(`tournament`)입니다. 대진 경기·라운드 없는 경기 모두입니다.
+  3. 정기 세션에 묶이고 20:00 KST(`REGULAR_SESSION_RATED_FROM_HOUR`) 이후(20:00 포함)에 시작한 경기는 반영 고정(`regular_evening`)입니다. 직접 기록은 기록 시각으로 봅니다.
+  4. 그 밖의 경기는 요청 `rated`를 따르고, 없으면 미반영입니다.
+- 정기 세션 판정은 경기가 실제로 묶인 세션 기준입니다. 회원이 완료한 정기 세션 뒤에 기록·시작해 세션 없이 저장되는 경기는 4번 규칙입니다.
+- 회원이 기록·시작하는 네 경로가 선택 필드 `rated?: boolean`을 받습니다(`apps/api/src/http/matchLineup.ts` `parseRatedFlag`·`resolveNewMatchRatingExcluded`).
+  - 직접 기록 `POST /api/matches`, 직접 시작·한 판 더 `POST /api/matches/start`, 세션 시작 `POST /api/match-sessions/:sessionId/matches`, 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches`.
+  - 생략·null은 false이고, boolean이 아니면 400입니다.
+  - 한 판 더는 서버가 원래 경기를 찾지 않습니다. 웹이 원래 경기의 반영 여부를 `rated`로 보내고 고정 규칙은 서버가 다시 적용합니다.
+  - 추천 매칭 시작은 한 `rated`를 그때 만드는 코트 전부에 적용하고, 게스트가 든 코트만 1번 규칙으로 미반영입니다.
+- 진행 중 경기
+  - 시작 때 정한 값을 진행 중 경기 행에 저장합니다(`InProgressMatchStart.ratingExcluded`).
+  - 진행 중·대진 경기에 첫 점수를 넣어 completed가 되면 저장값을 회원 선택으로 보고 고정 규칙을 다시 적용합니다(`resolveRatingExcludedAfterEdit`). 게스트가 있으면 미반영, 대회 세션이거나 정기 세션이면서 `matchStartsAt`이 20:00 KST 이후면 반영, 그 밖은 저장값입니다.
+    - 저장값은 게스트 때문에 고정된 미반영과 회원이 고른 미반영을 구분하지 않습니다. 시작 때 게스트가 끼어 미반영으로 저장된 경기는 첫 점수 때 게스트를 정회원으로 바꿔도 미반영입니다.
+  - 대진 시작 `POST /api/matches/:matchId/start`는 반영 여부를 정하지 않습니다. 대회 경기라 첫 점수 때 반영됩니다.
+- 수정
+  - 이미 completed인 경기의 반영 여부는 회원 수정으로 바뀌지 않습니다. `PUT /api/matches/:matchId`에 온 `rated`는 읽지 않습니다.
+  - 예외로 참가자 변경으로 게스트가 새로 들어오면 미반영이 됩니다(회원·관리자 모두). 이미 미반영인 경기는 참가자가 바뀌어도 미반영입니다.
   - 바뀐 completed 경기는 전체 재계산합니다.
-- 원칙: 평점에 직접 묶인 것만 빼고 나머지는 셉니다(`docs/product.md` "평점").
+- 관리자 정정·생성
+  - 관리자 정정(`PUT /api/matches/:matchId`)은 `ratingExcluded`로 반영 여부를 바꿀 수 있고 1~3번 규칙보다 우선합니다. 다만 게스트가 낀 경기를 반영으로 바꾸면 400입니다.
+  - 관리자 일괄 등록은 요청 하나에 반영 여부(`ratingExcluded`, 기본 반영)를 고르고, 게스트가 낀 경기는 항상 미반영입니다.
+- 이미 저장된 경기의 값은 새 규칙으로 바꾸지 않습니다(소급·데이터 마이그레이션 없음).
+- 미반영 경기 처리 원칙: 평점에 직접 묶인 것만 빼고 나머지는 셉니다(`docs/product.md` "평점"). 게스트 경기와 회원이 미반영을 고른 경기가 같습니다.
 - 빼는 것
-  - 평점·평점 이력: 증분 반영·전체 재계산 어디서도 넣지 않습니다(정회원 승급 뒤에도 유지). 게스트가 끼면 같은 경기 정회원 평점도 바꾸지 않습니다.
+  - 평점·평점 이력: 증분 반영·전체 재계산 어디서도 넣지 않습니다(정회원 승급 뒤에도 유지). 같은 경기 정회원 평점도 바꾸지 않습니다.
   - 비활동 감쇠 기준 직전 경기(증분 `findPreviousCompletedAt`, 재계산 `replayMatches`).
   - 랭킹 순위 변동 `rankChange`의 기준 세션(`selectBaselineSession`).
   - 평점 업적의 복식 경기 수(`ratedDoublesMatches`, 10경기 조건)와 평점 진행도, 도전자.
   - 세션 칭찬 도전자 후보.
-  - 특수 매치 도전 매치(게스트가 낀 경기는 판정하지 않음).
+  - 특수 매치 라이벌전·도전 매치(미반영 경기는 두 유형으로 판정하지 않고, 라이벌전 결과도 정하지 않음).
 - 세는 것
   - 연승(`computeCurrentWinStreaks`): 랭킹·진행 중 경기·추천·프로필 `winStreak`, 오늘 세션 `winStreaks`(홈 세션 연승), 특수 매치 판정 입력·큰 연출 `streakBefore`.
   - 업적 전부(연승 저지의 상대 직전 연승, 환영 인사의 파트너 첫 경기 포함)와 경기 상세·세션 리포트 `achievements`.
@@ -134,7 +153,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 
 ### 경기 기록·수정·삭제
 
-- 경기는 기록 즉시 completed가 되어 평점에 반영됩니다.
+- 경기는 기록 즉시 completed가 되고, 반영 경기면 평점에 반영됩니다("경기별 평점 반영 여부").
 - 점수
   - 회원이 넣는 점수(기록 `POST /api/matches`, 첫 점수·수정 `PUT /api/matches/:matchId`)는 이긴 팀이 11점(`MATCH_WIN_MIN_SCORE`) 이상이어야 하고, 미만이면 api가 400으로 거절합니다(`isMatchScoreBelowWinMinimum`).
   - 11점제 규칙(11점, 듀스 2점 차, 15점 상한) 밖의 점수(`isStandardMatchScore`가 false)는 서버가 받고, 웹이 저장 전에 한 번 확인합니다.
@@ -160,8 +179,14 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 리벤지는 같은 두 팀(팀·팀 안 순서 무관)의 가장 최근 완료 경기가 있으면이고, 그 경기에서 이긴 팀이 `defendingTeamIndex`다. 승패가 없으면 리벤지가 아니다.
   - 요청의 카드 유형·원래 경기 id는 받지 않는다. 판정 실패면 null로 저장하고 요청은 실패하지 않는다.
   - 관리자 생성·일괄 등록·대진 예정·대진 시작은 null이다.
+- 평점 미반영 경기(`ratingExcluded`)는 라이벌전·도전 매치가 아니다. 순위가 바뀌지 않고 업적·칭찬 "도전자"도 반영 경기만 세기 때문이다.
+  - 판정 함수(`judgeSpecialMatch`·`judgeRecommendedSpecialMatch`·`judgeChallengeMatch`)는 선택 인자 `options.ratingExcluded`(생략하면 false)로 받는다. 미반영이면 라이벌전·도전 매치 단계만 건너뛰고, 연승 매치·최강자전·리벤지·남복·여복과 우선순위는 같다.
+  - 기록·시작 경로는 그 경기에 저장할 반영 여부(`resolveNewMatchRatingExcluded`)를 `judgeSpecialMatchForLineup` 세 번째 인자로 넘긴다.
+  - 이미 저장된 경기의 `specialMatch`는 다시 판정하지 않는다(소급 없음).
 - 기록 시트 미리보기 `GET /api/special-match-preview`는 같은 판정을 저장 없이 돌려준다. 정기 시간대에 아직 없는 정기 세션은 만들지 않고 볼 경기가 없는 것으로 본다.
+  - 쿼리 `rated`(`true`만 참)와 리벤지 범위로 찾은 세션 종류(못 찾으면 세션 없음)·지금 시각으로 기록·시작과 같은 고정 규칙을 적용해 반영 여부를 정한다.
 - 추천 매칭 시작은 만드는 경기마다 같은 `judgeSpecialMatch`(세션 완료 경기의 승패 포함)로 판정해 저장하므로 한 번에 여러 경기가 특수 유형일 수 있다. 대진 가산점은 리벤지를 뺀 `judgeRecommendedSpecialMatch`로 정한다.
+  - 요청 `rated`와 고정 규칙으로 정한 세션 단위 반영 여부(게스트 없는 코트 기준) 하나를 `RecommendDoublesMatchesInput.ratingExcluded`로 넘겨 코트 판정과 가산점이 같이 쓴다. 게스트가 든 코트는 선수 `isGuest`로 빠진다.
 - 게스트가 낀 코트(`judgeRecommendedSpecialMatch`)
   - 정회원 연승 회원이 있으면 연승 매치·최강자전으로 판정하고, 결과·큰 연출도 게스트가 없는 경기와 같다(연출 연승 수는 게스트가 낀 경기 포함).
   - 게스트가 한 명이라도 있으면 라이벌전이 아니다. 결과 판정에서도 게스트가 있는 라이벌전은 결과 null·연출 없음이다.
@@ -174,6 +199,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 남복·여복 매치(`men_doubles`·`women_doubles`)는 추천 코트 네 명 성별이 모두 같을 때이고, 연승 매치·최강자전·라이벌전·도전 매치가 아닐 때만 붙는다. 판정 입력 `SpecialMatchCandidatePlayer.gender`를 쓴다.
 - 결과(`SpecialMatch.outcome`)는 평점 반영 뒤 서버가 정한다. 승패가 갈리지 않으면 null이다.
   - 라이벌전: 이긴 팀에 공격자가 있는 라이벌 쌍 중 하나라도 반영 직후 그 경기 종류 랭킹(`rankPlayersAt`)에서 공격자 순위가 방어자보다 높아졌으면 `rival_overtaken`, 아니면 `rival_held`.
+    - 경기가 평점 미반영(`ratingExcluded`)이거나 게스트가 있으면 null이다. 관리자가 반영 여부를 바꾸면 다음 결과 판정에서 이 규칙으로 다시 정한다.
   - 연승 매치: 연승 회원 팀이 지면 `streak_stopped`, 이기면 `streak_defended`. 최강자전: `champions_won`.
   - 남복·여복 매치: 결과가 없어 항상 null이고 큰 연출도 없다.
   - 리벤지: 지키는 쪽이 아닌 팀이 이기면 `revenge_success`, 지면 `revenge_defended`.
@@ -187,7 +213,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 ### 진행 중 경기
 
 - 예외로 세션에서 시작한 경기는 점수 없는 진행 중 경기(`status: "created"`)입니다.
-- 회원 누구나 `PUT /api/matches/:matchId`로 첫 점수를 넣는 순간 completed(`completedAt`=입력 시각)가 되고 평점에 증분 반영됩니다.
+- 회원 누구나 `PUT /api/matches/:matchId`로 첫 점수를 넣는 순간 completed(`completedAt`=입력 시각)가 되고, 반영 경기면 평점에 증분 반영됩니다(반영 여부는 "경기별 평점 반영 여부").
 - 진행 중 경기는 평점·평점 이력·통계·`lastPlayedAt`에서 빠집니다.
 - 시작 2시간(`isInProgressMatchExpired`)이 지나도록 점수가 없으면 조회 시점 정리(`cleanupExpired`)에서 빈 세션 정리보다 먼저 삭제됩니다.
   - 이 정리는 라운드 없는 점수 없는 created 경기(세션에서 시작한 경기와 관리자가 만든 `source: "admin_created"` 경기 포함) 전부에 적용됩니다.
@@ -237,7 +263,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 대진 예정 경기는 `Match.status` `"scheduled"`, `source` `"admin_created"`이고 라운드 `Match.round`(1 이상 정수, `matches.round`)를 가진다.
   - 관리자만 대회 세션에 만들고(`POST /api/admin/match-sessions/:sessionId/bracket-matches`), 라운드는 만들 때 정한다. 팀 선수는 세션 참여자로 넣는다.
 - 시작: 활성 회원 누구나 세션이 오늘 세션일 때 예정 경기를 시작하면(`POST /api/matches/:matchId/start`) created(진행 중)가 되고 `matchStartsAt`이 시작 시각이 된다.
-  - 그 뒤는 진행 중 경기와 같다(첫 점수 → completed, 평점 증분 반영, 게스트면 평점 미반영).
+  - 그 뒤는 진행 중 경기와 같다(첫 점수 → completed, 평점 증분 반영). 대회 경기라 게스트가 없으면 반영, 게스트가 끼면 미반영이다.
   - 예정 경기에 바로 점수를 넣는 `PUT /api/matches/:matchId`(관리자 정정용)도 첫 점수와 같은 규칙이다.
 - 정리: 예정 경기는 시작 2시간 자동 삭제·빈 세션 정리 대상이 아니다. 시작한 대진 경기(라운드 있는 created)가 시작 2시간이 지나도록 점수가 없으면 지우지 않고 `scheduled`로 되돌린다.
 - 삭제: 회원은 완료 전 대진 경기를 지울 수 없고(`isMatchRecordDeletable`의 `admin_created` 규칙), 관리자는 `DELETE /api/admin/matches/:matchId`로 지운다.

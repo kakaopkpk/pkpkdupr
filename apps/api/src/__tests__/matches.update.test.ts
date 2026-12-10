@@ -1086,6 +1086,102 @@ describe("PUT /api/matches/:matchId", () => {
       expect(response.status).toBe(409);
       expect(recalculate).not.toHaveBeenCalled();
     });
+    describe("평점 반영 여부(ratingExcluded)", () => {
+      it("반영 경기를 미반영으로 바꾸면 그 값으로 저장하고 전체 재계산한다", async () => {
+        const response = await putMatch({ ...validBody, ratingExcluded: true });
+
+        expect(response.status).toBe(200);
+        const [, input] = updateRecordedMatch.mock.calls[0]!;
+        expect(input.ratingExcluded).toBe(true);
+        expect(input).not.toHaveProperty("sessionId");
+        expect(input.editLog).toEqual({
+          id: expect.stringMatching(/^match-edit-/),
+          editedByAdmin: true,
+        });
+        expect(recalculate).toHaveBeenCalledTimes(1);
+        expect(applyMatchResult).not.toHaveBeenCalled();
+      });
+
+      it("미반영 경기를 반영으로 바꾸면 수정 규칙(기존 true 유지)보다 관리자 값이 우선한다", async () => {
+        existing = buildExistingMatch({ ratingExcluded: true });
+
+        const response = await putMatch({ ...validBody, ratingExcluded: false });
+
+        expect(response.status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[0]![1].ratingExcluded).toBe(false);
+        expect(recalculate).toHaveBeenCalledTimes(1);
+      });
+
+      it("정기 세션 20시 이후 첫 점수(반영 고정)도 관리자가 미반영으로 정한다", async () => {
+        existing = buildExistingMatch({
+          status: "scheduled",
+          source: "admin_created",
+          round: 1,
+          scores: [],
+          completedAt: null,
+          resultSubmittedByPlayerId: null,
+          resultSubmittedAt: null,
+          session: {
+            id: movedSession.id,
+            name: movedSession.name,
+            date: now,
+            location: movedSession.location,
+            kind: "regular",
+          },
+          // 20:30 KST
+          matchStartsAt: new Date("2026-07-13T11:30:00.000Z"),
+        });
+
+        const response = await putMatch({ ...validBody, ratingExcluded: true });
+
+        expect(response.status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[0]![1].ratingExcluded).toBe(true);
+        expect(applyMatchResult).toHaveBeenCalledTimes(1);
+      });
+
+      it("생략하면 수정 규칙대로 기존 값을 유지한다", async () => {
+        existing = buildExistingMatch({ ratingExcluded: true });
+
+        const response = await putMatch();
+
+        expect(response.status).toBe(200);
+        expect(updateRecordedMatch.mock.calls[0]![1].ratingExcluded).toBe(true);
+      });
+
+      it("수정 뒤 팀에 게스트가 있는데 반영(false)을 보내면 400이고 저장하지 않는다", async () => {
+        const guest = { ...buildPlayer("player-guest", "M"), isGuest: true };
+        vi.mocked(AuthService.prototype.getPublicPlayers).mockResolvedValue([
+          ...publicPlayers,
+          guest,
+        ]);
+
+        const response = await putMatch({
+          ...validBody,
+          teams: [
+            { name: "Team A", playerIds: [requester.id, partner.id] },
+            { name: "Team B", playerIds: [guest.id, opponentF.id] },
+          ],
+          ratingExcluded: false,
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: "게스트가 낀 경기는 평점에 반영할 수 없어요.",
+        });
+        expect(updateRecordedMatch).not.toHaveBeenCalled();
+        expect(recalculate).not.toHaveBeenCalled();
+      });
+
+      it.each([["문자열", "true"], ["null", null], ["숫자", 1]])(
+        "boolean이 아닌 값(%s)이면 400이다",
+        async (_label, value) => {
+          const response = await putMatch({ ...validBody, ratingExcluded: value });
+
+          expect(response.status).toBe(400);
+          expect(updateRecordedMatch).not.toHaveBeenCalled();
+        },
+      );
+    });
   });
 
   describe("회원이 관리자 전용 필드를 보내면", () => {
@@ -1103,6 +1199,19 @@ describe("PUT /api/matches/:matchId", () => {
       expect(updateRecordedMatch).not.toHaveBeenCalled();
       expect(addSessionParticipants).not.toHaveBeenCalled();
     });
+
+    it.each([[true], [false]])(
+      "ratingExcluded(%s)도 403이고 저장하지 않는다",
+      async (ratingExcluded) => {
+        const response = await putMatch({ ...validBody, ratingExcluded });
+
+        expect(response.status).toBe(403);
+        expect(response.body).toEqual({
+          error: "평점 반영 여부는 관리자만 바꿀 수 있어요.",
+        });
+        expect(updateRecordedMatch).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe("특수 매치 결과", () => {

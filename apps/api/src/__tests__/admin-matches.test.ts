@@ -367,6 +367,68 @@ describe("관리자 경기 API", () => {
       ).toEqual([session.id, session.id]);
     });
 
+    describe("평점 반영 여부(ratingExcluded)", () => {
+      const guest: Player = { ...playerD, id: "player-guest", isGuest: true };
+      const guestBody = {
+        matches: [
+          batchBody.matches[0]!,
+          {
+            ...batchBody.matches[1]!,
+            teams: [
+              { playerIds: [playerA.id, playerB.id] },
+              { playerIds: [playerC.id, guest.id] },
+            ],
+          },
+        ],
+      };
+
+      beforeEach(() => {
+        vi.mocked(AuthService.prototype.getAllPlayers).mockResolvedValue([
+          admin,
+          playerA,
+          playerB,
+          playerC,
+          playerD,
+          guest,
+        ]);
+      });
+
+      it.each([
+        ["생략", {}],
+        ["false", { ratingExcluded: false }],
+      ])("%s면 반영이고 게스트가 낀 경기만 미반영이다", async (_label, extra) => {
+        const response = await postBatch({ ...guestBody, ...extra });
+
+        expect(response.status).toBe(201);
+        const [created] = createCompletedBatch.mock.calls[0]!;
+        expect(created.map((match) => match.ratingExcluded)).toEqual([
+          false,
+          true,
+        ]);
+      });
+
+      it("true면 모든 경기가 미반영이다", async () => {
+        const response = await postBatch({ ...guestBody, ratingExcluded: true });
+
+        expect(response.status).toBe(201);
+        const [created] = createCompletedBatch.mock.calls[0]!;
+        expect(created.map((match) => match.ratingExcluded)).toEqual([
+          true,
+          true,
+        ]);
+      });
+
+      it.each([["문자열", "true"], ["null", null], ["숫자", 0]])(
+        "boolean이 아닌 값(%s)이면 400이고 아무것도 만들지 않는다",
+        async (_label, value) => {
+          const response = await postBatch({ ...batchBody, ratingExcluded: value });
+
+          expect(response.status).toBe(400);
+          expect(createCompletedBatch).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     it("없는 세션이면 400이고 아무것도 만들지 않는다", async () => {
       const response = await postBatch({ ...batchBody, sessionId: "Smissing" });
 

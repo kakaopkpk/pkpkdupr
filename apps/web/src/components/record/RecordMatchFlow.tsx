@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import {
+  getMatchRatingLockReason,
   isMatchRecordEditable,
   isStandardMatchScore,
   type MatchScore,
@@ -25,6 +26,7 @@ import {
   useTabNavigation,
 } from "@/context/TabNavigationContext";
 import { useLayerDepth } from "@/hooks/useLayerDepth";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePlayers } from "@/hooks/usePlayers";
 import { useSaveFailureRetry } from "@/hooks/useSaveFailureRetry";
 import { useSpecialMatchPreview } from "@/hooks/useSpecialMatchPreview";
@@ -36,6 +38,7 @@ import {
   toTeamRequests,
 } from "@/lib/matches";
 import { isNetworkError } from "@/lib/errors";
+import { resolveRatedSelection } from "@/lib/ratedMatch";
 import PickPlayersStep, { type SlotPlayer } from "./PickPlayersStep";
 import RecordDoneStep from "./RecordDoneStep";
 import {
@@ -153,6 +156,10 @@ export default function RecordMatchFlow({
   const [error, setError] = useState<string | null>(null);
   // "이 점수가 맞나요?"로 이미 물은 점수. 지금 점수와 같은 동안만 물은 것으로 본다
   const [askedScore, setAskedScore] = useState<MatchScore | null>(null);
+  // 회원이 고른 평점 반영 값(기본 꺼짐). 고정 경기면 보이는 값은 고정값이고, 고정이 풀리면 이 값으로 돌아간다
+  const [ratedChoice, setRatedChoice] = useState(false);
+  // 시트를 연 채 20:00을 넘겨도 정기 세션 고정이 걸리도록 분 단위로 다시 판정한다
+  const clockNow = useMinuteClock();
 
   // 재시도가 늦게 끝났을 때 이미 닫혔거나 다른 요청으로 바뀐 시트를 건드리지 않기 위해 쓴다
   const isActiveRef = useRef(true);
@@ -224,10 +231,30 @@ export default function RecordMatchFlow({
   }
 
   const slotTeams = getSlotTeams(slots);
+  // 새 경기만 고른다. 고정 판정은 서버와 같은 shared 규칙이고, 경계 시각의 드문 차이는 서버 판정이 이긴다
+  const ratedSelection = resolveRatedSelection(
+    ratedChoice,
+    getMatchRatingLockReason({
+      hasGuest: slots.some(
+        (id) => id !== null && playerById.get(id)?.isGuest === true,
+      ),
+      sessionKind: recordingSession?.kind ?? null,
+      startsAt: clockNow,
+    }),
+  );
+  const ratedRow = editingMatchId
+    ? null
+    : {
+        rated: ratedSelection.rated,
+        isLocked: ratedSelection.isLocked,
+        note: ratedSelection.lockLabel,
+        onRatedChange: setRatedChoice,
+      };
   // 새 경기만 미리 보인다. 고치는 경기의 특수 매치는 이미 정해져 있다
   const previewSpecialMatch = useSpecialMatchPreview(
     !editingMatchId && step !== "done" ? slotTeams : null,
     recordingSession?.id,
+    ratedSelection.rated,
   );
   const previewSpecialKind = previewSpecialMatch?.kind ?? null;
   const teamPlayers = useMemo<[AvatarPlayer[], AvatarPlayer[]]>(() => {
@@ -309,6 +336,7 @@ export default function RecordMatchFlow({
       recordingSession.kind !== "regular"
         ? { sessionId: recordingSession.id }
         : {}),
+      ...(!editingMatchId ? { rated: ratedSelection.rated } : {}),
       // 마지막으로 본 경기와 그사이 다른 회원이 고쳤으면 서버가 409로 막는다
       ...(editMatch ? { expectedUpdatedAt: editMatch.updatedAt } : {}),
     };
@@ -399,6 +427,8 @@ export default function RecordMatchFlow({
               teams: toTeamRequests(getMatchTeamPlayerIds(recordedMatch)),
               sessionId: recordedMatch.session?.id,
               location: recordedMatch.location,
+              // 한 판 더는 고르는 칸이 없어 원래 경기의 반영 여부를 잇는다. 고정 규칙은 서버가 다시 적용한다
+              rated: !recordedMatch.ratingExcluded,
             },
             showStartedMatchToast,
           )
@@ -433,6 +463,7 @@ export default function RecordMatchFlow({
         }}
         onSave={handleSave}
         specialMatchKind={previewSpecialKind}
+        ratedRow={ratedRow}
       />
     );
   }
@@ -454,6 +485,7 @@ export default function RecordMatchFlow({
       currentPlayerId={currentPlayerId}
       footerMode={editingMatchId ? "edit" : "new"}
       specialMatchKind={previewSpecialKind}
+      ratedRow={ratedRow}
       isBusy={isBusy}
       error={error}
       onCancel={onClose}
@@ -465,6 +497,7 @@ export default function RecordMatchFlow({
         startInProgressMatch({
           teams: toTeamRequests(slotTeams),
           sessionId: recordingSession?.id,
+          rated: ratedSelection.rated,
         });
       }}
     />

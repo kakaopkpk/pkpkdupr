@@ -90,6 +90,11 @@ export interface RecommendDoublesMatchesInput {
    * 고른 대진의 코트마다 특수 유형을 판정한다. 없으면 가산점이 없고 모든 코트의 specialMatch가 null이다
    */
   specialPlayers?: ReadonlyMap<string, SpecialMatchCandidatePlayer>;
+  /**
+   * 게스트 없는 코트의 평점 미반영 여부(세션 단위 값 하나). true면 가산점·코트 판정 모두 라이벌전·도전 매치가 아니다.
+   * 게스트가 든 코트는 판정 함수가 선수 isGuest로 따로 뺀다. 생략하면 false
+   */
+  ratingExcluded?: boolean;
 }
 
 export interface RecommendedCourtPlan {
@@ -116,6 +121,8 @@ export interface DoublesRecommendationPlan {
 export interface StartRecommendedMatchesRequest {
   /** 이번 추천에서만 뺄 선수 id. 생략하면 빈 목록 */
   excludedPlayerIds?: string[];
+  /** 이번에 만드는 코트 전부에 적용. true면 평점 반영, 생략·false면 미반영(고정 규칙 getMatchRatingLockReason이 우선해 게스트 코트는 미반영) */
+  rated?: boolean;
 }
 
 /** POST /api/match-sessions/:sessionId/recommended-matches 응답 */
@@ -442,6 +449,7 @@ export const recommendDoublesMatches = (
         [b1, b2],
       ],
       history,
+      { ratingExcluded: input.ratingExcluded ?? false },
     );
   };
   // 유형은 팀 순서와 상관없으므로 코트 키로 가산점을 캐시한다

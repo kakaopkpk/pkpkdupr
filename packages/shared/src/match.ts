@@ -1,6 +1,10 @@
 import type { EarnedAchievement } from "./achievements.js";
 import type { Player, PlayerRatingChangeLog } from "./player.js";
-import type { MatchSessionKind } from "./session.js";
+import {
+  getKstHour,
+  REGULAR_SESSION_RATED_FROM_HOUR,
+  type MatchSessionKind,
+} from "./session.js";
 import type { SpecialMatch, SpecialMatchCelebration } from "./specialMatch.js";
 import type { TournamentPlacementMethod } from "./tournament.js";
 
@@ -296,9 +300,11 @@ export interface Match {
   completedAt: Date | null;
   updatedAt: Date;
   /**
-   * 완료 시점에 게스트가 낀 경기면 true. 평점에 직접 묶인 것(평점·평점 이력, 비활동 감쇠 직전 경기, 순위 변동 기준 세션,
-   * 평점 업적 복식 경기 수, 도전자)에서만 빠지고 연승·업적·통계·lastPlayedAt에는 센다. 한 번 true가 되면 게스트가 나중에 정회원이 돼도,
-   * 수정(회원·관리자)으로 참가자가 바뀌어도 유지되고, 수정으로 게스트가 새로 들어오면 true가 된다.
+   * 평점 미반영 경기면 true. 기록·시작 때 resolveMatchRatingExcluded로 정한다(게스트가 끼면 미반영, 대회·정기 20시 이후면 반영,
+   * 그 밖은 회원 선택 rated). 평점에 직접 묶인 것(평점·평점 이력, 비활동 감쇠 직전 경기, 순위 변동 기준 세션,
+   * 평점 업적 복식 경기 수, 도전자)에서만 빠지고 연승·업적·통계·lastPlayedAt에는 센다.
+   * completed 뒤에는 게스트가 나중에 정회원이 돼도, 회원 수정으로 참가자가 바뀌어도 유지되고, 수정으로 게스트가 새로 들어오면 true가 된다
+   * (resolveRatingExcludedAfterEdit).
    */
   ratingExcluded: boolean;
   /** 대회 대진 라운드(1부터). 관리자가 대진으로 만든 경기만 숫자이고 그 밖은 null(오래된 픽스처는 생략될 수 있음) */
@@ -310,25 +316,78 @@ export interface Match {
   specialMatch?: SpecialMatch | null;
 }
 
-/** 팀에 게스트가 한 명이라도 있으면 true. 경기가 completed가 될 때 ratingExcluded 판정에 쓴다 */
+/** 팀에 게스트가 한 명이라도 있으면 true. 평점 반영 판정(getMatchRatingLockReason)에 쓴다 */
 export const hasGuestPlayer = (
   teams: readonly { players: readonly Pick<Player, "isGuest">[] }[],
 ): boolean =>
   teams.some((team) => team.players.some((player) => player.isGuest));
 
+/** 회원 선택과 상관없이 평점 반영 여부가 정해지는 이유. guest=미반영 고정, tournament·regular_evening=반영 고정 */
+export type MatchRatingLockReason = "guest" | "tournament" | "regular_evening";
+
+export interface MatchRatingRuleInput {
+  /** 팀에 게스트가 있는지(hasGuestPlayer) */
+  hasGuest: boolean;
+  /** 경기가 묶이는(묶인) 세션의 종류. 세션 없이 저장되면 null */
+  sessionKind: MatchSessionKind | null;
+  /** 시작 시각. 직접 기록은 기록 시각 */
+  startsAt: Date;
+}
+
 /**
- * 경기 기록 수정(PUT /api/matches/:matchId) 뒤의 평점 미반영 여부.
- * 처음 completed가 되면 수정 후 팀 구성(nextTeams)의 게스트 여부로 정하고,
- * 이미 completed면 기존 true를 유지하며 수정 후 팀 구성에 게스트가 있으면 true다.
+ * 평점 반영 고정 이유. 게스트 → 대회 세션 → 정기 세션이면서 20:00 KST 이후 시작 순서로 먼저 맞는 것이다.
+ * 고정이 아니면 null(회원이 고른다)
+ */
+export const getMatchRatingLockReason = ({
+  hasGuest,
+  sessionKind,
+  startsAt,
+}: MatchRatingRuleInput): MatchRatingLockReason | null => {
+  if (hasGuest) return "guest";
+  if (sessionKind === "tournament") return "tournament";
+  // 정기 세션 묶기는 22:00 전까지만 되므로 시작 시만 보면 된다
+  if (
+    sessionKind === "regular" &&
+    getKstHour(startsAt) >= REGULAR_SESSION_RATED_FROM_HOUR
+  ) {
+    return "regular_evening";
+  }
+  return null;
+};
+
+/** 저장할 ratingExcluded. 고정 이유가 있으면 그 값(guest면 true, 그 밖은 false), 없으면 rated !== true */
+export const resolveMatchRatingExcluded = (
+  input: MatchRatingRuleInput & { rated?: boolean },
+): boolean => {
+  const lockReason = getMatchRatingLockReason(input);
+  if (lockReason === "guest") return true;
+  if (lockReason) return false;
+  return input.rated !== true;
+};
+
+/**
+ * 경기 기록 수정(PUT /api/matches/:matchId) 저장 뒤의 ratingExcluded. next의 세션 종류·시각은 저장 뒤 경기 값이다.
+ * - 이미 completed: 기존 true를 유지하고, 수정 후 팀 구성에 게스트가 있으면 true다.
+ * - 처음 completed가 됨(첫 점수): 시작 때 저장한 값을 회원 선택으로 보고 고정 규칙을 다시 적용한다.
  */
 export const resolveRatingExcludedAfterEdit = (
   existing: Pick<Match, "status" | "ratingExcluded">,
-  nextTeams: readonly { players: readonly Pick<Player, "isGuest">[] }[],
+  next: {
+    teams: readonly { players: readonly Pick<Player, "isGuest">[] }[];
+    sessionKind: MatchSessionKind | null;
+    matchStartsAt: Date;
+  },
 ): boolean => {
-  if (existing.status !== "completed") {
-    return hasGuestPlayer(nextTeams);
+  const hasGuest = hasGuestPlayer(next.teams);
+  if (existing.status === "completed") {
+    return existing.ratingExcluded || hasGuest;
   }
-  return existing.ratingExcluded || hasGuestPlayer(nextTeams);
+  return resolveMatchRatingExcluded({
+    hasGuest,
+    sessionKind: next.sessionKind,
+    startsAt: next.matchStartsAt,
+    rated: !existing.ratingExcluded,
+  });
 };
 
 /** 수정 기록에서 비교하는 경기 항목 */
@@ -339,7 +398,8 @@ export type MatchEditField =
   | "session"
   | "matchStartsAt"
   | "location"
-  | "name";
+  | "name"
+  | "ratingExcluded";
 
 /**
  * 수정 전·후 경기에서 바뀐 항목. 서버는 빈 배열이면 수정 기록을 남기지 않고, 어드민은 "바뀐 것"으로 보인다.
@@ -367,6 +427,8 @@ export const getMatchEditFields = (before: Match, after: Match): MatchEditField[
       new Date(before.matchStartsAt).getTime() !== new Date(after.matchStartsAt).getTime(),
     location: before.location !== after.location,
     name: (before.name || null) !== (after.name || null),
+    // 오래된 스냅샷은 ratingExcluded가 없을 수 있다
+    ratingExcluded: Boolean(before.ratingExcluded) !== Boolean(after.ratingExcluded),
   };
   return (Object.keys(changed) as MatchEditField[]).filter((field) => changed[field]);
 };
@@ -397,6 +459,16 @@ export interface RecordMatchRequest {
   matchStartsAt?: string;
   /** PUT /api/matches/:matchId 전용. 마지막으로 본 updatedAt(ISO). 서버 값과 다르면 409 */
   expectedUpdatedAt?: string;
+  /**
+   * POST 전용. true면 평점 반영, 생략·false면 미반영(고정 규칙 getMatchRatingLockReason이 우선, 정기 세션 20시 판정은 기록 시각).
+   * PUT은 무시한다(저장 뒤 회원은 반영 여부를 바꿀 수 없다)
+   */
+  rated?: boolean;
+  /**
+   * PUT 관리자 전용. 평점 미반영이면 true. 보내면 고정 규칙(대회·정기 20시 이후)보다 우선하고, 수정 뒤 팀에 게스트가 있는데 false면 400.
+   * 생략하면 수정 규칙(resolveRatingExcludedAfterEdit)대로. 회원이 보내면 403
+   */
+  ratingExcluded?: boolean;
 }
 
 /** POST /api/admin/match-sessions/:sessionId/bracket-matches 요청. 대회 세션에 점수 없는 예정 경기(대진) 하나를 만든다 */
@@ -466,6 +538,8 @@ export interface AdminBatchMatchRequest {
   /** 기존 세션에 넣을 때. 선수들은 그 세션 참여자로 들어간다 */
   sessionId?: string;
   matches: AdminBatchMatchItemRequest[];
+  /** 요청의 모든 경기를 평점 미반영으로 넣으면 true. 생략·false면 반영. 게스트가 낀 경기는 값과 상관없이 미반영 */
+  ratingExcluded?: boolean;
 }
 
 /** POST /api/admin/matches/batch 응답(201) */
@@ -486,6 +560,8 @@ export interface StartMatchRequest {
   type?: MatchType;
   /** 생략하면 세션 장소, 세션도 없으면 기본 장소 */
   location?: string;
+  /** true면 평점 반영, 생략·false면 미반영(고정 규칙 getMatchRatingLockReason이 우선). 한 판 더는 원래 경기의 반영 여부를 보낸다 */
+  rated?: boolean;
 }
 
 /** GET /api/matches/in-progress 응답 */

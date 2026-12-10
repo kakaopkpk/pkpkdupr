@@ -67,7 +67,8 @@
         - 버튼은 `home/RecommendedMatchSheet`(고정 높이 바텀시트, 참여자 확인 → 연출 → 결과)를 연다. 열 때마다 내용을 새로 마운트해 뺀 사람·지난 결과를 기억하지 않는다.
           - 참여자 확인 목록은 세션 참여자를 `useLiveSession().inProgressMatches`로 대기자·경기 중으로 나눠 실시간으로 그린다. 대기자만 체크를 끌 수 있다.
           - 확정은 `HoldToConfirmButton`(primary)이고 체크 4명 미만·요청 중이면 꺼진다. 요청 중에는 시트를 닫을 수 없다.
-          - 확정하면 `lib/matchSessions`의 `startRecommendedMatches`(`POST /api/match-sessions/:sessionId/recommended-matches`, body `{ excludedPlayerIds }`)를 부르고, 성공하면 `matches`를 무효화한 뒤 연출 → 결과로 넘어간다.
+          - 확정 버튼 위에 `ui/RatedMatchRow`가 있다. 정기 세션 20:00 KST 이후(`getMatchRatingLockReason`, 게스트 없음으로 판정)면 켬 고정이고, 체크된 대기자 중 게스트가 있으면 이유 글자가 "게스트 코트는 제외"다(게스트로는 잠그지 않음).
+          - 확정하면 `lib/matchSessions`의 `startRecommendedMatches`(`POST /api/match-sessions/:sessionId/recommended-matches`, body `{ excludedPlayerIds, rated }`)를 부르고, 성공하면 `matches`를 무효화한 뒤 연출 → 결과로 넘어간다.
           - 실패(네트워크·서버 거절 모두)하면 선택을 둔 채 버튼 위 한 줄 문구로만 알리고 `showSaveFailure`는 쓰지 않는다. 진행 중 세션을 다시 읽어(`live.reload`) 남의 새 추천 매칭 시작이 있으면 남의 매칭 화면으로 넘어간다.
             - 다시 읽은 세션의 `lastRecommendedStart`가 내 새 시작이면(응답만 받지 못한 경우) 내 결과 화면으로 넘어간다. 이때 순위는 모른다.
           - 결과의 판 순서는 `orderMyCourtFirst`(내가 든 코트 먼저), 쉬는 사람 줄은 시작 응답 `restingPlayerIds`다.
@@ -123,9 +124,10 @@
     - `match/`: 경기 상세
       - 진행 중 경기 랠리 팀 줄 `RallyTeamRow`(`LiveMatchRally.tsx`): 아바타 쌍·네트 칸·랠리를 그리고 이름은 호출부가 그린다. 홈 내 경기 카드는 같은 파일의 판 위 랠리 조각을 쓴다.
       - 예정 경기면 vs 글자만, 화면이 안 보이면 멈춘다. 공·패들·충격선은 `index.css`의 `pk-rally-*`, 움직임 줄이기면 공이 네트 위에 멈춘다.
+      - 평점 변화 섹션의 로고·미반영 경기 처리는 `docs/design.md`의 경기 상세 "평점 변화" 섹션 항목을 따른다. 기록 완료(`record/RecordDoneStep`)도 같은 기준이다.
       - 완료 경기는 평점 변화 아래 '이 경기로 받은 업적'(응답 `achievements`)을 기록 완료 띠와 같은 줄 `MatchAchievementRow`로 보인다.
       - 완료 경기 하단 "같은 멤버로 한 판 더"는 기록(`completedAt`, 없으면 시작 시각) 1시간 안에만 보인다(`isWithinRematchWindow`). 지나면 수정 버튼만 전체 너비로 남는다.
-      - 한 판 더(경기 상세·기록 완료)는 원래 경기의 팀·세션·장소로 `startMatch`를 부르고, 리벤지 매치 판정은 서버가 같은 대진의 가장 최근 경기로 한다.
+      - 한 판 더(경기 상세·기록 완료)는 원래 경기의 팀·세션·장소와 `rated: !match.ratingExcluded`로 `startMatch`를 부르고, 리벤지 매치 판정은 서버가 같은 대진의 가장 최근 경기로 한다.
       - 대진 예정 경기(`status: "scheduled"`)는 vs 글자만·시각 없이 보이고 점수 입력·수정·삭제·한 판 더가 없다. 세션 날짜가 오늘(KST)이면 하단 "경기 시작"(`startScheduledMatch`)만 있다.
       - 진행 중 대진 경기(라운드 있는 created)는 "시작" 시각만 보이고 "시작한 사람"이 없다. 시작한 회원을 저장하지 않아 `creatorPlayerId`가 대진을 만든 관리자이기 때문이다.
     - `profile/`: 회원 프로필·경기 목록, 나 탭과 같이 쓰는 머리 `ProfileHeader`. 사진을 불러온 아바타를 누르면 그 자리에서 가운데 240px 원으로 커지는 확대 보기 `AvatarZoomViewer`(누르기·아래로 끌기·Escape·뒤로가기로 닫힘)
@@ -146,6 +148,10 @@
       - 끝난 세션 머리 카드는 `mine`을 넘기지 않는다(내 기록 띠·줄 없음). 내 기록은 `LastSessionMeCard` 하나만 보인다.
       - 리포트가 있는 끝난 세션은 머리 오른쪽 위 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
+      - 새 경기(`editingMatchId` 없음)는 플레이어 선택(`footerMode` new)·점수 단계 하단 버튼 위에 `ui/RatedMatchRow`("경기" 평점 반영 줄)를 둔다. 모양은 `docs/design.md` "경기 기록·수정".
+        - 회원 선택(`ratedChoice`, 기본 꺼짐)과 고정값을 따로 두고, 보이는 값은 `lib/ratedMatch`의 `resolveRatedSelection`이 정한다. 고정이 풀리면 마지막 선택으로 돌아간다.
+        - 고정 이유는 `getMatchRatingLockReason`(고른 선수 게스트 여부, `recordingSession?.kind`, `useMinuteClock` 지금 시각)이다. 서버가 최종 판정한다.
+        - 보이는 값을 기록 저장 `POST /api/matches`·경기 시작 `POST /api/matches/start`의 `rated`와 특수 매치 미리보기 `rated`(캐시 키 포함)로 보낸다. 수정(PUT)에는 싣지 않는다.
       - 점수 단계 `ScoreStep`은 회원이 점수를 넣는 유일한 화면이다(새 기록·진행 중 경기 첫 점수·경기 상세의 수정 모두 `openRecordMatch`로 연다).
         - 저장할 수 없는 점수는 `recordMatch.utils`의 `getScoreBlockMessage`(같은 점수, 서버도 거절하는 이긴 팀 11점 미만)로 정해 `FooterError`로 보이고 저장을 끈다.
         - 11점제 밖 점수(`isStandardMatchScore`가 false)는 `RecordMatchFlow`의 `askScoreConfirm`이 처음 한 번 저장하지 않고 `FooterError`(`tone` `notice`)로 묻고, 같은 점수로 한 번 더 길게 누르면 저장한다.
@@ -201,6 +207,9 @@
     - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
     - `MatchRow.tsx`(`MatchRow`), `PlayerAvatar.tsx`(`PlayerAvatar`·`TeamAvatars`), `Delta.tsx`(`RatingDelta`·`RankChange`), `RankBadge.tsx`, `Badges.tsx`(`LivePill`·`HighlightBadge`), `StatusMessageChip.tsx`, `StateMessage.tsx`(빈 상태 `empty`·불러오기 실패 `error`(항상 "다시 시도") 문구, size `panel` 탭·화면 전체·`inline` 카드·목록·시트 안), `CountUpText.tsx`(카운트업 숫자의 자리 폭을 최종 내용으로 고정), `PraisedAvatarFrame.tsx`(한 세션 칭찬 3개 이상 아바타의 앰버 링·빛·엄지 배지, 세션 상세 칭찬 줄·홈 소식 칭찬 줄. 세션 요약 공유 이미지는 `sessionReportShareImage`가 같은 모양을 canvas로 그린다), `SheenOverlay.tsx`(한 번 지나가는 흰 빛, 부모 `relative`·`overflow-hidden` 필요), `Icons.tsx`, `cx.ts`
       - `MatchRow`는 특수 매치(`Match.specialMatch`)면 메타 줄 오른쪽 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음). 메타 줄은 보일 것이 하나도 없으면(`timeLabel` `none` 등) 그리지 않는다.
+      - `MatchRow`는 평점 반영 경기(`status` completed이고 `ratingExcluded` false)만 메타 줄 오른쪽 묶음 맨 끝(유형 이름 → 평점 변화 → 로고)에 `AppLogoMark`(18, `label` "평점 반영 경기")를 둔다. 미반영 경기는 표시가 없다.
+      - `RatedMatchRow.tsx`: 시트 하단 "경기" 평점 반영 줄(`RatedMatchRow`)과 46×28 스위치(`Switch`, `role="switch"`·`aria-checked`, 잠기면 비활성·흐림·손잡이 자물쇠). 기록 시트와 추천 매칭 참여자 확인이 같이 쓴다. HeroUI Switch는 쓰지 않는다.
+      - `AppLogoMark.tsx`: 앱 로고 `${BASE_URL}favicon-v3.png`(PWA precache 자산). `size` 18은 둥글기 5px, 28은 7px. `label`이 있으면 `role="img"`, 없으면 장식이다.
       - `SpecialMatchLabel.tsx`: 특수 매치 유형 아이콘 `SpecialMatchIcon`(currentColor)과 아이콘 + 굵은 블루 이름 `SpecialMatchLabel`.
         - 손바닥·주먹·칼·깃발 선 모양은 `Icons.tsx`의 경로를 업적 배지와 같이 쓴다.
   - `praise/`: 세션 칭찬. 모양·연출은 `docs/design.md` "세션 칭찬".
@@ -396,6 +405,7 @@
 - 랭킹 1~3위는 금·은·동(`pk-gold`·`pk-silver`·`pk-bronze`) 원입니다. 상승은 `pk-up`, 하락은 모두 `pk-down`, 보합은 회색입니다. 빨강(`pk-down`) 채움 버튼은 경기 삭제 확인 시트의 "길게 눌러 삭제"(`HoldToConfirmButton` `danger`, 1초)뿐입니다.
 - 평점 없음은 "–"로 표기하고 NR 글자·알약을 쓰지 않습니다(`formatRating`도 값이 없으면 "–"). 랭킹의 평점 없는 회원 줄은 순위·평점 모두 "–", 세션 평점 변화 줄은 세션 후 평점이 없으면 평점 부분 없이 승패만, 내 변동 카드는 큰 "–" 하나만(변화 표시 없음) 보입니다. 처음 평점을 받은 회원도 다른 회원처럼 시작 평점 3.000 → 새 평점과 3.000 기준 변화량으로 보이며 NEW 같은 별도 표시는 붙이지 않습니다(평점 로그·세션 리포트의 이전 평점에 3.0이 들어 있음). 팀 평균 등 평균 표시는 NR을 3.0으로 칩니다.
 - 카드에는 테두리가 없습니다. 둥글기는 12/20/999만, 글자 크기는 12/13/15/17/22/26만 씁니다.
+  - 예외로 앱 로고(`ui/AppLogoMark`)의 둥글기는 18px 로고 5px, 28px 로고 7px입니다.
   - 예외로 입력칸은 16px입니다(`ui/Form.tsx`·`ui/SearchField.tsx`의 `text-[16px]`, `index.css`의 iOS 뷰포트 잠금 입력칸 `max(16px, 1em)`). iOS는 16px보다 작은 입력칸에 포커스하면 화면을 확대하므로 줄이지 않습니다.
   - 예외로 화면 주인공 큰 숫자(`font-num`)는 `ScoreStep` 52, `MatchDetailViews`·`RecordDoneStep` 64, `ProfileRatingCard` 56, `AchievementPointsSummary` 34, `AchievementCelebration` 40입니다.
   - 예외로 큰 제목은 `Login` 28입니다.

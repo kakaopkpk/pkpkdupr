@@ -33,6 +33,12 @@
   - 지난 대회 세션 패널(`PastSessionPanel`)의 `TournamentPlacementsSection`이 맡고, 초기값은 세션 상세(`MatchSessionDetail.placements`)에서 읽는다.
   - 평점 상승 방식이고 정정이 없으면(`placementsOverridden` false) "평점 상승 순위로 정했어요"를 안내하고 칸은 서버가 정한 자동 순위로 채운다. 고쳐 저장하면 관리자가 고친 순위가 된다.
   - 평점 상승 방식이고 정정이 있으면 "관리자가 고친 순위예요"와 "평점 상승 순위로 되돌리기" 버튼이 있다. 버튼은 `PATCH /api/admin/match-sessions/:sessionId` `{ placementMethod: "rating_rise" }` 뒤 세션 상세를 다시 읽는다.
+- 경기 화면의 평점 반영 여부는 "반영 / 미반영" `RatingReflectionControl`(`SegmentedControl`)로 고른다.
+  - 경기 정정 패널(`MatchCorrectionPanel`)은 지금 값을 보이고 바꿀 수 있다. 수정 뒤 팀에 게스트가 있으면 미반영 고정(비활성)과 "게스트가 낀 경기는 미반영이에요." 안내다.
+  - 반영 여부만 바꿔도 저장되고, "바뀌는 내용"의 "평점 반영: 전 → 후"와 완료 경기 재계산 안내로 알린다. 확인 대화상자는 없다.
+  - 저장 본문의 `ratingExcluded`는 고른 값이 지금 값과 다르거나 생략하면 서버 수정 규칙이 다른 값으로 정할 때만 싣는다.
+  - 경기 넣기(`AddMatchDialog`)·시트 일괄 등록(`SheetImportDialog`)은 기본 반영이고, 미반영이면 `ratingExcluded: true`를 보낸다. 게스트가 낀 경기는 미반영이라는 안내를 둔다.
+  - 대진 예정 경기 만들기(`AddBracketMatchDialog`)는 대회라 반영 고정이어서 고르는 칸이 없다.
 - API는 `src/api/`의 도메인별 클라이언트 함수(`players`·`matches`·`sessions`·`ratings`, 공통 처리 `client.ts`)로 부른다. 화면에서 `apiFetch`(`lib/api.ts`)·`fetch`를 직접 부르지 않는다.
 
 ## 디자인 규칙

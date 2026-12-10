@@ -64,6 +64,8 @@
 - 경기 기록 `POST /api/matches`
   - 이긴 팀 점수가 11점(`MATCH_WIN_MIN_SCORE`) 미만이면 400 "이긴 팀 점수는 11점 이상이어야 해요."다(`isMatchScoreBelowWinMinimum`). 요청자가 관리자여도 같다.
     - 11점 이상이면 11점제 밖 점수(11:10, 21:15 등)도 받는다. 저장 전 확인은 웹이 한다(`isStandardMatchScore`).
+  - 선택 `rated?: boolean`으로 평점 반영 여부를 고른다. 생략·null은 false, boolean이 아니면 400이다.
+    - 저장값은 루트 `AGENTS.md` "경기별 평점 반영 여부" 규칙(게스트 미반영, 대회·정기 20시 이후 반영 고정)으로 정하고, 정기 20시 판정은 기록 시각이다.
   - 저장 전에 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 판정 실패면 null).
   - 평점 반영 뒤 `settleSpecialMatchForSavedMatch`로 결과를 정해 응답 `specialMatch.outcome`에 담고, 업적은 그 뒤 계산한다(리벤지 업적이 결과를 읽음).
   - 응답 `specialMatchCelebration`은 수정 `PUT`과 같은 규칙이다(결과가 처음 `rival_overtaken`·`streak_stopped`·`champions_won`·`challenge_success`로 정해졌을 때만).
@@ -72,23 +74,31 @@
     - 확인과 저장은 한 트랜잭션에서 요청자 단위 advisory 트랜잭션 잠금으로 직렬화해, 같은 요청이 동시에 와도 하나만 만든다(`db.matches.createRecordedMatch`).
     - 60초가 지났거나 요청자·팀·점수 중 하나라도 다르면 새로 만든다.
     - 세션·장소는 비교하지 않는다. 그사이 세션이 바뀌었어도 이미 만든 경기(원래 세션)로 응답한다.
-- 특수 매치 미리보기 `GET /api/special-match-preview?teamA=&teamB=&type=&sessionId=`: 응답 `SpecialMatchPreviewResponse`
+- 특수 매치 미리보기 `GET /api/special-match-preview?teamA=&teamB=&type=&sessionId=&rated=`: 응답 `SpecialMatchPreviewResponse`
   - `teamA`·`teamB`는 쉼표로 나눈 선수 id다. 팀 구성 검증은 기록과 같아 맞지 않으면 400이다.
   - 기록·시작과 같은 판정(`judgeSpecialMatch`)을 저장 없이 돌려준다(`outcome` null). 판정 실패면 `specialMatch` null로 200이다.
   - 리벤지 범위 세션은 시작(`resolveSessionForStartedMatch`)과 같은 규칙이지만 정기 세션을 만들지 않는다. 정기 시간대인데 오늘 정기 세션이 없으면 볼 경기가 없다.
+  - `rated`는 `true`만 반영으로 보고 생략·그 밖의 값은 false다(400 없음). 리벤지 범위로 찾은 세션 종류(못 찾으면 세션 없음)와 지금 시각으로 기록과 같은 고정 규칙을 적용해 반영 여부를 정하고, 미반영이면 라이벌전·도전 매치가 아니다.
   - GET이라 데이터 변경 신호를 보내지 않는다.
 - 수정 `PUT /api/matches/:matchId`
   - 관리자는 24시간 검사 없이 고친다.
+  - 요청의 `rated`는 읽지 않는다. 회원은 반영 여부를 바꿀 수 없다.
+    - 이미 completed인 경기는 반영 여부를 유지하고, 참가자 변경으로 게스트가 새로 들어오면 미반영이 된다.
+    - 진행 중·대진 경기 첫 점수는 저장값에 고정 규칙(게스트 미반영, 대회·정기 세션 `matchStartsAt` 20시 이후 반영)을 다시 적용한다(`resolveRatingExcludedAfterEdit`, 관리자가 같은 요청에서 세션·시각을 바꾸면 바꾼 값).
   - 회원이 넣는 점수(진행 중 경기 첫 점수·수정)는 기록과 같이 이긴 팀 11점 미만이면 400이다. 관리자 정정은 11점 미만도 받는다(옛 경기에 그런 점수가 있다).
     - 저장된 점수가 11점 미만인 경기를 회원이 점수는 그대로 두고 다른 항목만 고쳐도 400이다. 점수를 함께 고치거나 관리자가 정정한다.
   - 관리자 전용 `sessionId`(문자열이면 그 세션으로 옮기고 null이면 세션에서 뺌)·`matchStartsAt`(완료 경기면 `completedAt`도 같은 만큼 옮김)으로 세션·경기 시각을 바꾼다. 회원이 이 둘을 보내면 403.
+  - 관리자 전용 `ratingExcluded?: boolean`(true=미반영)을 보내면 그 값을 저장한다. 회원이 보내면 403 "평점 반영 여부는 관리자만 바꿀 수 있어요.", boolean이 아니면 400.
+    - 고정 규칙(대회·정기 세션 20시 이후 반영)과 `resolveRatingExcludedAfterEdit`보다 우선한다. 생략하면 위 수정 규칙대로다.
+    - 수정 뒤 팀에 게스트가 있는데 false면 400 "게스트가 낀 경기는 평점에 반영할 수 없어요."다.
+    - completed 경기면 다른 수정과 같이 전체 재계산하고 특수 매치 결과를 다시 정한다.
   - 없는 경기면 404 "매치를 찾을 수 없습니다.".
   - 조회 전 정리(`cleanupExpired`) 뒤에도 행이 남은 만료 진행 중 경기(라운드·점수 없는 created, 시작 2시간 지남)면 404 `EXPIRED_IN_PROGRESS_MATCH_MESSAGE`("시작한 지 2시간이 지나 사라진 경기예요").
     - 정리가 행을 지운 뒤에는 구분할 수 없어 위 404 문구다. 웹 점수 입력 시트는 불러온 경기로 만료를 판정해 같은 문구를 보인다.
   - 선택적 `expectedUpdatedAt`이 서버 `updatedAt`과 다르면 409.
   - 대진 예정 경기(`scheduled`)에 점수를 넣으면 진행 중 경기 첫 점수와 같은 규칙으로 completed가 되고, 수정 기록(`match_edit_logs`)은 남기지 않는다.
   - 대진 예정 경기에 바로 점수를 넣는 것은 관리자만 한다. 회원이면 409, `POST /api/matches/:matchId/start`로 시작한 뒤 넣는다.
-  - 이미 completed인 경기를 고치면 같은 트랜잭션에서 수정 전·후 스냅샷을 `match_edit_logs`에 남긴다(관리자 수정 포함). 진행 중 경기의 첫 점수 입력과 종류·이름·장소·팀·점수·세션·경기 시각이 그대로인 저장(팀 안 선수 순서만 바뀐 저장 포함, `getMatchEditFields`)은 남기지 않는다.
+  - 이미 completed인 경기를 고치면 같은 트랜잭션에서 수정 전·후 스냅샷을 `match_edit_logs`에 남긴다(관리자 수정 포함). 진행 중 경기의 첫 점수 입력과 종류·이름·장소·팀·점수·세션·경기 시각·평점 반영 여부가 그대로인 저장(팀 안 선수 순서만 바뀐 저장 포함, `getMatchEditFields`)은 남기지 않는다.
   - 특수 매치(`specialMatch`)는 처음 completed가 되거나(첫 점수·관리자 정정) completed 경기를 고칠 때마다(승패가 같아도) 평점 반영·재계산 뒤 `SpecialMatchService.settleSpecialMatch`로 `outcome`을 정해 저장한다(`updated_at`은 그대로). 규칙은 루트 `AGENTS.md` "특수 매치".
     - 평점 잠금 밖에서 반영 직후 랭킹을 다시 읽어 정한다. 판정이 실패해도 응답은 200이고 결과는 그대로 둔다.
     - 결과가 null로 남은 completed 경기도 다음 수정 때 채운다(승패가 안 갈리면 그대로 null). 바뀐 결과는 저장하되 큰 연출은 결과가 처음 정해질 때만 싣는다.
@@ -104,6 +114,7 @@
   - 선수가 이미 진행 중 경기에 있으면 409 "<아이디>님이 다른 경기 중이에요".
   - 확인·생성은 advisory 잠금으로 직렬화한다.
   - 정해진 세션(없으면 같은 날)으로 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치"). 한 판 더도 같고, 옛 요청의 `rematchOfMatchId`는 읽지 않는다.
+  - 선택 `rated?: boolean`(생략·null은 false, boolean이 아니면 400)과 정해진 세션·시작 시각으로 반영 여부를 정해 진행 중 경기에 저장한다(루트 `AGENTS.md` "경기별 평점 반영 여부"). 한 판 더는 웹이 원래 경기의 반영 여부를 보낸다.
 - 대진 예정 경기 시작 `POST /api/matches/:matchId/start`: 200 `Match`
   - 활성 회원 누구나. `status`를 created로, `matchStartsAt`을 시작 시각으로 바꾼다.
   - 시작한 회원은 저장하지 않는다. `creatorPlayerId`는 대진을 만든 관리자 그대로라 웹 경기 상세는 대진 경기에 "시작한 사람"을 보이지 않는다.
@@ -155,7 +166,9 @@
   - 경기마다 요청한 회원의 평점 변경 로그 `ratingChanges`(없으면 빈 배열)를 붙인다. 웹 "내 경기" 보기가 경기별 내 평점 변화로 쓴다.
 - 점수 없이 진행 중 경기 시작 `POST /api/match-sessions/:sessionId/matches`: `POST /api/matches/start`와 같은 처리, 오늘 세션만, 이미 진행 중인 선수 포함 시 409, 선수 자동 참여
   - 정해진 세션으로 특수 매치를 판정해 `specialMatch`에 저장한다(루트 `AGENTS.md` "특수 매치", 요청은 실패하지 않는다). 옛 요청의 `recommendedSpecialKind`는 읽지 않는다.
-- 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches` `{ excludedPlayerIds? }`: 201 `StartRecommendedMatchesResponse`
+  - 선택 `rated?: boolean`은 `POST /api/matches/start`와 같다(생략·null은 false, boolean이 아니면 400, 고정 규칙 우선).
+- 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches` `{ excludedPlayerIds?, rated? }`: 201 `StartRecommendedMatchesResponse`
+  - `rated`(생략·null은 false, boolean이 아니면 400)를 이번에 만드는 코트 전부에 적용한다. 게스트가 든 코트만 미반영이고, 정기 20시 이후면 반영이다(루트 `AGENTS.md` "경기별 평점 반영 여부").
   - 대기자(세션 참여자 − 진행 중 경기 선수 − `excludedPlayerIds`)로 복식 추천을 계산해 진행 중 경기를 한 번에 만든다. 미리 보기·다시 추천은 없다.
   - 만드는 경기 수는 빈 코트(`MATCHMAKING_DEFAULT_COURTS` 3 − 이 세션 진행 중 경기 수)와 `floor(대기자 / 4)` 중 작은 값이다.
   - `excludedPlayerIds`는 이번 요청에서만 뺄 선수이고 저장하지 않는다. 생략·null이면 빈 목록, 문자열 배열이 아니면 400.
@@ -189,6 +202,7 @@
     - 후보 줄 세우기·여유폭은 가산점을 뺀 감점으로 한다.
   - 특수 매치
     - 코트마다 세션 시작과 같은 `judgeSpecialMatch`(복식 랭킹·연승, 리벤지는 세션 완료 경기의 승패 `MatchmakingPlayedMatch.winningTeamIndex`) 판정 결과를 `specialMatch`에 저장하고, 여러 경기가 특수 유형일 수 있다.
+    - `rated`와 고정 규칙으로 정한 세션 단위 반영 여부(게스트 없는 코트 기준)를 `RecommendDoublesMatchesInput.ratingExcluded`로 넘긴다. 미반영이면 코트 판정과 가산점 모두 라이벌전·도전 매치가 아니고, 게스트가 든 코트는 선수 `isGuest`로 빠진다.
     - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
 - 참여자 한 명씩 추가 `POST /api/match-sessions/:sessionId/participants`·삭제 `DELETE /api/match-sessions/:sessionId/participants/:playerId`
   - 활성 회원 누구나·대리 가능(게스트는 본인만), 오늘·미래 세션만(지난 세션 403), 멱등.
@@ -213,7 +227,7 @@
   - 순위·완료 경기 수·가장 최근 세션 시작 직전 대비 순위 변동 `rankChange`, NR 회원은 `unrated`.
   - 회원(`player`)에 상태메시지 `statusMessage`·`statusMessageBackgroundColor` 포함.
   - 세 분류 모두 줄마다 지금 연승 수 `winStreak`(`unrated` 포함). 완료 경기(게스트가 낀 경기 포함)를 단식·복식 합쳐 마지막 경기부터 세고, 승패가 안 갈린 경기는 끊는다(`packages/shared/src/streak.ts`).
-  - 완료 경기 수 `matchCount`도 게스트가 낀 경기를 센다. 순위 변동 기준 세션만 평점 반영 경기가 있는 세션으로 고른다.
+  - 완료 경기 수 `matchCount`도 평점 미반영 경기(게스트가 낀 경기 포함)를 센다. 순위 변동 기준 세션만 평점 반영 경기가 있는 세션으로 고른다.
   - achievements면 업적 점수 순위 `AchievementRankingResponse`: 활성 정회원 전원, 점수 내림차순 → 그 점수에 먼저 도달한 순 → 아이디 순, 0점은 맨 아래, 순위 변동 없음.
 - 세션 기록 목록 `GET /api/session-reports?limit=&playerId=`: 완료 경기가 있는 세션 최신순, limit 기본 20·최대 100, 지금 웹은 쓰지 않음
 - 기록 목록 `GET /api/records?limit=&cursor=&playerId=`
@@ -257,7 +271,7 @@
   - `status`는 세션 끝 시각(`getSessionEndsAt`) 전 `upcoming`, 그 뒤 1시간 `open`, 그 뒤 `closed`.
   - `candidates`는 점수 순 최대 3명(지금 활성 정회원만)과 지금 받은 칭찬 수 `praiseCount`. 끝나기 전 세션과 `SESSION_PRAISE_START` 전에 끝난 세션은 빈 배열이다.
     - 후보마다 분류 `category`와 값 `value`이고, 연승 수문장만 저지 횟수 `streakBreaks`가 붙는다(`value`는 끊은 가장 긴 연승).
-  - 후보 계산은 세션 완료 경기 전체(게스트가 낀 평점 미반영 경기 포함)로 하고, 세션 지배자·평점 변화·순위는 세션 리포트와 같다.
+  - 후보 계산은 세션 완료 경기 전체(평점 미반영 경기 포함)로 하고, 세션 지배자·평점 변화·순위는 세션 리포트와 같다.
     - 도전자만 평점 반영 경기로 세고, 경기 직전 평점은 세션 참가자 평점 변경 로그의 `previousRating`(업적 도전자와 같은 입력)이다. 기준은 0.1(`CHALLENGE_MIN_RATING_GAP`), 점수는 3 + (차 − 0.1) × 100이다.
     - 복수자는 완료 경기 요약의 특수 매치 결과 `specialMatchOutcome`(`special_match.outcome`)이 `revenge_success`인 경기로 센다.
   - `myTargetPlayerId`는 요청자가 칭찬한 회원(안 했으면 null). id 형식 오류 400, 없는 세션 404.
@@ -271,7 +285,7 @@
 
 저장 없이 완료 경기로 조회 시 계산합니다. 정의·계산은 `packages/shared/src/achievements.ts`입니다. 예외로 모범생은 회원의 규칙 안내 완독 시각으로 계산합니다.
 
-- 게스트가 낀 완료 경기도 센다. 평점 업적의 복식 경기 수·평점과 도전자만 평점 반영 경기로 센다.
+- 평점 미반영 완료 경기(게스트가 낀 경기 포함)도 센다. 평점 업적의 복식 경기 수·평점과 도전자만 평점 반영 경기로 센다.
 - 받은 출처 `earnedSource`(`AchievementSource`)는 업적 정의의 `sourceKind`대로 셋 중 하나다.
   - 경기 `{ kind: "match", matchId }`: 그 경기를 마치는 순간 정해지는 업적(경기 수·승리·연승·평점·특수 업적, 출석·개근상·출사표).
   - 세션 `{ kind: "session", sessionId }`: 세션 전체나 경기 밖 기록으로 정해지는 업적(무패 세션·세션 지배자 4단계·칭찬 2단계·포디움·우승·3관왕). 목표 수째 세션이 출처다.
@@ -401,6 +415,7 @@
 - 일괄 등록 `POST /api/admin/matches/batch`: 201 `AdminBatchMatchResponse`
   - 세션은 `sessionId`로만 지정하고 그 세션 참여자로 선수를 넣는다. `session` 입력을 보내면 400 "세션은 sessionId로 지정해 주세요."
   - 점수는 0 이상 정수이고 서로 다르기만 하면 된다. 회원 기록의 이긴 팀 11점 이상 규칙은 적용하지 않는다.
+  - 최상위 선택 `ratingExcluded?: boolean`이 true면 모든 경기를 평점 미반영, 생략·false면 반영으로 넣는다. 게스트가 낀 경기는 값과 상관없이 미반영이고, boolean이 아니면 400이다.
   - 세션 유무와 상관없이 요청의 모든 경기를 한 트랜잭션(`createCompletedBatch`)으로 저장한다. 저장이 실패하면 아무 경기도 남지 않고 400이다.
   - `matchStartsAt`이 서버 지금보다 미래인 경기가 하나라도 있으면 저장하지 않고 400 "N번째 경기: 미래 시각 경기는 등록할 수 없어요."다(허용 오차 없음, 생략하면 지금).
   - 요청 안에서 시각(초 단위)이 같은 경기는 입력 순서대로 1초씩 뒤로 벌려 `matchStartsAt`·`completedAt`·`resultSubmittedAt`에 저장한다. 첫 경기는 입력 시각 그대로이고, 민 시각이 다른 경기와 겹치면 더 민다. 이미 DB에 있는 경기와의 동률은 벌리지 않는다.
