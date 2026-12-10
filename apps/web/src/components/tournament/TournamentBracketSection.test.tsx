@@ -11,8 +11,10 @@ vi.mock("@/context/AppNavigationContext", () => ({
   useAppNavigation: () => ({ openMatchDetail: vi.fn() }),
 }));
 
-import { BracketMatchRow } from "./BracketMatchRow";
-import { TournamentBracketSection } from "./TournamentBracketSection";
+import {
+  BracketRoundCard,
+  TournamentBracketSection,
+} from "./TournamentBracketSection";
 
 const ME = "alice";
 
@@ -61,79 +63,102 @@ const makeMatch = (
   ...overrides,
 });
 
-describe("BracketMatchRow", () => {
-  it("예정 경기는 팀 평균(평점 없는 선수 3.0)과 vs를 보이고 시각·진행 중 표시는 없다", () => {
-    const html = renderToStaticMarkup(
-      <BracketMatchRow match={makeMatch({ id: "m1" })} />,
+const myLossInRound = (round: number | null) =>
+  makeMatch(
+    {
+      id: "m1",
+      round,
+      status: "completed",
+      scores: [{ scoreA: 7, scoreB: 11 }] as MatchInfo["scores"],
+      // 19:20 KST
+      completedAt: "2026-11-19T10:20:00.000Z",
+      ratingChanges: [
+        {
+          id: "log-1",
+          playerId: ME,
+          source: "match_completed",
+          sourceLogId: "match-completed-m1-1",
+          previousRating: { singles: 3, doubles: 3.5 },
+          nextRating: { singles: 3, doubles: 3.458 },
+          delta: { singles: 0, doubles: -0.042 },
+          createdAt: new Date("2026-11-19T10:20:00.000Z"),
+        },
+      ],
+    },
+    [ME, "carol", "dave", "erin"],
+  );
+
+describe("BracketRoundCard", () => {
+  const renderCard = (
+    matches: MatchInfo[],
+    round: number | null = 1,
+    resultPlayerId?: string,
+  ) =>
+    renderToStaticMarkup(
+      <BracketRoundCard
+        round={round}
+        matches={matches}
+        resultPlayerId={resultPlayerId}
+        onOpenMatch={() => {}}
+      />,
     );
-    expect(html).toContain("평균 3.500");
-    expect(html).toContain("vs");
+
+  it("예정 경기는 가운데 vs이고 시각·팀 평균·진행 중 표시가 없다", () => {
+    const html = renderCard([makeMatch({ id: "m1" })]);
+    expect(html).toContain(">vs<");
     expect(html).not.toContain("19:08");
+    expect(html).not.toContain("평균");
     expect(html).not.toContain("진행 중");
     expect(html).not.toContain("bg-pk-hl");
   });
 
-  it("진행 중 경기는 오른쪽에 앰버 점과 진행 중을 보인다", () => {
-    const html = renderToStaticMarkup(
-      <BracketMatchRow match={makeMatch({ id: "m1", status: "created" })} />,
-    );
+  it("진행 중 경기는 가운데에 앰버 점과 진행 중을 보이고 vs는 없다", () => {
+    const html = renderCard([makeMatch({ id: "m1", status: "created" })]);
     expect(html).toContain("bg-pk-hl");
     expect(html).toContain("진행 중");
+    expect(html).not.toContain(">vs<");
     expect(html).not.toContain("19:08");
   });
 
-  it("끝난 경기는 경기 줄(시각·점수)이고 팀 평균은 없다", () => {
-    const html = renderToStaticMarkup(
-      <BracketMatchRow
-        match={makeMatch(
-          {
-            id: "m1",
-            status: "completed",
-            scores: [{ scoreA: 11, scoreB: 7 }] as MatchInfo["scores"],
-          },
-          [ME, "carol", "dave", "erin"],
-        )}
-      />,
-    );
-    expect(html).toContain("19:08");
-    expect(html).not.toContain("내 경기");
+  it("끝난 라운드 경기는 점수만 보이고 시각·평균이 없으며 이긴 팀이 왼쪽이다", () => {
+    const html = renderCard([
+      makeMatch(
+        { id: "m1", status: "completed", scores: [{ scoreA: 7, scoreB: 11 }] as MatchInfo["scores"] },
+        [ME, "carol", "dave", "erin"],
+      ),
+    ]);
     expect(html).toContain(">11<");
+    expect(html).not.toContain("19:08");
     expect(html).not.toContain("평균");
-    // 누구 기준도 아닌 줄이라 승패 표시가 없다
     expect(html).not.toContain("data-match-result");
+    expect(html.indexOf("dave")).toBeLessThan(html.indexOf(ME));
   });
 
-  it("끝난 경기에 승패 기준 회원을 주면 그 회원 기준 승패와 평점 변화를 보인다", () => {
-    const html = renderToStaticMarkup(
-      <BracketMatchRow
-        resultPlayerId={ME}
-        match={makeMatch(
-          {
-            id: "m1",
-            status: "completed",
-            scores: [{ scoreA: 7, scoreB: 11 }] as MatchInfo["scores"],
-            ratingChanges: [
-              {
-                id: "log-1",
-                playerId: ME,
-                source: "match_completed",
-                sourceLogId: "match-completed-m1-1",
-                previousRating: { singles: 3, doubles: 3.5 },
-                nextRating: { singles: 3, doubles: 3.458 },
-                delta: { singles: 0, doubles: -0.042 },
-                createdAt: new Date("2026-11-19T10:20:00.000Z"),
-              },
-            ],
-          },
-          [ME, "carol", "dave", "erin"],
-        )}
-      />,
-    );
+  it("내 경기 보기면 내 팀이 왼쪽이고 내 평점 변화를 라운드 제목 줄에 둔다", () => {
+    const html = renderCard([myLossInRound(1)], 1, ME);
     expect(html).toContain('data-match-result="lose"');
-    expect(html).toContain("text-pk-down");
-    expect(html).toContain("0.042");
-    // 진 경기여도 내 팀이 위 줄이다
     expect(html.indexOf(ME)).toBeLessThan(html.indexOf("dave"));
+    // 평점 변화는 경기 줄 앞(제목 줄)에 한 번만 나온다
+    expect(html.match(/0\.042/g)).toHaveLength(1);
+    expect(html.indexOf("0.042")).toBeLessThan(html.indexOf(ME));
+    expect(html).not.toContain("19:08");
+  });
+
+  it("내 경기 보기의 예정 경기도 내 팀이 왼쪽이다", () => {
+    const html = renderCard(
+      [makeMatch({ id: "m1" }, ["bob", "carol", ME, "erin"])],
+      1,
+      ME,
+    );
+    expect(html.indexOf(ME)).toBeLessThan(html.indexOf("bob"));
+  });
+
+  it("그 밖의 경기는 메타 줄(시각·평점 변화)이 있는 일반 경기 줄이다", () => {
+    const html = renderCard([myLossInRound(null)], null, ME);
+    expect(html).toContain("그 밖의 경기");
+    expect(html).toContain("19:20");
+    expect(html.match(/0\.042/g)).toHaveLength(1);
+    expect(html.indexOf("19:20")).toBeLessThan(html.indexOf("0.042"));
   });
 });
 

@@ -1,4 +1,9 @@
-import { getWinningTeamIndex, type MatchScore } from "@pkpkdupr/shared/match";
+import {
+  getMatchTopLevelType,
+  getWinningTeamIndex,
+  type MatchScore,
+  type MatchType,
+} from "@pkpkdupr/shared/match";
 import {
   getSpecialMatchResultName,
   type SpecialMatchResultIcon,
@@ -56,4 +61,25 @@ export const getMatchResultName = (
 
   const [winLabel, lossLabel] = getGeneralResultLabels(score);
   return { label: isWin ? winLabel : lossLabel, icon: null, isWin };
+};
+
+interface MatchRatingDeltaInput extends MatchResultInput {
+  type: MatchType;
+  ratingChanges?: readonly { playerId: string; delta: Record<"singles" | "doubles", number> }[] | null;
+}
+
+/**
+ * 그 경기로 바뀐 그 회원 평점(경기 분류 기준). 한 사람의 경기 목록·"내 경기" 보기의 평점 변화다.
+ * 승패가 갈리지 않았거나 그 회원이 경기하지 않았거나 평점 변경 로그가 없으면(평점 미반영 경기 등) null
+ */
+export const getMatchRatingDelta = (
+  match: MatchRatingDeltaInput,
+  playerId: string | null | undefined,
+): number | null => {
+  if (!playerId || !getMatchResultName(match, playerId)) return null;
+  const category = getMatchTopLevelType(match.type);
+  return (
+    match.ratingChanges?.find((change) => change.playerId === playerId)
+      ?.delta[category] ?? null
+  );
 };
