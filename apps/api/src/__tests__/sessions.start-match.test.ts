@@ -277,6 +277,50 @@ describe("POST /api/match-sessions/:sessionId/matches", () => {
     expect(createInProgress).not.toHaveBeenCalled();
   });
 
+  describe("평점 반영(rated)", () => {
+    it("회원 세션은 rated를 따르고 생략하면 미반영이다", async () => {
+      expect((await startMatch("Scustom1")).status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+
+      expect(
+        (await startMatch("Scustom1", { ...doublesBody, rated: true })).status,
+      ).toBe(201);
+      expect(createInProgress.mock.calls[1]![0].ratingExcluded).toBe(false);
+    });
+
+    it("정기 세션 20시 전은 rated를 따르고, 20시부터는 rated가 false여도 반영이다", async () => {
+      vi.setSystemTime(new Date("2026-11-12T19:59:00+09:00"));
+      expect((await startMatch("Sregular")).status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+
+      vi.setSystemTime(new Date("2026-11-12T20:00:00+09:00"));
+      expect(
+        (await startMatch("Sregular", { ...doublesBody, rated: false })).status,
+      ).toBe(201);
+      expect(createInProgress.mock.calls[1]![0].session?.id).toBe("Sregular");
+      expect(createInProgress.mock.calls[1]![0].ratingExcluded).toBe(false);
+    });
+
+    it("대회 세션이면 rated를 생략해도 반영이다", async () => {
+      sessions.push(makeSession({ id: "Stourney", kind: "tournament" }));
+
+      const response = await startMatch("Stourney");
+
+      expect(response.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(false);
+    });
+
+    it("rated가 boolean이 아니면 400이다", async () => {
+      const response = await startMatch("Scustom1", {
+        ...doublesBody,
+        rated: 1,
+      });
+
+      expect(response.status).toBe(400);
+      expect(createInProgress).not.toHaveBeenCalled();
+    });
+  });
+
   describe("특수 매치 판정", () => {
     const rated = (player: Player, doubles: number): Player => ({
       ...player,

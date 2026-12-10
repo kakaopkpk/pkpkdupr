@@ -226,7 +226,7 @@ export interface CreateMatchInput {
   completedAt: Date | null;
   resultSubmittedByPlayerId?: string | null;
   resultSubmittedAt?: Date | null;
-  /** 완료 경기의 평점 미반영 여부. 생략하면 false */
+  /** 평점 미반영 여부. 진행 중 경기는 시작 때 정한 값이고 첫 점수 때 고정 규칙을 다시 적용한다. 생략하면 false */
   ratingExcluded?: boolean;
   /** 대회 대진 라운드(1부터). status가 scheduled면 필수, 생략하면 null */
   round?: number | null;
@@ -2091,11 +2091,12 @@ export class MatchRepository {
               completed_at,
               result_submitted_by_player_id,
               result_submitted_at,
+              rating_excluded,
               special_match,
               created_at,
               updated_at
             )
-            VALUES (${placeholders(15)}, $16::jsonb, $17, $18)
+            VALUES (${placeholders(16)}, $17::jsonb, $18, $19)
           `,
           args: [
             data.id,
@@ -2113,6 +2114,7 @@ export class MatchRepository {
             null,
             null,
             null,
+            data.ratingExcluded ?? false,
             data.specialMatch ? JSON.stringify(data.specialMatch) : null,
             nowSeconds,
             nowSeconds,

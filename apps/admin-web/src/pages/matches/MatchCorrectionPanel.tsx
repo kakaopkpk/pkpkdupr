@@ -153,12 +153,19 @@ export const MatchCorrectionPanel: React.FC<{
       (hasChanges ? null : "바뀐 내용이 없어요."));
 
   const ratingExcludedBefore = match.ratingExcluded;
-  const ratingExcludedAfter = resolveRatingExcludedAfterEdit(
-    match,
-    lineup.teams.map((team) => ({
+  // 저장 뒤 경기의 세션 종류. 목록에 없는 지금 세션은 경기의 세션 정보로 읽는다
+  const nextSessionKind =
+    sessionId === NO_SESSION_VALUE
+      ? null
+      : (sessions.find((session) => session.id === sessionId)?.kind ??
+        (sessionId === match.session?.id ? (match.session.kind ?? null) : null));
+  const ratingExcludedAfter = resolveRatingExcludedAfterEdit(match, {
+    teams: lineup.teams.map((team) => ({
       players: team.map((id) => ({ isGuest: playersById.get(id)?.isGuest ?? false })),
     })),
-  );
+    sessionKind: nextSessionKind,
+    matchStartsAt: parsedStartsAt ?? toDate(match.matchStartsAt),
+  });
 
   const changeLines = [
     ...teamChanges,

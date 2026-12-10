@@ -263,6 +263,82 @@ describe("POST /api/matches/start", () => {
     expect(createInProgress).not.toHaveBeenCalled();
   });
 
+  describe("평점 반영(rated)", () => {
+    // 2026-11-12(목) KST 19:59·20:00
+    const regularBeforeEvening = new Date("2026-11-12T19:59:00+09:00");
+    const regularEvening = new Date("2026-11-12T20:00:00+09:00");
+
+    it("rated를 생략하면 미반영으로 저장한다", async () => {
+      const response = await startMatch({ teams: doublesTeams });
+
+      expect(response.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+    });
+
+    it("rated가 true면 반영으로 저장한다(한 판 더도 같다)", async () => {
+      const response = await startMatch({
+        teams: doublesTeams,
+        sessionId: "Scustom1",
+        rated: true,
+      });
+
+      expect(response.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(false);
+    });
+
+    it("정기 세션 19:59 시작은 rated를 따르고, 20:00 시작은 rated가 false여도 반영이다", async () => {
+      vi.setSystemTime(regularBeforeEvening);
+      expect((await startMatch({ teams: doublesTeams })).status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].session?.id).toBe("Sregular");
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+
+      vi.setSystemTime(regularEvening);
+      expect(
+        (await startMatch({ teams: doublesTeams, rated: false })).status,
+      ).toBe(201);
+      expect(createInProgress.mock.calls[1]![0].session?.id).toBe("Sregular");
+      expect(createInProgress.mock.calls[1]![0].ratingExcluded).toBe(false);
+    });
+
+    it("회원이 완료한 정기 세션 뒤 20시 이후 시작해 세션 없이 저장되면 rated를 따른다", async () => {
+      vi.setSystemTime(new Date("2026-11-12T21:00:00+09:00"));
+      findOrCreateRegularSession.mockResolvedValue({
+        ...regularSession,
+        completedAt: new Date("2026-11-12T20:55:00+09:00"),
+      });
+
+      const response = await startMatch({ teams: doublesTeams });
+
+      expect(response.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].session).toBeUndefined();
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
+    });
+
+    it("대회 세션이면 rated가 false여도 반영이다", async () => {
+      const tournament = makeSession({ id: "Stourney", kind: "tournament" });
+      vi.mocked(MatchRepository.prototype.findSessionById).mockResolvedValue(
+        tournament,
+      );
+
+      const response = await startMatch({
+        teams: doublesTeams,
+        sessionId: tournament.id,
+        rated: false,
+      });
+
+      expect(response.status).toBe(201);
+      expect(createInProgress.mock.calls[0]![0].session?.id).toBe("Stourney");
+      expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(false);
+    });
+
+    it("rated가 boolean이 아니면 400이다", async () => {
+      const response = await startMatch({ teams: doublesTeams, rated: "yes" });
+
+      expect(response.status).toBe(400);
+      expect(createInProgress).not.toHaveBeenCalled();
+    });
+  });
+
   describe("도전 매치", () => {
     const rated = (player: Player, doubles: number): Player => ({
       ...player,
