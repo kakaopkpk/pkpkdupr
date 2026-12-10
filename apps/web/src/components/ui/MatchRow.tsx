@@ -14,6 +14,7 @@ import {
   getMatchRatingDelta,
   getMatchResultName,
 } from "@/lib/matchResult";
+import { AppLogoMark } from "./AppLogoMark";
 import { rowPressClassName } from "./Button";
 import { RatingDelta } from "./Delta";
 import { TeamAvatars } from "./PlayerAvatar";
@@ -134,11 +135,12 @@ const timeLabelFormatters = {
  * 가운데 칸은 점수가 있으면 점수, 진행 중(created)이면 앰버 점 + "진행 중", 그 밖(예정 등)은 vs다.
  * 기본은 이긴 팀이 왼쪽이고 이긴 쪽만 굵게·블루 점수로 강조한다. 승자가 없으면 팀 순서(대진 순서) 그대로다.
  * 줄 맨 위 메타 줄에 시간을 두고, 내 경기면 시간 뒤에 " · 내 경기" 글자만 붙는다(바탕 강조 없음).
- * 게스트가 낀 경기(ratingExcluded)는 메타 줄 끝에 " · 평점 미반영"을 붙인다.
- * 특수 매치면 메타 줄 오른쪽 끝에 유형 이름을 두고, 결과(라이벌전 승리 등)는 쓰지 않는다.
+ * 메타 줄 오른쪽 묶음은 특수 매치 유형 이름 → 기준 회원 평점 변화 → 앱 로고 순서다(간격 8px).
+ * 특수 매치면 유형 이름만 두고, 결과(라이벌전 승리 등)는 쓰지 않는다.
  * 한 사람의 경기 목록(resultPlayerId)이면 그 사람 팀을 왼쪽에 두고, 승패가 갈린 경기면 그 사람 아이디만 굵게,
- * 그 팀 점수를 승(블루)·패(빨강)로 칠하고 메타 줄 오른쪽 끝에 그 경기로 바뀐 그 사람 평점(ratingChanges)을 붙인다.
- * 메타 줄은 보일 것(시간·내 경기·평점 미반영·특수 매치·평점 변화)이 하나도 없으면 그리지 않는다.
+ * 그 팀 점수를 승(블루)·패(빨강)로 칠하고 오른쪽 묶음에 그 경기로 바뀐 그 사람 평점(ratingChanges)을 둔다.
+ * 평점 반영 경기(completed이고 ratingExcluded false)는 묶음 맨 끝에 18px 앱 로고를 둔다. 미반영 경기는 아무 표시가 없다.
+ * 메타 줄은 보일 것(시간·내 경기·특수 매치·평점 변화·로고)이 하나도 없으면 그리지 않는다.
  * 긴 아이디는 13px 그대로 말줄임한다. 코트 번호는 보이지 않는다.
  */
 export const MatchRow: React.FC<{
@@ -216,9 +218,10 @@ export const MatchRow: React.FC<{
         내 경기
       </span>
     ) : null,
-    match.ratingExcluded ? "평점 미반영" : null,
   ].filter((part) => part !== null);
-  const hasMetaRight = !!match.specialMatch || resultRatingDelta !== null;
+  const isRatedMatch = match.status === "completed" && !match.ratingExcluded;
+  const hasMetaRight =
+    !!match.specialMatch || resultRatingDelta !== null || isRatedMatch;
   const meta =
     metaLeft.length > 0 || hasMetaRight ? (
       <div className="flex min-w-0 items-center gap-2 text-pk-12 text-pk-muted tabular-nums">
@@ -238,6 +241,7 @@ export const MatchRow: React.FC<{
             {resultRatingDelta !== null ? (
               <RatingDelta value={resultRatingDelta} className="text-pk-12 font-bold" />
             ) : null}
+            {isRatedMatch ? <AppLogoMark size={18} label="평점 반영 경기" /> : null}
           </span>
         ) : null}
       </div>
