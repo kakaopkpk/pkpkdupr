@@ -28,6 +28,5 @@ export const AppLogoMark: React.FC<{
     aria-hidden={label ? undefined : true}
     draggable={false}
     className={cx("block shrink-0", radiusClassNames[size], className)}
-    style={{ width: size, height: size }}
   />
 );
