@@ -497,6 +497,34 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
     );
   });
 
+  it("평점 미반영(ratingExcluded)이면 라이벌전 가산점이 없고 코트도 라이벌전·도전 매치가 아니다", () => {
+    const participants: MatchmakingParticipant[] = [
+      { id: "a", doublesRating: 3 },
+      { id: "b", doublesRating: 3.02 },
+      { id: "c", doublesRating: 4 },
+      { id: "d", doublesRating: 4.02 },
+    ];
+    const specialPlayers = toSpecialPlayers(participants);
+    const input = { participants, courts: 1, specialPlayers, ratingExcluded: true };
+    for (let seed = 0; seed < 20; seed += 1) {
+      // 판정 입력이 없을 때와 같은 대진·감점이고 모든 코트의 specialMatch가 null이다
+      expect(recommend({ ...input, seed })).toEqual(
+        recommend({ participants, courts: 1, seed }),
+      );
+    }
+  });
+
+  it("평점 미반영이어도 연승 회원이 있는 코트는 연승 매치다", () => {
+    const participants = players(4);
+    const plan = recommend({
+      participants,
+      courts: 1,
+      specialPlayers: toSpecialPlayers(participants, { p02: 5 }),
+      ratingExcluded: true,
+    });
+    expect(plan.courts[0].specialMatch?.kind).toBe("streak_stopper");
+  });
+
   /** 코트별 판정 결과 */
   const judgeCourts = (
     plan: DoublesRecommendationPlan,

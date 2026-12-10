@@ -543,3 +543,87 @@ describe("judgeSpecialMatch", () => {
     );
   });
 });
+
+describe("평점 미반영 경기(ratingExcluded)", () => {
+  const excluded = { ratingExcluded: true };
+  const rivalTeams = [
+    [player("a", { rank: 4, rating: 3.5 }), player("b", { rank: 8, rating: 3.0 })],
+    [player("c", { rank: 3, rating: 3.52 }), player("d", { rank: 9, rating: 2.95 })],
+  ] as const;
+  const challengeTeams = [
+    [player("a", { rating: 3.8 }), player("b", { rating: 3.6 })],
+    [player("c", { rating: 3.0 }), player("d", { rating: 3.0 })],
+  ] as const;
+
+  it("라이벌전이 아니다", () => {
+    expect(judgeRecommendedSpecialMatch(rivalTeams)?.kind).toBe("rival");
+    expect(judgeRecommendedSpecialMatch(rivalTeams, excluded)).toBeNull();
+    expect(judgeSpecialMatch(rivalTeams, [], excluded)).toBeNull();
+  });
+
+  it("도전 매치가 아니다", () => {
+    expect(judgeChallengeMatch(challengeTeams)?.kind).toBe("challenge");
+    expect(judgeChallengeMatch(challengeTeams, excluded)).toBeNull();
+    expect(judgeRecommendedSpecialMatch(challengeTeams, excluded)).toBeNull();
+    expect(judgeSpecialMatch(challengeTeams, [], excluded)).toBeNull();
+  });
+
+  it("ratingExcluded false·생략은 지금과 같다", () => {
+    expect(
+      judgeRecommendedSpecialMatch(rivalTeams, { ratingExcluded: false })?.kind,
+    ).toBe("rival");
+    expect(judgeSpecialMatch(challengeTeams, [], {})?.kind).toBe("challenge");
+  });
+
+  it("연승 매치·최강자전은 그대로다", () => {
+    expect(
+      judgeRecommendedSpecialMatch(
+        [
+          [player("a", { winStreak: 3, rank: 4, rating: 3.5 }), player("b", { rank: 8, rating: 3.0 })],
+          [player("c", { rank: 3, rating: 3.52 }), player("d", { rank: 9, rating: 2.95 })],
+        ],
+        excluded,
+      )?.kind,
+    ).toBe("streak_stopper");
+    expect(
+      judgeRecommendedSpecialMatch(
+        [
+          [player("a", { winStreak: 3 }), player("b")],
+          [player("c"), player("d", { winStreak: 4 })],
+        ],
+        excluded,
+      )?.kind,
+    ).toBe("champions");
+  });
+
+  it("리벤지는 그대로다", () => {
+    expect(
+      judgeSpecialMatch(
+        challengeTeams,
+        [
+          played(
+            [
+              ["a", "b"],
+              ["c", "d"],
+            ],
+            1,
+          ),
+        ],
+        excluded,
+      )?.kind,
+    ).toBe("revenge");
+  });
+
+  it("라이벌전·도전 매치를 건너뛰고 남복·여복 매치로 판정한다", () => {
+    const menRival = [
+      [player("a", { gender: "M", rank: 4, rating: 3.5 }), player("b", { gender: "M", rank: 8, rating: 3.0 })],
+      [player("c", { gender: "M", rank: 3, rating: 3.52 }), player("d", { gender: "M", rank: 9, rating: 2.95 })],
+    ] as const;
+    const womenChallenge = [
+      [player("a", { gender: "F", rating: 3.8 }), player("b", { gender: "F", rating: 3.6 })],
+      [player("c", { gender: "F", rating: 3.0 }), player("d", { gender: "F", rating: 3.0 })],
+    ] as const;
+    expect(judgeRecommendedSpecialMatch(menRival, excluded)?.kind).toBe("men_doubles");
+    expect(judgeSpecialMatch(womenChallenge, [], excluded)?.kind).toBe("women_doubles");
+  });
+});
