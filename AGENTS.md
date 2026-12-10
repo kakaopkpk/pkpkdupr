@@ -123,6 +123,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 진행 중 경기
   - 시작 때 정한 값을 진행 중 경기 행에 저장합니다(`InProgressMatchStart.ratingExcluded`).
   - 진행 중·대진 경기에 첫 점수를 넣어 completed가 되면 저장값을 회원 선택으로 보고 고정 규칙을 다시 적용합니다(`resolveRatingExcludedAfterEdit`). 게스트가 있으면 미반영, 대회 세션이거나 정기 세션이면서 `matchStartsAt`이 20:00 KST 이후면 반영, 그 밖은 저장값입니다.
+    - 저장값은 게스트 때문에 고정된 미반영과 회원이 고른 미반영을 구분하지 않습니다. 시작 때 게스트가 끼어 미반영으로 저장된 경기는 첫 점수 때 게스트를 정회원으로 바꿔도 미반영입니다.
   - 대진 시작 `POST /api/matches/:matchId/start`는 반영 여부를 정하지 않습니다. 대회 경기라 첫 점수 때 반영됩니다.
 - 수정
   - 이미 completed인 경기의 반영 여부는 회원 수정으로 바뀌지 않습니다. `PUT /api/matches/:matchId`에 온 `rated`는 읽지 않습니다.
