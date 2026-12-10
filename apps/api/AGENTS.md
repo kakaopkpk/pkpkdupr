@@ -74,10 +74,11 @@
     - 확인과 저장은 한 트랜잭션에서 요청자 단위 advisory 트랜잭션 잠금으로 직렬화해, 같은 요청이 동시에 와도 하나만 만든다(`db.matches.createRecordedMatch`).
     - 60초가 지났거나 요청자·팀·점수 중 하나라도 다르면 새로 만든다.
     - 세션·장소는 비교하지 않는다. 그사이 세션이 바뀌었어도 이미 만든 경기(원래 세션)로 응답한다.
-- 특수 매치 미리보기 `GET /api/special-match-preview?teamA=&teamB=&type=&sessionId=`: 응답 `SpecialMatchPreviewResponse`
+- 특수 매치 미리보기 `GET /api/special-match-preview?teamA=&teamB=&type=&sessionId=&rated=`: 응답 `SpecialMatchPreviewResponse`
   - `teamA`·`teamB`는 쉼표로 나눈 선수 id다. 팀 구성 검증은 기록과 같아 맞지 않으면 400이다.
   - 기록·시작과 같은 판정(`judgeSpecialMatch`)을 저장 없이 돌려준다(`outcome` null). 판정 실패면 `specialMatch` null로 200이다.
   - 리벤지 범위 세션은 시작(`resolveSessionForStartedMatch`)과 같은 규칙이지만 정기 세션을 만들지 않는다. 정기 시간대인데 오늘 정기 세션이 없으면 볼 경기가 없다.
+  - `rated`는 `true`만 반영으로 보고 생략·그 밖의 값은 false다(400 없음). 리벤지 범위로 찾은 세션 종류(못 찾으면 세션 없음)와 지금 시각으로 기록과 같은 고정 규칙을 적용해 반영 여부를 정하고, 미반영이면 라이벌전·도전 매치가 아니다.
   - GET이라 데이터 변경 신호를 보내지 않는다.
 - 수정 `PUT /api/matches/:matchId`
   - 관리자는 24시간 검사 없이 고친다.
@@ -197,6 +198,7 @@
     - 후보 줄 세우기·여유폭은 가산점을 뺀 감점으로 한다.
   - 특수 매치
     - 코트마다 세션 시작과 같은 `judgeSpecialMatch`(복식 랭킹·연승, 리벤지는 세션 완료 경기의 승패 `MatchmakingPlayedMatch.winningTeamIndex`) 판정 결과를 `specialMatch`에 저장하고, 여러 경기가 특수 유형일 수 있다.
+    - `rated`와 고정 규칙으로 정한 세션 단위 반영 여부(게스트 없는 코트 기준)를 `RecommendDoublesMatchesInput.ratingExcluded`로 넘긴다. 미반영이면 코트 판정과 가산점 모두 라이벌전·도전 매치가 아니고, 게스트가 든 코트는 선수 `isGuest`로 빠진다.
     - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
 - 참여자 한 명씩 추가 `POST /api/match-sessions/:sessionId/participants`·삭제 `DELETE /api/match-sessions/:sessionId/participants/:playerId`
   - 활성 회원 누구나·대리 가능(게스트는 본인만), 오늘·미래 세션만(지난 세션 403), 멱등.
