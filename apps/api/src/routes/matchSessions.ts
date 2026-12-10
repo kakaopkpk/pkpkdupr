@@ -3,6 +3,7 @@ import {
   compareMatchesByRecordedAtDesc,
   getMatchRecordedAt,
   getWinningTeamIndex,
+  resolveMatchRatingExcluded,
 } from "@pkpkdupr/shared/match";
 import {
   addKstDays,
@@ -434,6 +435,13 @@ matchSessionsRouter.post(
             courts: freeCourts,
             seed: getMatchmakingSeed(sessionId, completedMatches.length),
             specialPlayers,
+            // 게스트 없는 코트의 반영 여부(세션 단위). 게스트 코트는 판정이 선수 isGuest로 뺀다
+            ratingExcluded: resolveMatchRatingExcluded({
+              hasGuest: false,
+              sessionKind: session.kind,
+              startsAt: now,
+              rated,
+            }),
           });
           if (plan.courts.length === 0) {
             throw new MatchSessionRequestError(
@@ -696,9 +704,16 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/matches", async (req, r
 
     const lineup = await prepareMatchLineup(type, teams, decoded.playerId);
     const session = await resolveSessionForNewMatch(sessionId, now);
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      lineup,
+      session,
+      now,
+      rated,
+    );
     const specialMatch = await judgeSpecialMatchForLineup(
       lineup,
       toRevengeHistoryScope(session, now),
+      ratingExcluded,
     );
     const match = await startInProgressMatch({
       requesterPlayerId: decoded.playerId,
@@ -707,7 +722,7 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/matches", async (req, r
       location: normalizeOptionalName(location) ?? requestedSession.location,
       courtName: normalizedCourtName ?? undefined,
       specialMatch,
-      ratingExcluded: resolveNewMatchRatingExcluded(lineup, session, now, rated),
+      ratingExcluded,
       now,
     });
     res.status(201).json(match);

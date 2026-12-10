@@ -554,9 +554,16 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
     const lineup = await prepareMatchLineup(type, teams, decoded.playerId);
     await assertPlayersNotInProgress(lineup, now);
     const session = await resolveSessionForStartedMatch(requestedSessionId, now);
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      lineup,
+      session,
+      now,
+      rated,
+    );
     const specialMatch = await judgeSpecialMatchForLineup(
       lineup,
       toRevengeHistoryScope(session, now),
+      ratingExcluded,
     );
     const match = await startInProgressMatch({
       requesterPlayerId: decoded.playerId,
@@ -567,7 +574,7 @@ matchesRouter.post("/api/matches/start", async (req, res) => {
         session?.location ??
         DEFAULT_MATCH_LOCATION,
       specialMatch,
-      ratingExcluded: resolveNewMatchRatingExcluded(lineup, session, now, rated),
+      ratingExcluded,
       now,
     });
     res.status(201).json(match);
@@ -585,14 +592,20 @@ const parsePreviewTeam = (value: unknown, name: string): MatchTeamRequest => ({
       : [],
 });
 
+interface PreviewSessionTarget {
+  scope: RevengeHistoryScope;
+  /** 리벤지 범위를 정할 때 찾은 세션. 평점 반영 여부 판정의 세션 종류로 쓰고, 못 찾으면 undefined(세션 없음) */
+  session: Pick<ManagedMatchSession, "kind"> | undefined;
+}
+
 /**
- * 미리보기 경기가 들어갈 세션의 리벤지 범위. 경기 시작(resolveSessionForStartedMatch)과 같은 규칙이지만 정기 세션을 만들지 않는다.
- * 정기 시간대인데 오늘 정기 세션이 아직 없으면 새로 만들 세션이라 볼 경기가 없다.
+ * 미리보기 경기가 들어갈 세션과 리벤지 범위. 경기 시작(resolveSessionForStartedMatch)과 같은 규칙이지만 정기 세션을 만들지 않는다.
+ * 정기 시간대인데 오늘 정기 세션이 아직 없으면 새로 만들 세션이라 볼 경기가 없고 세션 없음으로 본다.
  */
-const resolvePreviewRevengeScope = async (
+const resolvePreviewSessionTarget = async (
   requestedSessionId: string | undefined,
   now: Date,
-): Promise<RevengeHistoryScope> => {
+): Promise<PreviewSessionTarget> => {
   if (requestedSessionId && isEntityId(requestedSessionId, "session")) {
     const requested = await matchRepository.findSessionById(requestedSessionId);
     if (
@@ -600,28 +613,30 @@ const resolvePreviewRevengeScope = async (
       requested.kind !== "regular" &&
       isSessionOnToday(requested, now)
     ) {
-      return { kind: "session", sessionId: requested.id };
+      return {
+        scope: { kind: "session", sessionId: requested.id },
+        session: requested,
+      };
     }
   }
   if (!isRegularSessionTime(now)) {
-    return toRevengeHistoryScope(undefined, now);
+    return { scope: toRevengeHistoryScope(undefined, now), session: undefined };
   }
   const regular = (
     await matchRepository.findSessionsByDateKey(toKstDateKey(now))
   ).find((session) => session.kind === "regular");
   if (!regular) {
-    return { kind: "empty" };
+    return { scope: { kind: "empty" }, session: undefined };
   }
   // 회원이 완료한 정기 세션에는 새 경기를 붙이지 않고 세션 없이 저장한다
-  return toRevengeHistoryScope(
-    isSessionOnToday(regular, now) ? regular : undefined,
-    now,
-  );
+  const session = isSessionOnToday(regular, now) ? regular : undefined;
+  return { scope: toRevengeHistoryScope(session, now), session };
 };
 
 /**
- * 기록 시트 특수 매치 미리보기. 쿼리 teamA·teamB(쉼표로 나눈 선수 id), 선택 type·sessionId.
+ * 기록 시트 특수 매치 미리보기. 쿼리 teamA·teamB(쉼표로 나눈 선수 id), 선택 type·sessionId·rated.
  * 기록·시작과 같은 판정(judgeSpecialMatch)을 저장 없이 돌려준다. 팀 구성이 맞지 않으면 400.
+ * rated는 GET 쿼리라 엄격히 검증하지 않고 "true"만 참이며, 기록·시작과 같은 고정 규칙으로 반영 여부를 정한다.
  */
 matchesRouter.get("/api/special-match-preview", async (req, res) => {
   const decoded = await getAuthPayload(req, res);
@@ -643,12 +658,22 @@ matchesRouter.get("/api/special-match-preview", async (req, res) => {
       ],
       decoded.playerId,
     );
-    const scope = await resolvePreviewRevengeScope(
+    const { scope, session } = await resolvePreviewSessionTarget(
       typeof sessionId === "string" && sessionId ? sessionId : undefined,
       now,
     );
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      lineup,
+      session,
+      now,
+      req.query.rated === "true",
+    );
     const response: SpecialMatchPreviewResponse = {
-      specialMatch: await judgeSpecialMatchForLineup(lineup, scope),
+      specialMatch: await judgeSpecialMatchForLineup(
+        lineup,
+        scope,
+        ratingExcluded,
+      ),
     };
     res.json(response);
   } catch (err) {
@@ -745,10 +770,18 @@ matchesRouter.post("/api/matches", async (req, res) => {
     // 시작 시각은 24시간 수정 기한·정기 세션 판정의 기준이므로 클라이언트 값을 받지 않고 서버 now로 정한다.
     const now = new Date();
     const session = await resolveSessionForNewMatch(requestedSessionId, now);
+    // 직접 기록은 기록 시각으로 정기 세션 20시 판정을 한다
+    const ratingExcluded = resolveNewMatchRatingExcluded(
+      prepared,
+      session,
+      now,
+      rated,
+    );
     // 이 경기 평점 반영 전 랭킹·연승과 같은 세션(없으면 같은 날) 경기로 판정한다
     const specialMatch = await judgeSpecialMatchForLineup(
       prepared,
       toRevengeHistoryScope(session, now),
+      ratingExcluded,
     );
     // 세션이 있으면 저장소가 경기 저장과 같은 트랜잭션에서 팀 선수를 세션 참여자로 넣는다.
     // 같은 기록을 방금 저장했으면(응답 유실 뒤 다시 시도·연타) 새로 만들지 않고 그 경기로 아래 단계를 거친다.
@@ -770,13 +803,7 @@ matchesRouter.post("/api/matches", async (req, res) => {
         resultSubmittedAt: now,
         matchStartsAt: now,
         completedAt: now,
-        // 직접 기록은 기록 시각으로 정기 세션 20시 판정을 한다
-        ratingExcluded: resolveNewMatchRatingExcluded(
-          prepared,
-          session,
-          now,
-          rated,
-        ),
+        ratingExcluded,
         specialMatch,
       },
       RECORDED_MATCH_DUPLICATE_WINDOW_SECONDS,
