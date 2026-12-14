@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MATCHMAKING_ALL_NR_FALLBACK_RATING,
-  MATCHMAKING_SAME_GENDER_COURT_BONUS,
-  MATCHMAKING_MIXED_COURT_BONUS,
+  MATCHMAKING_GENDER_COURT_BONUS,
   MATCHMAKING_GUEST_RATING,
   MATCHMAKING_DEFAULT_COURTS,
   MATCHMAKING_REPEAT_DECAY,
@@ -758,28 +757,27 @@ describe("recommendDoublesMatches 남복·여복·혼복", () => {
     for (const genders of courtGenders(plan, participants)) {
       expect(new Set(genders).size).toBe(1);
     }
-    expect(plan.penalty).toBeCloseTo(-2 * MATCHMAKING_SAME_GENDER_COURT_BONUS);
+    expect(plan.penalty).toBeCloseTo(
+      -MATCHMAKING_GENDER_COURT_BONUS.men_doubles - MATCHMAKING_GENDER_COURT_BONUS.women_doubles,
+    );
   });
 
-  it("성별 없는 게스트가 낀 코트는 남복·여복 가산점이 없다", () => {
-    const participants = genderedPlayers(["F", "F", "F", null]);
+  it.each([
+    ["남복·여복", ["F", "F", "F", null]],
+    ["혼복", ["M", "F", "M", null]],
+  ] as const)("성별 없는 게스트가 낀 코트는 %s 가산점이 없다", (_, genders) => {
+    const participants = genderedPlayers(genders);
     expect(recommend({ participants, courts: 1 }).penalty).toBeCloseTo(0);
   });
 
   it("두 팀 모두 남 1·여 1인 혼복 코트는 코트마다 혼복 가산점을 뺀다", () => {
     const participants = genderedPlayers(["M", "M", "F", "F"]);
     for (const plan of seedPlans({ participants, courts: 1 })) {
-      const genderOf = new Map(participants.map((p) => [p.id, p.gender]));
-      for (const team of plan.courts[0].teams) {
-        expect(team.map((id) => genderOf.get(id)).sort()).toEqual(["F", "M"]);
-      }
-      expect(plan.penalty).toBeCloseTo(-MATCHMAKING_MIXED_COURT_BONUS);
+      const [genders] = courtGenders(plan, participants);
+      expect(genders.slice(0, 2).sort()).toEqual(["F", "M"]);
+      expect(genders.slice(2).sort()).toEqual(["F", "M"]);
+      expect(plan.penalty).toBeCloseTo(-MATCHMAKING_GENDER_COURT_BONUS.mixed_doubles);
     }
-  });
-
-  it("성별 없는 게스트가 낀 코트는 혼복 가산점이 없다", () => {
-    const participants = genderedPlayers(["M", "F", "M", null]);
-    expect(recommend({ participants, courts: 1 }).penalty).toBeCloseTo(0);
   });
 
   it("혼복 코트는 혼복 매치로 보인다", () => {

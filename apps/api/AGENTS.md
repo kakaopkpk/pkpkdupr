@@ -198,7 +198,7 @@
     - 최저 감점 + 5(`MATCHMAKING_CANDIDATE_PENALTY_MARGIN`) 이내 후보 중 감점이 가장 낮은 대진(같으면 대진 키 순 첫 번째)을 고른다.
     - 게스트는 2.5(`MATCHMAKING_GUEST_RATING`)로 치고, NR 정회원은 게스트를 뺀 참여자(뺀 사람·진행 중인 사람 포함) 평점 중앙값(전원 NR이면 3.5)으로 대체한다.
     - 대진마다 코트를 복식 랭킹·연승·성별로 `judgeRecommendedSpecialMatch` 판정해, 가산점(`SPECIAL_MATCH_RECOMMENDATION_BONUS`, 최강자전 2, 라이벌전 1.5, 연승 매치·리벤지·도전 매치·남복·여복·혼복 매치 0)이 가장 큰 코트 하나의 가산점만 대진 감점에서 뺀다. 가산점 판정에 리벤지는 넣지 않는다.
-    - 네 명 성별이 모두 같은 코트(남복·여복)는 코트마다 4(`MATCHMAKING_SAME_GENDER_COURT_BONUS`), 두 팀 모두 남녀 한 명씩인 코트(혼복)는 코트마다 4(`MATCHMAKING_MIXED_COURT_BONUS`)를 감점에서 뺀다. 성별 없는 게스트가 낀 코트는 없고, 랭킹 원천을 못 읽어도 적용한다.
+    - 남복·여복·혼복 코트(`getGenderCourtKind`)는 코트마다 4(`MATCHMAKING_GENDER_COURT_BONUS`)를 감점에서 뺀다. 성별 없는 게스트가 낀 코트는 없고, 랭킹 원천을 못 읽어도 적용한다.
     - 후보 줄 세우기·여유폭은 가산점을 뺀 감점으로 한다.
   - 특수 매치
     - 코트마다 세션 시작과 같은 `judgeSpecialMatch`(복식 랭킹·연승, 리벤지는 세션 완료 경기의 승패 `MatchmakingPlayedMatch.winningTeamIndex`) 판정 결과를 `specialMatch`에 저장하고, 여러 경기가 특수 유형일 수 있다.

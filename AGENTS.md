@@ -196,7 +196,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 도전 매치(`challenge`)는 두 팀 평균 평점 차가 0.1 이상(`CHALLENGE_MIN_RATING_GAP`, 업적·칭찬 도전자와 같은 값)이고 연승 매치·최강자전·라이벌전이 아닐 때다(`judgeChallengeMatch`).
   - 팀 평점은 판정 입력 `rating`(그 경기 종류 랭킹)의 팀 평균이고, 평점 없는 정회원은 3.0으로 친다. 게스트가 있으면 아니다.
   - 높은 팀이 `defendingTeamIndex`, 주인공은 없고, 평균 차(소수 여섯째 자리 반올림)를 `SpecialMatch.ratingGap`에 저장한다.
-- 남복·여복 매치(`men_doubles`·`women_doubles`)는 코트 네 명 성별이 모두 같을 때, 혼복 매치(`mixed_doubles`)는 두 팀 모두 남녀 한 명씩일 때(`isMixedDoublesCourt`)이고, 연승 매치·최강자전·라이벌전·도전 매치가 아닐 때만 붙는다. 판정 입력 `SpecialMatchCandidatePlayer.gender`를 쓴다.
+- 남복·여복 매치(`men_doubles`·`women_doubles`)는 코트 네 명 성별이 모두 같을 때, 혼복 매치(`mixed_doubles`)는 두 팀 모두 남녀 한 명씩일 때(`getGenderCourtKind`)이고, 연승 매치·최강자전·라이벌전·도전 매치가 아닐 때만 붙는다. 판정 입력 `SpecialMatchCandidatePlayer.gender`를 쓴다.
 - 결과(`SpecialMatch.outcome`)는 평점 반영 뒤 서버가 정한다. 승패가 갈리지 않으면 null이다.
   - 라이벌전: 이긴 팀에 공격자가 있는 라이벌 쌍 중 하나라도 반영 직후 그 경기 종류 랭킹(`rankPlayersAt`)에서 공격자 순위가 방어자보다 높아졌으면 `rival_overtaken`, 아니면 `rival_held`.
     - 경기가 평점 미반영(`ratingExcluded`)이거나 게스트가 있으면 null이다. 관리자가 반영 여부를 바꾸면 다음 결과 판정에서 이 규칙으로 다시 정한다.

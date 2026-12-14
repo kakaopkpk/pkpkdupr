@@ -1,8 +1,8 @@
 import {
-  getSameGenderCourtGender,
-  isMixedDoublesCourt,
+  getGenderCourtKind,
   judgeSpecialMatch,
   SPECIAL_MATCH_RECOMMENDATION_BONUS,
+  type GenderCourtKind,
   type SpecialMatch,
   type SpecialMatchHistoryMatch,
   type SpecialMatchCandidatePlayer,
@@ -26,12 +26,14 @@ export const MATCHMAKING_PENALTY_WEIGHTS = {
   courtRatingSpread: 30,
 } as const;
 /**
- * 네 명 성별이 모두 같은 코트(남복·여복)마다 대진 감점에서 빼는 가산점.
+ * 남복·여복·혼복 코트(getGenderCourtKind)마다 대진 감점에서 빼는 가산점.
  * 특수 유형 가산점(대진에서 가장 큰 코트 하나)과 달리 코트마다 더한다
  */
-export const MATCHMAKING_SAME_GENDER_COURT_BONUS = 4;
-/** 두 팀 모두 남 1·여 1인 코트(혼복)마다 대진 감점에서 빼는 가산점. 남복·여복 가산점과 같이 코트마다 더한다 */
-export const MATCHMAKING_MIXED_COURT_BONUS = 4;
+export const MATCHMAKING_GENDER_COURT_BONUS = {
+  men_doubles: 4,
+  women_doubles: 4,
+  mixed_doubles: 4,
+} as const satisfies Record<GenderCourtKind, number>;
 /**
  * 같은 팀·맞대결 이력 감쇠 비율. 함께한 경기마다 0.5^k를 더하고, k는 그 경기 뒤 두 사람이 각각 뛴 경기 수 중 작은 값이다.
  * 한 쌍의 합이 2 미만으로 묶여 반복 감점이 팀 평균 균형을 계속 이기지 않는다(이유·거절한 안은 docs/product.md "세션·경기")
@@ -415,12 +417,10 @@ export const recommendDoublesMatches = (
       opponentWeight(a1, b2) +
       opponentWeight(a2, b1) +
       opponentWeight(a2, b2);
-    const genders = [a1, a2, b1, b2].map((id) => genderById.get(id));
-    const genderBonus = getSameGenderCourtGender(genders)
-      ? MATCHMAKING_SAME_GENDER_COURT_BONUS
-      : isMixedDoublesCourt([genders.slice(0, 2), genders.slice(2)])
-        ? MATCHMAKING_MIXED_COURT_BONUS
-        : 0;
+    const genderKind = getGenderCourtKind(
+      [a1, a2, b1, b2].map((id) => genderById.get(id)),
+    );
+    const genderBonus = genderKind ? MATCHMAKING_GENDER_COURT_BONUS[genderKind] : 0;
     return (
       Math.abs(averageA - averageB) * weights.teamAverageGap +
       repeatedPartners * weights.repeatedPartner +

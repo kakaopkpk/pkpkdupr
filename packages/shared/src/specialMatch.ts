@@ -47,9 +47,21 @@ export const specialMatchKindLabels: Record<SpecialMatchKind, string> = {
   mixed_doubles: "혼복 매치",
 };
 
-/** 결과(승리·저지 등)가 정해지는 유형인지. 남복·여복·혼복 매치는 결과·큰 연출이 없다 */
+/** 유형별로 결과(승리·저지 등)가 정해지는지. 남복·여복·혼복 매치는 결과·큰 연출이 없다 */
+const SPECIAL_MATCH_HAS_OUTCOME = {
+  rival: true,
+  streak_stopper: true,
+  champions: true,
+  revenge: true,
+  challenge: true,
+  men_doubles: false,
+  women_doubles: false,
+  mixed_doubles: false,
+} as const satisfies Record<SpecialMatchKind, boolean>;
+
+/** 결과(승리·저지 등)가 정해지는 유형인지 */
 export const hasSpecialMatchOutcome = (kind: SpecialMatchKind): boolean =>
-  kind !== "men_doubles" && kind !== "women_doubles" && kind !== "mixed_doubles";
+  SPECIAL_MATCH_HAS_OUTCOME[kind];
 
 export type SpecialMatchOutcome =
   | "rival_overtaken"
@@ -148,7 +160,7 @@ export const RIVAL_MATCH_MAX_TEAM_AVERAGE_GAP = 0.1;
  * 연승 매치는 뛸 사람을 고른 뒤 대진을 탐색하므로 연승자가 뽑히면 모든 후보 대진에 생겨 후보를 가르지 못하고,
  * 대진 감점은 코트 최대 가산점 하나만 빼서 최강자전·라이벌전 가산점을 가리기 때문에 0이다.
  * 리벤지는 가산점으로 만들지 않고(가산점은 리벤지를 뺀 judgeRecommendedSpecialMatch로 판정), 도전 매치는 대진 균형(팀 평균 차 감점)을 거스르지 않게 0이다.
- * 남복·여복·혼복 매치는 코트마다 더하는 성별 가산점(matchmaking MATCHMAKING_SAME_GENDER_COURT_BONUS·MATCHMAKING_MIXED_COURT_BONUS)으로 따로 주어 0이다.
+ * 남복·여복·혼복 매치는 코트마다 더하는 성별 가산점(matchmaking MATCHMAKING_GENDER_COURT_BONUS)으로 따로 주어 0이다.
  */
 export const SPECIAL_MATCH_RECOMMENDATION_BONUS = {
   rival: 1.5,
@@ -333,39 +345,37 @@ export const judgeChallengeMatch = (
   };
 };
 
-/** 네 명(복식) 성별이 모두 같은 코트의 성별. 성별 없는 선수가 있거나 섞이면 null */
-export const getSameGenderCourtGender = (
-  genders: readonly (Player["gender"] | undefined)[],
-): Player["gender"] => {
-  const [first] = genders;
-  if (first !== "M" && first !== "F") return null;
-  return genders.every((gender) => gender === first) ? first : null;
-};
-
-/** 복식 두 팀이 모두 남 1·여 1인 혼복 코트인지. 성별 없는 선수가 있으면 아니다 */
-export const isMixedDoublesCourt = (
-  teamGenders: readonly (readonly (Player["gender"] | undefined)[])[],
-): boolean =>
-  teamGenders.length === 2 &&
-  teamGenders.every(
-    (team) => team.length === 2 && team.includes("M") && team.includes("F"),
-  );
+/** 성별로 정하는 복식 코트 유형 */
+export type GenderCourtKind = Extract<
+  SpecialMatchKind,
+  "men_doubles" | "women_doubles" | "mixed_doubles"
+>;
 
 /**
- * 복식 네 명이 모두 남자면 남복 매치, 모두 여자면 여복 매치, 두 팀 모두 남 1·여 1이면 혼복 매치.
- * 성별 없는 게스트가 끼면 아니다
+ * 복식 코트 [앞 팀 둘, 뒤 팀 둘] 성별로 정한 유형. 네 명 모두 남자면 남복, 모두 여자면 여복, 두 팀 모두 남 1·여 1이면 혼복이다.
+ * 성별 없는 선수(성별 없는 게스트)가 있거나 남남 대 여여처럼 그 밖에 섞이면 null
  */
+export const getGenderCourtKind = (
+  genders: readonly (Player["gender"] | undefined)[],
+): GenderCourtKind | null => {
+  if (genders.length !== 4 || genders.some((gender) => gender !== "M" && gender !== "F")) {
+    return null;
+  }
+  const [a1, a2, b1, b2] = genders;
+  if (a1 !== a2 && b1 !== b2) return "mixed_doubles";
+  if (genders.every((gender) => gender === a1)) {
+    return a1 === "M" ? "men_doubles" : "women_doubles";
+  }
+  return null;
+};
+
+/** 복식 코트를 성별로 남복·여복·혼복 매치로 판정한다 */
 const judgeGenderMatch = (teams: CandidateTeams): SpecialMatch | null => {
   if (teams.some((team) => team.length !== 2)) return null;
-  const gender = getSameGenderCourtGender(
-    teams.flatMap((team) => team.map((player) => player.gender)),
-  );
-  const mixed = isMixedDoublesCourt(
-    teams.map((team) => team.map((player) => player.gender)),
-  );
-  if (!gender && !mixed) return null;
+  const kind = getGenderCourtKind(teams.flat().map((player) => player.gender));
+  if (!kind) return null;
   return {
-    kind: mixed ? "mixed_doubles" : gender === "M" ? "men_doubles" : "women_doubles",
+    kind,
     defendingTeamIndex: null,
     protagonistIds: [null, null],
     rivalPairs: [],
