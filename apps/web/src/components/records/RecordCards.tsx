@@ -121,11 +121,10 @@ export const RecordSessionCard: React.FC<{
 /** 세션 없는 경기 카드: 카드 하나에 경기 줄 하나 */
 export const RecordMatchCard: React.FC<{
   match: MatchInfo;
-  currentPlayerId?: string;
   onPress: () => void;
-}> = ({ match, currentPlayerId, onPress }) => (
+}> = ({ match, onPress }) => (
   <Card className="py-0.5">
-    <MatchRow match={match} currentPlayerId={currentPlayerId} onPress={onPress} />
+    <MatchRow match={match} onPress={onPress} />
   </Card>
 );
 

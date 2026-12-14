@@ -44,15 +44,10 @@ const makeMatch = (ratingExcluded: boolean): MatchInfo => ({
 /** 메타 줄(첫 div)의 글자만 뽑는다 */
 const getMetaText = (
   match: MatchInfo,
-  currentPlayerId?: string,
   timeLabel?: "time" | "weekday-time" | "date-time",
 ) => {
   const markup = renderToStaticMarkup(
-    <MatchRow
-      match={match}
-      currentPlayerId={currentPlayerId}
-      timeLabel={timeLabel}
-    />,
+    <MatchRow match={match} timeLabel={timeLabel} />,
   );
   const meta = /<div class="flex min-w-0 items-center gap-2[^"]*">(.*?)<\/div>/.exec(markup)?.[1];
   // 메타 줄 class가 바뀌어 못 찾으면 빈 글자 비교로 흐려지지 않게 바로 실패시킨다
@@ -62,37 +57,49 @@ const getMetaText = (
 
 const LOGO_LABEL = 'aria-label="평점 반영 경기"';
 
+const tournamentMatch = (): MatchInfo => ({
+  ...makeMatch(false),
+  session: {
+    id: "session-1",
+    date: "2026-11-12T15:00:00.000Z",
+    kind: "tournament",
+    startTime: null,
+    endTime: null,
+  },
+});
+
+const rivalMatch: NonNullable<MatchInfo["specialMatch"]> = {
+  kind: "rival",
+  defendingTeamIndex: 1,
+  protagonistIds: ["alice", "carol"],
+  rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
+  outcome: null,
+};
+
 describe("MatchRow 메타 줄", () => {
   it("평점 미반영 경기는 로고도 '평점 미반영' 글자도 없다", () => {
-    const html = renderToStaticMarkup(<MatchRow match={makeMatch(true)} currentPlayerId="alice" />);
+    const html = renderToStaticMarkup(<MatchRow match={makeMatch(true)} />);
     expect(html).not.toContain(LOGO_LABEL);
     expect(html).not.toContain("평점 미반영");
-    expect(getMetaText(makeMatch(true), "alice")).toBe("21:50 · 내 경기");
+    expect(getMetaText(makeMatch(true))).toBe("21:50");
   });
 
-  it("평점 반영 경기는 메타 줄 끝에 앱 로고(접근성 이름 '평점 반영 경기')를 둔다", () => {
+  it("평점 반영 경기는 메타 줄에 앱 로고(접근성 이름 '평점 반영 경기')를 둔다", () => {
     const html = renderToStaticMarkup(<MatchRow match={makeMatch(false)} />);
     expect(html).toContain(LOGO_LABEL);
     expect(html).toContain("favicon-v3.png");
-    expect(getMetaText(makeMatch(false), "alice")).toBe("21:50 · 내 경기");
+    expect(getMetaText(makeMatch(false))).toBe("21:50");
   });
 
-  it("대회 세션 경기는 늘 반영 경기라 로고가 없다", () => {
-    const html = renderToStaticMarkup(
-      <MatchRow
-        match={{
-          ...makeMatch(false),
-          session: {
-            id: "session-1",
-            date: "2026-11-12T15:00:00.000Z",
-            kind: "tournament",
-            startTime: null,
-            endTime: null,
-          },
-        }}
-      />,
-    );
-    expect(html).not.toContain(LOGO_LABEL);
+  it("'내 경기' 표시는 없다", () => {
+    expect(renderToStaticMarkup(<MatchRow match={makeMatch(false)} />)).not.toContain("내 경기");
+  });
+
+  it("대회 세션 경기도 반영 경기면 로고가 있고, hideRatedMark(대진)면 없다", () => {
+    expect(renderToStaticMarkup(<MatchRow match={tournamentMatch()} />)).toContain(LOGO_LABEL);
+    expect(
+      renderToStaticMarkup(<MatchRow match={tournamentMatch()} hideRatedMark />),
+    ).not.toContain(LOGO_LABEL);
   });
 
   it("진행 중·예정·취소 경기는 로고가 없다", () => {
@@ -104,40 +111,30 @@ describe("MatchRow 메타 줄", () => {
     }
   });
 
-  it("평점 변화·특수 매치 이름이 있으면 로고는 그 뒤 맨 끝이다", () => {
+  it("왼쪽 묶음은 로고 → 평점 변화 → 유형 이름 순서이고 시간은 맨 끝(오른쪽)이다", () => {
     const html = renderToStaticMarkup(
       <MatchRow
         match={{
           ...withRatingChange(makeMatch(false), "alice", 0.0184),
-          specialMatch: {
-            kind: "rival",
-            defendingTeamIndex: 1,
-            protagonistIds: ["alice", "carol"],
-            rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
-            outcome: null,
-          },
+          specialMatch: rivalMatch,
         }}
         resultPlayerId="alice"
       />,
     );
-    expect(html.indexOf("라이벌전")).toBeLessThan(html.indexOf("+0.018"));
-    expect(html.indexOf("+0.018")).toBeLessThan(html.indexOf(LOGO_LABEL));
+    expect(html.indexOf(LOGO_LABEL)).toBeLessThan(html.indexOf("+0.018"));
+    expect(html.indexOf("+0.018")).toBeLessThan(html.indexOf("라이벌전"));
+    expect(html.indexOf("라이벌전")).toBeLessThan(html.indexOf("21:50"));
+    expect(html).toContain('<span class="ml-auto min-w-0 truncate">21:50</span>');
   });
 });
 
 describe("MatchRow 특수 매치", () => {
-  it("특수 매치면 메타 줄 끝에 유형 이름만 붙이고 결과는 쓰지 않는다", () => {
+  it("특수 매치면 메타 줄 왼쪽에 유형 이름만 붙이고 결과는 쓰지 않는다", () => {
     const match: MatchInfo = {
       ...makeMatch(false),
-      specialMatch: {
-        kind: "rival",
-        defendingTeamIndex: 1,
-        protagonistIds: ["alice", "carol"],
-        rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
-        outcome: "rival_overtaken",
-      },
+      specialMatch: { ...rivalMatch, outcome: "rival_overtaken" },
     };
-    expect(getMetaText(match, "alice")).toBe("21:50 · 내 경기라이벌전");
+    expect(getMetaText(match)).toBe("라이벌전21:50");
   });
 
   it("일반 매치는 유형 이름이 없다", () => {
@@ -147,7 +144,7 @@ describe("MatchRow 특수 매치", () => {
 
 describe("MatchRow 시간 표기", () => {
   it("date-time은 날짜·요일·시각을 보인다", () => {
-    expect(getMetaText(makeMatch(false), undefined, "date-time")).toBe(
+    expect(getMetaText(makeMatch(false), "date-time")).toBe(
       "11월 13일 금 21:50",
     );
   });
@@ -224,7 +221,7 @@ describe("MatchRow 기준 회원 승패", () => {
     });
   });
 
-  it("메타 줄 끝에 그 경기로 바뀐 기준 회원 평점(경기 분류)을 붙인다", () => {
+  it("메타 줄에 그 경기로 바뀐 기준 회원 평점(경기 분류)을 붙인다", () => {
     expect(getResultView(withRatingChange(makeMatch(false), "alice", 0.0184), "alice").delta).toEqual({
       color: "text-pk-up",
       label: "+0.018",
@@ -291,13 +288,7 @@ describe("MatchRow 가운데 칸", () => {
     const html = renderRow(
       {
         ...makeMatch(false),
-        specialMatch: {
-          kind: "rival",
-          defendingTeamIndex: 1,
-          protagonistIds: ["alice", "carol"],
-          rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
-          outcome: null,
-        },
+        specialMatch: rivalMatch,
       },
       "none",
     );

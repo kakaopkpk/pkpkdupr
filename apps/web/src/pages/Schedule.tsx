@@ -302,7 +302,6 @@ const Schedule: React.FC = () => {
           <RecordMatchCard
             key={getRecordItemKey(entry.item)}
             match={entry.item.match}
-            currentPlayerId={playerId}
             onPress={() => openMatchDetail(entry.item.match.id)}
           />
         );
