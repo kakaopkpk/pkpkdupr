@@ -140,6 +140,7 @@ const timeLabelFormatters = {
  * 한 사람의 경기 목록(resultPlayerId)이면 그 사람 팀을 왼쪽에 두고, 승패가 갈린 경기면 그 사람 아이디만 굵게,
  * 그 팀 점수를 승(블루)·패(빨강)로 칠하고 오른쪽 묶음에 그 경기로 바뀐 그 사람 평점(ratingChanges)을 둔다.
  * 평점 반영 경기(completed이고 ratingExcluded false)는 묶음 맨 끝에 18px 앱 로고를 둔다. 미반영 경기는 아무 표시가 없다.
+ * 대회 세션 경기는 늘 반영 경기라 로고를 두지 않는다.
  * 메타 줄은 보일 것(시간·내 경기·특수 매치·평점 변화·로고)이 하나도 없으면 그리지 않는다.
  * 긴 아이디는 13px 그대로 말줄임한다. 코트 번호는 보이지 않는다.
  */
@@ -219,7 +220,10 @@ export const MatchRow: React.FC<{
       </span>
     ) : null,
   ].filter((part) => part !== null);
-  const isRatedMatch = match.status === "completed" && !match.ratingExcluded;
+  const isRatedMatch =
+    match.status === "completed" &&
+    !match.ratingExcluded &&
+    match.session?.kind !== "tournament";
   const hasMetaRight =
     !!match.specialMatch || resultRatingDelta !== null || isRatedMatch;
   const meta =

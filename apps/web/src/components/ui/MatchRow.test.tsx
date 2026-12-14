@@ -77,6 +77,24 @@ describe("MatchRow 메타 줄", () => {
     expect(getMetaText(makeMatch(false), "alice")).toBe("21:50 · 내 경기");
   });
 
+  it("대회 세션 경기는 늘 반영 경기라 로고가 없다", () => {
+    const html = renderToStaticMarkup(
+      <MatchRow
+        match={{
+          ...makeMatch(false),
+          session: {
+            id: "session-1",
+            date: "2026-11-12T15:00:00.000Z",
+            kind: "tournament",
+            startTime: null,
+            endTime: null,
+          },
+        }}
+      />,
+    );
+    expect(html).not.toContain(LOGO_LABEL);
+  });
+
   it("진행 중·예정·취소 경기는 로고가 없다", () => {
     for (const status of ["created", "scheduled", "cancelled"] as const) {
       const html = renderToStaticMarkup(
