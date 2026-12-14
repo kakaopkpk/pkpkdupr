@@ -655,22 +655,27 @@ const buildSessionPlayerStats = (
         "doubles",
         after,
       );
-      const ratingBefore = getSessionRatingBefore(
+      const ratingAtSessionStart = getSessionRatingBefore(
         context,
         playerId,
         before,
         ratingAfter,
       );
+      const ratingDelta =
+        ratingAtSessionStart == null || ratingAfter == null
+          ? 0
+          : sumSessionDoublesDelta(context, playerId, sessionMatchIds);
       return [
         {
           player: toRankingPlayer(player),
           ...stats,
-          ratingBefore,
+          // 전 → 후 표시가 ratingDelta와 맞도록 세션 전 평점은 세션 뒤 평점에서 거꾸로 구한다
+          ratingBefore:
+            ratingAtSessionStart == null || ratingAfter == null
+              ? ratingAtSessionStart
+              : roundDuprRating(ratingAfter - ratingDelta),
           ratingAfter,
-          ratingDelta:
-            ratingBefore == null || ratingAfter == null
-              ? 0
-              : sumSessionDoublesDelta(context, playerId, sessionMatchIds),
+          ratingDelta,
         },
       ];
     })

@@ -521,9 +521,9 @@ describe("buildSessionReport", () => {
     const alice = report?.players.find(
       (entry) => entry.player.username === "alice",
     );
-    // 세션 전후 평점은 시점 기준(3.5 → 3.49)이지만 평점 변화는 세션 두 경기 합(+0.05 +0.02)이다
+    // 평점 변화는 세션 두 경기 합(+0.05 +0.02)이고, 세션 전 평점은 0시 시점(3.5)이 아니라 세션 뒤 평점 − 변화다
     expect(alice).toMatchObject({
-      ratingBefore: 3.5,
+      ratingBefore: 3.42,
       ratingAfter: 3.49,
       ratingDelta: 0.07,
     });
