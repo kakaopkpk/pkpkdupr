@@ -21,7 +21,8 @@ export type SpecialMatchKind =
   | "revenge"
   | "challenge"
   | "men_doubles"
-  | "women_doubles";
+  | "women_doubles"
+  | "mixed_doubles";
 
 export const specialMatchKindValues = [
   "rival",
@@ -31,6 +32,7 @@ export const specialMatchKindValues = [
   "challenge",
   "men_doubles",
   "women_doubles",
+  "mixed_doubles",
 ] as const satisfies readonly SpecialMatchKind[];
 
 /** 화면 이름 */
@@ -42,11 +44,12 @@ export const specialMatchKindLabels: Record<SpecialMatchKind, string> = {
   challenge: "도전 매치",
   men_doubles: "남복 매치",
   women_doubles: "여복 매치",
+  mixed_doubles: "혼복 매치",
 };
 
-/** 결과(승리·저지 등)가 정해지는 유형인지. 남복·여복 매치는 결과·큰 연출이 없다 */
+/** 결과(승리·저지 등)가 정해지는 유형인지. 남복·여복·혼복 매치는 결과·큰 연출이 없다 */
 export const hasSpecialMatchOutcome = (kind: SpecialMatchKind): boolean =>
-  kind !== "men_doubles" && kind !== "women_doubles";
+  kind !== "men_doubles" && kind !== "women_doubles" && kind !== "mixed_doubles";
 
 export type SpecialMatchOutcome =
   | "rival_overtaken"
@@ -145,7 +148,7 @@ export const RIVAL_MATCH_MAX_TEAM_AVERAGE_GAP = 0.1;
  * 연승 매치는 뛸 사람을 고른 뒤 대진을 탐색하므로 연승자가 뽑히면 모든 후보 대진에 생겨 후보를 가르지 못하고,
  * 대진 감점은 코트 최대 가산점 하나만 빼서 최강자전·라이벌전 가산점을 가리기 때문에 0이다.
  * 리벤지는 가산점으로 만들지 않고(가산점은 리벤지를 뺀 judgeRecommendedSpecialMatch로 판정), 도전 매치는 대진 균형(팀 평균 차 감점)을 거스르지 않게 0이다.
- * 남복·여복 매치는 코트마다 더하는 성별 가산점(matchmaking MATCHMAKING_SAME_GENDER_COURT_BONUS)으로 따로 주어 0이다.
+ * 남복·여복·혼복 매치는 코트마다 더하는 성별 가산점(matchmaking MATCHMAKING_SAME_GENDER_COURT_BONUS·MATCHMAKING_MIXED_COURT_BONUS)으로 따로 주어 0이다.
  */
 export const SPECIAL_MATCH_RECOMMENDATION_BONUS = {
   rival: 1.5,
@@ -155,6 +158,7 @@ export const SPECIAL_MATCH_RECOMMENDATION_BONUS = {
   challenge: 0,
   men_doubles: 0,
   women_doubles: 0,
+  mixed_doubles: 0,
 } as const satisfies Record<SpecialMatchKind, number>;
 
 /** 평점 차를 소수 여섯째 자리에서 반올림해 3.55 - 3.5 같은 부동소수 오차가 판정·정렬을 흔들지 않게 한다 */
@@ -338,15 +342,30 @@ export const getSameGenderCourtGender = (
   return genders.every((gender) => gender === first) ? first : null;
 };
 
-/** 복식 네 명이 모두 남자면 남복 매치, 모두 여자면 여복 매치. 성별 없는 게스트가 끼면 아니다 */
-const judgeSameGenderMatch = (teams: CandidateTeams): SpecialMatch | null => {
+/** 복식 두 팀이 모두 남 1·여 1인 혼복 코트인지. 성별 없는 선수가 있으면 아니다 */
+export const isMixedDoublesCourt = (
+  teamGenders: readonly (readonly (Player["gender"] | undefined)[])[],
+): boolean =>
+  teamGenders.length === 2 &&
+  teamGenders.every(
+    (team) => team.length === 2 && team.includes("M") && team.includes("F"),
+  );
+
+/**
+ * 복식 네 명이 모두 남자면 남복 매치, 모두 여자면 여복 매치, 두 팀 모두 남 1·여 1이면 혼복 매치.
+ * 성별 없는 게스트가 끼면 아니다
+ */
+const judgeGenderMatch = (teams: CandidateTeams): SpecialMatch | null => {
   if (teams.some((team) => team.length !== 2)) return null;
   const gender = getSameGenderCourtGender(
     teams.flatMap((team) => team.map((player) => player.gender)),
   );
-  if (!gender) return null;
+  const mixed = isMixedDoublesCourt(
+    teams.map((team) => team.map((player) => player.gender)),
+  );
+  if (!gender && !mixed) return null;
   return {
-    kind: gender === "M" ? "men_doubles" : "women_doubles",
+    kind: mixed ? "mixed_doubles" : gender === "M" ? "men_doubles" : "women_doubles",
     defendingTeamIndex: null,
     protagonistIds: [null, null],
     rivalPairs: [],
@@ -356,7 +375,7 @@ const judgeSameGenderMatch = (teams: CandidateTeams): SpecialMatch | null => {
 
 /**
  * 리벤지를 뺀 팀 구성만의 판정. 해당 없으면 null. outcome은 null. 추천 가산점 계산에도 쓴다.
- * 우선순위는 연승(최강자전·연승 매치) > 라이벌전 > 도전 매치 > 남복·여복 매치다.
+ * 우선순위는 연승(최강자전·연승 매치) > 라이벌전 > 도전 매치 > 남복·여복·혼복 매치다.
  * 라이벌전 팀 평균 조건(차 ≤ 0.1)과 도전 매치(차 ≥ 0.1)가 0.1에서 겹치면 라이벌전이다.
  * 게스트가 낀 코트도 정회원 연승 회원이 있으면 연승 매치·최강자전이고, 게스트는 연승 주인공이 되지 않는다.
  * 라이벌전은 평점 반영 뒤 순위 역전으로 결과가 정해지므로, 평점 미반영 경기(options.ratingExcluded)이거나
@@ -372,7 +391,7 @@ export const judgeRecommendedSpecialMatch = (
   const hasGuest = teams.some((team) => team.some((player) => player.isGuest));
   const rivalMatch = hasGuest || options?.ratingExcluded ? null : judgeRivalMatch(teams);
   if (rivalMatch) return rivalMatch;
-  return judgeChallengeMatch(teams, options) ?? judgeSameGenderMatch(teams);
+  return judgeChallengeMatch(teams, options) ?? judgeGenderMatch(teams);
 };
 
 /** 리벤지 판정에 쓰는 같은 세션(세션 없으면 같은 KST 날) 완료 경기 */
@@ -459,7 +478,7 @@ export const judgeRevengeMatch = (
 
 /**
  * 회원이 기록·시작하는 경기와 추천 카드의 특수 매치 판정. 해당 없으면 null. outcome은 null.
- * 우선순위는 리벤지 > 연승(최강자전·연승 매치) > 라이벌전 > 도전 매치 > 남복·여복 매치다.
+ * 우선순위는 리벤지 > 연승(최강자전·연승 매치) > 라이벌전 > 도전 매치 > 남복·여복·혼복 매치다.
  * history는 리벤지 판정용 같은 세션(세션 없으면 같은 KST 날) 완료 경기, 완료 시각 오름차순이다.
  * 평점 미반영 경기(options.ratingExcluded)는 라이벌전·도전 매치가 아니다.
  */

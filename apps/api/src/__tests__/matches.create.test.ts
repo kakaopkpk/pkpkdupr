@@ -533,9 +533,10 @@ describe("POST /api/matches", () => {
       scores,
       ratingExcluded: false,
     });
+    // 남남 대 여여라 남복·여복·혼복 매치가 아니다
     const abVsCd: [string[], string[]] = [
-      [creator.id, "player-f-1"],
-      ["player-m-1", "player-f-2"],
+      [creator.id, "player-m-1"],
+      ["player-f-1", "player-f-2"],
     ];
     let updateSpecialMatch: MockInstance<MatchRepository["updateSpecialMatch"]>;
 
@@ -578,11 +579,11 @@ describe("POST /api/matches", () => {
       expect(response.body.specialMatchCelebration).toBeNull();
     });
 
-    /** abVsCd 앞 팀(creator·player-f-1)이 평균 0.7 높아 반영 경기면 도전 매치다 */
+    /** abVsCd 앞 팀(creator·player-m-1)이 평균 0.7 높아 반영 경기면 도전 매치다 */
     const mockChallengeRatings = () => {
       const ratings: Record<string, number> = {
         [creator.id]: 3.8,
-        "player-f-1": 3.6,
+        "player-m-1": 3.6,
       };
       vi.spyOn(AuthService.prototype, "getAllPlayers").mockResolvedValue(
         [creator, ...players].map((player) => {

@@ -160,9 +160,10 @@ const evaluateSpecialMatch = (
         rankAfter: new Map(),
       };
     }
-    // 남복·여복 매치는 결과가 없다
+    // 남복·여복·혼복 매치는 결과가 없다
     case "men_doubles":
     case "women_doubles":
+    case "mixed_doubles":
       return { outcome: null };
   }
 };
