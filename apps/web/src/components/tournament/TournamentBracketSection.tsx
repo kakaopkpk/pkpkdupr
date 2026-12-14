@@ -55,6 +55,7 @@ export const BracketRoundCard: React.FC<{
           resultPlayerId={resultPlayerId}
           timeLabel={isOtherMatches ? "time" : "none"}
           hideRatingDelta={!rowsShowDelta}
+          hideRatedMark
           onPress={() => onOpenMatch(match.id)}
         />
       ))}
@@ -64,7 +65,8 @@ export const BracketRoundCard: React.FC<{
 
 /**
  * 대회 세션의 "대진" 섹션. 라운드마다 흰 카드 하나이고 라운드 이름은 카드 안 첫 줄이다.
- * 라운드 경기 줄은 기록 시각 없는 가로 경기 줄이고, 라운드 없는 "그 밖의 경기"는 일반 경기 줄(메타 줄 시각 포함)이다
+ * 라운드 경기 줄은 기록 시각 없는 가로 경기 줄이고, 라운드 없는 "그 밖의 경기"는 일반 경기 줄(메타 줄 시각 포함)이다.
+ * 대회 경기는 늘 평점 반영이라 대진의 경기 줄에는 평점 반영 로고를 두지 않는다
  */
 export const TournamentBracketSection: React.FC<{
   /** 그 세션의 경기 전부(GET /api/match-sessions/:sessionId/matches) */

@@ -163,9 +163,10 @@ describe("BracketRoundCard", () => {
     expect(html).not.toContain("19:20");
   });
 
-  it("라운드 경기 줄은 평점 반영 경기면 메타 줄에 로고만, 미반영 경기면 메타 줄이 없다", () => {
+  it("라운드 경기 줄은 평점 반영 경기도 로고가 없어 메타 줄이 없다", () => {
     const rated = renderCard([myLossInRound(1)]);
-    expect(rated).toContain('aria-label="평점 반영 경기"');
+    expect(rated).not.toContain('aria-label="평점 반영 경기"');
+    expect(rated).not.toContain("text-pk-12 text-pk-muted tabular-nums");
     expect(rated).not.toContain("19:20");
     const excluded = renderCard([{ ...myLossInRound(1), ratingExcluded: true, ratingChanges: [] }]);
     expect(excluded).not.toContain("평점 미반영");
@@ -173,12 +174,13 @@ describe("BracketRoundCard", () => {
     expect(excluded).not.toContain("text-pk-12 text-pk-muted tabular-nums");
   });
 
-  it("그 밖의 경기는 메타 줄(시각·평점 변화)이 있는 일반 경기 줄이다", () => {
+  it("그 밖의 경기는 메타 줄(평점 변화·시각)이 있는 경기 줄이고 로고는 없다", () => {
     const html = renderCard([myLossInRound(null)], null, ME);
     expect(html).toContain("그 밖의 경기");
     expect(html).toContain("19:20");
     expect(html.match(/0\.042/g)).toHaveLength(1);
-    expect(html.indexOf("19:20")).toBeLessThan(html.indexOf("0.042"));
+    expect(html.indexOf("0.042")).toBeLessThan(html.indexOf("19:20"));
+    expect(html).not.toContain('aria-label="평점 반영 경기"');
   });
 });
 

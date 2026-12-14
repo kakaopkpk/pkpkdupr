@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/CountUpNumber";
 import { cx } from "@/components/ui/cx";
 import { MoonIcon } from "@/components/ui/Icons";
-import { useAuth } from "@/context/AuthContext";
 import {
   type TabKey,
   useTabNavigation,
@@ -119,7 +118,6 @@ export default function MemberProfileDrawer({
 }: MemberProfileDrawerProps): React.ReactElement {
   const { closeDepth, restoreScrollTop, selectedTab } = useTabNavigation();
   const { players, reload: reloadPlayers } = usePlayers();
-  const { player: viewer } = useAuth();
   const [category, setCategory] = useState<MatchTopLevelType>(initialCategory);
   const [isMatchHistoryRequested, setIsMatchHistoryRequested] = useState(false);
   const [isAchievementsRequested, setIsAchievementsRequested] = useState(false);
@@ -236,7 +234,6 @@ export default function MemberProfileDrawer({
               <RecentMatchesSection
                 title="최근 경기"
                 matches={overview.summary.recentMatches}
-                viewerPlayerId={viewer?.id}
                 ownerPlayerId={playerId}
                 onViewAll={() => setIsMatchHistoryRequested(true)}
               />

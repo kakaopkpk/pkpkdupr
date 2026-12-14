@@ -134,20 +134,16 @@ const timeLabelFormatters = {
  * 경기 한 줄. 왼쪽 팀 · 가운데 칸 · 오른쪽 팀을 가로로 놓는다.
  * 가운데 칸은 점수가 있으면 점수, 진행 중(created)이면 앰버 점 + "진행 중", 그 밖(예정 등)은 vs다.
  * 기본은 이긴 팀이 왼쪽이고 이긴 쪽만 굵게·블루 점수로 강조한다. 승자가 없으면 팀 순서(대진 순서) 그대로다.
- * 줄 맨 위 메타 줄에 시간을 두고, 내 경기면 시간 뒤에 " · 내 경기" 글자만 붙는다(바탕 강조 없음).
- * 메타 줄 오른쪽 묶음은 특수 매치 유형 이름 → 기준 회원 평점 변화 → 앱 로고 순서다(간격 8px).
+ * 줄 맨 위 메타 줄은 왼쪽 묶음(앱 로고 → 기준 회원 평점 변화 → 특수 매치 유형 이름, 간격 8px)과 오른쪽 끝 시간이다.
  * 특수 매치면 유형 이름만 두고, 결과(라이벌전 승리 등)는 쓰지 않는다.
  * 한 사람의 경기 목록(resultPlayerId)이면 그 사람 팀을 왼쪽에 두고, 승패가 갈린 경기면 그 사람 아이디만 굵게,
- * 그 팀 점수를 승(블루)·패(빨강)로 칠하고 오른쪽 묶음에 그 경기로 바뀐 그 사람 평점(ratingChanges)을 둔다.
- * 평점 반영 경기(completed이고 ratingExcluded false)는 묶음 맨 끝에 18px 앱 로고를 둔다. 미반영 경기는 아무 표시가 없다.
- * 대회 세션 경기는 늘 반영 경기라 로고를 두지 않는다.
- * 메타 줄은 보일 것(시간·내 경기·특수 매치·평점 변화·로고)이 하나도 없으면 그리지 않는다.
+ * 그 팀 점수를 승(블루)·패(빨강)로 칠하고 왼쪽 묶음에 그 경기로 바뀐 그 사람 평점(ratingChanges)을 둔다.
+ * 평점 반영 경기(completed이고 ratingExcluded false)는 왼쪽 묶음 맨 앞에 18px 앱 로고를 둔다. 미반영 경기는 아무 표시가 없다.
+ * 메타 줄은 보일 것(시간·평점 변화·특수 매치·로고)이 하나도 없으면 그리지 않는다.
  * 긴 아이디는 13px 그대로 말줄임한다. 코트 번호는 보이지 않는다.
  */
 export const MatchRow: React.FC<{
   match: MatchInfo;
-  /** 이 선수가 든 경기면 메타 줄 시간 뒤에 " · 내 경기"를 붙인다 */
-  currentPlayerId?: string;
   onPress?: () => void;
   /** 기본 "time"("20:01"), "weekday-time"은 "목 20:01", "date-time"은 "11월 13일 목 20:01", "none"은 시간 없음(대진 라운드 경기 줄). 기준은 기록 시각(getMatchRecordedAt, 완료 경기는 점수 입력 시각) */
   timeLabel?: keyof typeof timeLabelFormatters;
@@ -160,18 +156,19 @@ export const MatchRow: React.FC<{
   resultPlayerId?: string;
   /** 기준 회원 평점 변화를 메타 줄에 두지 않는다. 대진 라운드 제목 줄로 올릴 때 쓴다 */
   hideRatingDelta?: boolean;
+  /** 평점 반영 로고를 두지 않는다. 늘 반영 경기인 대회 세션 대진에서 쓴다 */
+  hideRatedMark?: boolean;
 }> = ({
   match,
-  currentPlayerId,
   onPress,
   timeLabel = "time",
   avatarRingColor,
   resultPlayerId,
   hideRatingDelta = false,
+  hideRatedMark = false,
 }) => {
   const hasScores = (match.scores?.length ?? 0) > 0;
   const [scoreA, scoreB] = getTeamResultScores(match);
-  const isMine = findPlayerTeamIndex(match, currentPlayerId) >= 0;
   const winnerIndex = getWinningTeamIndex(match);
   const hasWinner = winnerIndex !== null;
   // 경기 상세 결과 이름과 같은 기준의 승패. 경기하지 않았거나 승패가 갈리지 않으면 null
@@ -212,41 +209,26 @@ export const MatchRow: React.FC<{
   );
 
   const time = timeLabelFormatters[timeLabel](getMatchRecordedAt(match));
-  const metaLeft = [
-    time,
-    isMine ? (
-      <span key="mine" className="font-bold text-pk-sub">
-        내 경기
-      </span>
-    ) : null,
-  ].filter((part) => part !== null);
-  const isRatedMatch =
-    match.status === "completed" &&
-    !match.ratingExcluded &&
-    match.session?.kind !== "tournament";
-  const hasMetaRight =
-    !!match.specialMatch || resultRatingDelta !== null || isRatedMatch;
+  const showRatedMark =
+    !hideRatedMark && match.status === "completed" && !match.ratingExcluded;
+  const hasMetaLeft =
+    showRatedMark || resultRatingDelta !== null || !!match.specialMatch;
   const meta =
-    metaLeft.length > 0 || hasMetaRight ? (
+    hasMetaLeft || time !== null ? (
       <div className="flex min-w-0 items-center gap-2 text-pk-12 text-pk-muted tabular-nums">
-        <span className="min-w-0 truncate">
-          {metaLeft.map((part, index) => (
-            <React.Fragment key={index}>
-              {index > 0 ? " · " : null}
-              {part}
-            </React.Fragment>
-          ))}
-        </span>
-        {hasMetaRight ? (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            {match.specialMatch ? (
-              <SpecialMatchLabel kind={match.specialMatch.kind} />
-            ) : null}
+        {hasMetaLeft ? (
+          <span className="flex shrink-0 items-center gap-2">
+            {showRatedMark ? <AppLogoMark size={18} label="평점 반영 경기" /> : null}
             {resultRatingDelta !== null ? (
               <RatingDelta value={resultRatingDelta} className="text-pk-12 font-bold" />
             ) : null}
-            {isRatedMatch ? <AppLogoMark size={18} label="평점 반영 경기" /> : null}
+            {match.specialMatch ? (
+              <SpecialMatchLabel kind={match.specialMatch.kind} />
+            ) : null}
           </span>
+        ) : null}
+        {time !== null ? (
+          <span className="ml-auto min-w-0 truncate">{time}</span>
         ) : null}
       </div>
     ) : null;
