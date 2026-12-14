@@ -288,13 +288,7 @@ describe("MatchRow 가운데 칸", () => {
     const html = renderRow(
       {
         ...makeMatch(false),
-        specialMatch: {
-          kind: "rival",
-          defendingTeamIndex: 1,
-          protagonistIds: ["alice", "carol"],
-          rivalPairs: [{ attackerId: "alice", defenderId: "carol" }],
-          outcome: null,
-        },
+        specialMatch: rivalMatch,
       },
       "none",
     );
