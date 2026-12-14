@@ -583,8 +583,27 @@ const compareSessionPlayerReports = (
   compareText(left.player.id, right.player.id);
 
 /**
+ * 그 세션 경기들의 경기 완료 평점 로그 복식 delta 합.
+ * 세션 전후 시점 평점의 차는 같은 날 세션 밖 경기·재계산 로그까지 섞이므로 쓰지 않는다.
+ */
+const sumSessionDoublesDelta = (
+  context: RankingContext,
+  playerId: string,
+  sessionMatchIds: ReadonlySet<string>,
+) =>
+  roundDuprRating(
+    (context.logsByPlayerId.get(playerId) ?? []).reduce((total, log) => {
+      const matchId = getLogMatchId(log);
+      return matchId && sessionMatchIds.has(matchId)
+        ? total + log.delta.doubles
+        : total;
+    }, 0),
+  );
+
+/**
  * 세션 참가자별 경기·승패와 복식 평점 전후(순위 제외). ratingDelta 내림차순(topRiser와 같은 기준)이다.
  * 평점은 복식 기준, 경기 수·승패는 세션의 완료 경기 전체 기준이다. 완료 경기가 없으면 null.
+ * ratingDelta는 그 세션 경기로 바뀐 복식 평점 합이고, 세션 뒤에도 NR이면 0이다.
  */
 const buildSessionPlayerStats = (
   context: RankingContext,
@@ -603,6 +622,7 @@ const buildSessionPlayerStats = (
     inclusive: false,
   };
   const after: RankingPoint = { at: endAt, inclusive: true };
+  const sessionMatchIds = new Set(sessionMatches.map((match) => match.id));
 
   const statsByPlayerId = new Map<
     string,
@@ -650,7 +670,7 @@ const buildSessionPlayerStats = (
           ratingDelta:
             ratingBefore == null || ratingAfter == null
               ? 0
-              : roundDuprRating(ratingAfter - ratingBefore),
+              : sumSessionDoublesDelta(context, playerId, sessionMatchIds),
         },
       ];
     })

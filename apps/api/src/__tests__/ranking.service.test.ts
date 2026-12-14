@@ -482,6 +482,53 @@ describe("buildSessionReport", () => {
     ]);
   });
 
+  it("평점 변화는 그 세션 경기 로그만 더하고, 같은 날 세션 밖 경기·재계산 로그는 섞지 않는다", () => {
+    const sideMatchAt = at("2026-11-09T09:30:00Z");
+    const recalculatedAt = at("2026-11-09T09:45:00Z");
+    const sideMatch = makeMatch("Mside001", sideMatchAt, [
+      ["Palice01", "Pbob0001"],
+      ["Pcarol01", "Pdave001"],
+    ]);
+    const recalculationLog: PlayerRatingChangeLog = {
+      id: "log-Palice01-recalc",
+      playerId: "Palice01",
+      source: "manual_recalculation",
+      sourceLogId: "manual-recalculation-1",
+      previousRating: { singles: 3, doubles: 3.4 },
+      nextRating: { singles: 3, doubles: 3.42 },
+      delta: { singles: 0, doubles: 0.02 },
+      createdAt: recalculatedAt,
+    };
+    const aliceLogs = [
+      makeLog("Palice01", "Mside001", sideMatchAt, 3.5, 3.4),
+      recalculationLog,
+      makeLog("Palice01", "Mmatch01", first, 3.42, 3.47),
+      makeLog("Palice01", "Mmatch02", second, 3.47, 3.49),
+    ];
+    const report = buildSessionReport({
+      context: createRankingContext(
+        players,
+        [
+          ...logs.filter((log) => log.playerId !== "Palice01"),
+          ...aliceLogs,
+        ],
+        [...matches, sideMatch],
+      ),
+      session,
+      endedSessions: new Map(),
+    });
+
+    const alice = report?.players.find(
+      (entry) => entry.player.username === "alice",
+    );
+    // 세션 전후 평점은 시점 기준(3.5 → 3.49)이지만 평점 변화는 세션 두 경기 합(+0.05 +0.02)이다
+    expect(alice).toMatchObject({
+      ratingBefore: 3.5,
+      ratingAfter: 3.49,
+      ratingDelta: 0.07,
+    });
+  });
+
   it("평점이 오른 사람이 없으면 topRiser는 null이다", () => {
     const flatLogs = logs.map((log) => ({
       ...log,

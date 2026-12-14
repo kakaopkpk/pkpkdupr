@@ -261,6 +261,9 @@
     - 업적 점수 내림차순 → 업적 이름 가나다순 → 아이디 순으로 앞에서부터 고른다.
     - 예외로 `topRiser`가 이 세션으로 받은 '세션 지배자'(`dominator-1`) 업적은 지배자 줄과 겹쳐 뺀다. '세션 왕'(`dominator-10`) 이상 단계는 그대로 둔다.
 - 세션 리포트 `GET /api/session-reports/:sessionId`: 선수별 경기·승패와 복식 평점·순위 전후, 최대 상승자 `topRiser`
+  - 선수별 평점 변화 `ratingDelta`는 그 세션 완료 경기들의 경기 완료 평점 로그 복식 delta 합이다(세션 뒤에도 NR이면 0). 같은 날 세션 밖 경기·재계산 로그는 섞지 않는다.
+  - `ratingBefore`·`ratingAfter`·`rankBefore`·`rankAfter`는 세션 시작 직전·마지막 완료 경기 직후 시점 값이라, 그사이 세션 밖 평점 변화가 있으면 `ratingAfter − ratingBefore`와 `ratingDelta`가 다를 수 있다.
+  - `topRiser`·대회 평점 상승 순위·세션 칭찬 후보가 이 `ratingDelta`를 쓴다.
 - 세션 줄(`MatchSessionHistoryItem`)의 `startTime`은 정기 세션 "18:00", 시각 없는 회원 세션 null
 
 ## 세션 칭찬
