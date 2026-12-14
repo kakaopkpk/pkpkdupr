@@ -197,13 +197,13 @@
     - 감쇠와 선발용 경기 수가 경기 순서를 쓰므로 세션 완료 경기를 완료 시각 오름차순으로 넘긴다.
     - 최저 감점 + 5(`MATCHMAKING_CANDIDATE_PENALTY_MARGIN`) 이내 후보 중 감점이 가장 낮은 대진(같으면 대진 키 순 첫 번째)을 고른다.
     - 게스트는 2.5(`MATCHMAKING_GUEST_RATING`)로 치고, NR 정회원은 게스트를 뺀 참여자(뺀 사람·진행 중인 사람 포함) 평점 중앙값(전원 NR이면 3.5)으로 대체한다.
-    - 대진마다 코트를 복식 랭킹·연승·성별로 `judgeRecommendedSpecialMatch` 판정해, 가산점(`SPECIAL_MATCH_RECOMMENDATION_BONUS`, 최강자전 2, 라이벌전 1.5, 연승 매치·리벤지·도전 매치·남복·여복 매치 0)이 가장 큰 코트 하나의 가산점만 대진 감점에서 뺀다. 가산점 판정에 리벤지는 넣지 않는다.
-    - 네 명 성별이 모두 같은 코트(남복·여복, 성별 없는 게스트 제외)는 코트마다 2(`MATCHMAKING_SAME_GENDER_COURT_BONUS`)를 감점에서 뺀다. 랭킹 원천을 못 읽어도 적용한다.
+    - 대진마다 코트를 복식 랭킹·연승·성별로 `judgeRecommendedSpecialMatch` 판정해, 가산점(`SPECIAL_MATCH_RECOMMENDATION_BONUS`, 최강자전 2, 라이벌전 1.5, 연승 매치·리벤지·도전 매치·남복·여복·혼복 매치 0)이 가장 큰 코트 하나의 가산점만 대진 감점에서 뺀다. 가산점 판정에 리벤지는 넣지 않는다.
+    - 남복·여복·혼복 코트(`getGenderCourtKind`)는 코트마다 4(`MATCHMAKING_GENDER_COURT_BONUS`)를 감점에서 뺀다. 성별 없는 게스트가 낀 코트는 없고, 랭킹 원천을 못 읽어도 적용한다.
     - 후보 줄 세우기·여유폭은 가산점을 뺀 감점으로 한다.
   - 특수 매치
     - 코트마다 세션 시작과 같은 `judgeSpecialMatch`(복식 랭킹·연승, 리벤지는 세션 완료 경기의 승패 `MatchmakingPlayedMatch.winningTeamIndex`) 판정 결과를 `specialMatch`에 저장하고, 여러 경기가 특수 유형일 수 있다.
     - `rated`와 고정 규칙으로 정한 세션 단위 반영 여부(게스트 없는 코트 기준)를 `RecommendDoublesMatchesInput.ratingExcluded`로 넘긴다. 미반영이면 코트 판정과 가산점 모두 라이벌전·도전 매치가 아니고, 게스트가 든 코트는 선수 `isGuest`로 빠진다.
-    - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
+    - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복·혼복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
 - 참여자 한 명씩 추가 `POST /api/match-sessions/:sessionId/participants`·삭제 `DELETE /api/match-sessions/:sessionId/participants/:playerId`
   - 활성 회원 누구나·대리 가능(게스트는 본인만), 오늘·미래 세션만(지난 세션 403), 멱등.
   - 삭제는 그 선수가 그 세션의 진행 중 경기(점수 없는 created, 시작했고 만료 전)에 있으면 409 "경기 중에는 참여를 취소할 수 없어요."다. 다른 세션 경기 중이면 빠질 수 있다.

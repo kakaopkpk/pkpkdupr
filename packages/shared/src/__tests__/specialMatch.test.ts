@@ -78,6 +78,59 @@ describe("judgeRecommendedSpecialMatch 남복·여복 매치", () => {
   });
 });
 
+describe("judgeRecommendedSpecialMatch 혼복 매치", () => {
+  const mixedTeam = (ids: [string, string], extra: Partial<SpecialMatchCandidatePlayer> = {}) => [
+    player(ids[0], { gender: "M", ...extra }),
+    player(ids[1], { gender: "F", ...extra }),
+  ];
+
+  it("두 팀 모두 남 1·여 1이면 혼복 매치이고 결과·주인공이 없다", () => {
+    expect(judgeRecommendedSpecialMatch([mixedTeam(["a", "b"]), mixedTeam(["c", "d"])])).toEqual({
+      kind: "mixed_doubles",
+      defendingTeamIndex: null,
+      protagonistIds: [null, null],
+      rivalPairs: [],
+      outcome: null,
+    });
+  });
+
+  it("남남 대 여여이거나 성별 없는 게스트가 끼면 아니다", () => {
+    expect(
+      judgeRecommendedSpecialMatch([
+        [player("a", { gender: "M" }), player("b", { gender: "M" })],
+        [player("c", { gender: "F" }), player("d", { gender: "F" })],
+      ]),
+    ).toBeNull();
+    expect(
+      judgeRecommendedSpecialMatch([
+        mixedTeam(["a", "b"]),
+        [player("c", { gender: "M" }), player("d", { gender: null, isGuest: true })],
+      ]),
+    ).toBeNull();
+  });
+
+  it("성별이 있는 게스트는 성별대로 센다", () => {
+    expect(
+      judgeRecommendedSpecialMatch([mixedTeam(["a", "b"]), mixedTeam(["c", "d"], { isGuest: true })])?.kind,
+    ).toBe("mixed_doubles");
+  });
+
+  it("연승 매치·도전 매치가 혼복 매치보다 먼저다", () => {
+    expect(
+      judgeRecommendedSpecialMatch([
+        [player("a", { gender: "M", winStreak: 3 }), player("b", { gender: "F" })],
+        mixedTeam(["c", "d"]),
+      ])?.kind,
+    ).toBe("streak_stopper");
+    expect(
+      judgeRecommendedSpecialMatch([
+        mixedTeam(["a", "b"], { rating: 3.6 }),
+        mixedTeam(["c", "d"], { rating: 3.2 }),
+      ])?.kind,
+    ).toBe("challenge");
+  });
+});
+
 describe("judgeRecommendedSpecialMatch", () => {
   it("해당 유형이 없으면 null이다", () => {
     expect(

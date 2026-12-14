@@ -43,9 +43,10 @@ export const getSpecialMatchResultName = (
       const prefix = specialMatch.kind === "revenge" ? "리벤지" : "도전";
       return { label: `${prefix} ${isWin ? "성공" : "실패"}`, icon: specialMatch.kind };
     }
-    // 남복·여복 매치는 결과가 없어 여기 오지 않는다
+    // 남복·여복·혼복 매치는 결과가 없어 여기 오지 않는다
     case "men_doubles":
     case "women_doubles":
+    case "mixed_doubles":
       return null;
   }
 };

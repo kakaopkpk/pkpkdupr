@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MATCHMAKING_ALL_NR_FALLBACK_RATING,
-  MATCHMAKING_SAME_GENDER_COURT_BONUS,
+  MATCHMAKING_GENDER_COURT_BONUS,
   MATCHMAKING_GUEST_RATING,
   MATCHMAKING_DEFAULT_COURTS,
   MATCHMAKING_REPEAT_DECAY,
@@ -237,10 +237,10 @@ describe("recommendDoublesMatches", () => {
         seed,
       });
       const court = plan.courts[0];
-      // 같은 팀 반복(12점)보다 맞대결 반복 2쌍(6점)이 낫다
+      // 같은 팀 반복 2쌍(8점)과 맞대결 반복 4쌍(8점)보다 맞대결 반복 2쌍(4점)이 낫다
       expect(court.repeatedPartnerPairs).toEqual([]);
       expect(court.repeatedOpponentPairs).toHaveLength(2);
-      expect(plan.penalty).toBeCloseTo(6);
+      expect(plan.penalty).toBeCloseTo(4);
     }
   });
 
@@ -263,7 +263,7 @@ describe("recommendDoublesMatches", () => {
   });
 
   it("여유폭 안 후보 중 감점이 가장 낮은 대진을 고른다", () => {
-    // 4명 1코트는 팀 나누기가 3가지뿐이다. a+b vs c+d(15점)만 여유폭 안이고 나머지 둘은 60점이다
+    // 4명 1코트는 팀 나누기가 3가지뿐이다. a+b vs c+d(코트 평점 폭 3.0 → 90점)만 여유폭 안이고 나머지 둘은 135점이다
     const participants = [
       { id: "a", doublesRating: 5 },
       { id: "b", doublesRating: 2 },
@@ -272,7 +272,7 @@ describe("recommendDoublesMatches", () => {
     ];
     for (let seed = 0; seed < 20; seed += 1) {
       const plan = recommend({ participants, courts: 1, seed });
-      expect(plan.penalty).toBeCloseTo(15);
+      expect(plan.penalty).toBeCloseTo(90);
       expect(plan.candidateCount).toBe(1);
     }
   });
@@ -292,9 +292,9 @@ describe("recommendDoublesMatches", () => {
   });
 
   it("candidateCount는 여유폭 안 대진 수이고 최소 개수를 채우지 않는다", () => {
-    // players(4)는 2.25점·6.75점·11.25점 대진이고 앞의 둘만 여유폭 안이다
+    // players(4)는 13.5점·18점·22.5점 대진이고 앞의 둘만 여유폭 안이다
     for (const plan of seedPlans({ participants: players(4), courts: 1 })) {
-      expect(plan.penalty).toBeCloseTo(2.25);
+      expect(plan.penalty).toBeCloseTo(13.5);
       expect(plan.candidateCount).toBe(2);
     }
   });
@@ -392,6 +392,7 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
       challenge: 0,
       men_doubles: 0,
       women_doubles: 0,
+      mixed_doubles: 0,
     });
   });
 
@@ -444,9 +445,9 @@ describe("recommendDoublesMatches 특수 유형 가산점", () => {
     const specialPlayers = toSpecialPlayers(participants);
     const input = { participants, courts: 1, specialPlayers };
     const base = basePenaltyByMatchup(input);
-    // a+d vs b+c(5.1 - 1.5), a+c vs b+d(5.4 - 1.5)만 여유폭 안이고 a+b vs c+d(34.8)는 밖이다
+    // a+d vs b+c(30.6 - 1.5), a+c vs b+d(31.2 - 1.5)만 여유폭 안이고 a+b vs c+d(60.6)는 밖이다
     for (const plan of seedPlans(input)) {
-      expect(plan.penalty).toBeCloseTo(3.6);
+      expect(plan.penalty).toBeCloseTo(29.1);
       expect(plan.candidateCount).toBe(2);
       const [court] = plan.courts;
       // 같은 실력끼리 한 팀(a+b vs c+d)이면 평점 0.05 이내 맞상대가 없다
@@ -710,7 +711,7 @@ describe("recommendDoublesMatches 이번 추천에서 뺀 대기자", () => {
   });
 });
 
-describe("recommendDoublesMatches 남복·여복", () => {
+describe("recommendDoublesMatches 남복·여복·혼복", () => {
   /** 평점이 모두 같은 남녀 참여자. 평점 차 감점이 없어 성별 가산점만 대진을 가른다 */
   const genderedPlayers = (
     genders: readonly ("M" | "F" | null)[],
@@ -750,18 +751,47 @@ describe("recommendDoublesMatches 남복·여복", () => {
       ]),
     );
 
-  it("가산점은 남복·여복 코트마다 2를 빼고 성별이 섞인 코트는 0이다", () => {
+  it("가산점은 남복·여복 코트마다 남복·여복 가산점을 빼고 혼복이 아니게 섞인 코트는 0이다", () => {
     const participants = genderedPlayers(["M", "M", "M", "M", "F", "F", "F", "F"]);
     const plan = recommend({ participants, courts: 2 });
     for (const genders of courtGenders(plan, participants)) {
       expect(new Set(genders).size).toBe(1);
     }
-    expect(plan.penalty).toBeCloseTo(-2 * MATCHMAKING_SAME_GENDER_COURT_BONUS);
+    expect(plan.penalty).toBeCloseTo(
+      -MATCHMAKING_GENDER_COURT_BONUS.men_doubles - MATCHMAKING_GENDER_COURT_BONUS.women_doubles,
+    );
   });
 
-  it("성별 없는 게스트가 낀 코트는 남복·여복 가산점이 없다", () => {
-    const participants = genderedPlayers(["F", "F", "F", null]);
+  it.each([
+    ["남복·여복", ["F", "F", "F", null]],
+    ["혼복", ["M", "F", "M", null]],
+  ] as const)("성별 없는 게스트가 낀 코트는 %s 가산점이 없다", (_, genders) => {
+    const participants = genderedPlayers(genders);
     expect(recommend({ participants, courts: 1 }).penalty).toBeCloseTo(0);
+  });
+
+  it("두 팀 모두 남 1·여 1인 혼복 코트는 코트마다 혼복 가산점을 뺀다", () => {
+    const participants = genderedPlayers(["M", "M", "F", "F"]);
+    for (const plan of seedPlans({ participants, courts: 1 })) {
+      const [genders] = courtGenders(plan, participants);
+      expect(genders.slice(0, 2).sort()).toEqual(["F", "M"]);
+      expect(genders.slice(2).sort()).toEqual(["F", "M"]);
+      expect(plan.penalty).toBeCloseTo(-MATCHMAKING_GENDER_COURT_BONUS.mixed_doubles);
+    }
+  });
+
+  it("혼복 코트는 혼복 매치로 보인다", () => {
+    const participants = genderedPlayers(["M", "M", "F", "F"]);
+    const plan = recommend({
+      participants,
+      courts: 1,
+      specialPlayers: genderSpecialPlayers(participants),
+    });
+    expect(plan.courts[0].specialMatch).toMatchObject({
+      kind: "mixed_doubles",
+      defendingTeamIndex: null,
+      outcome: null,
+    });
   });
 
   it("남복·여복 코트는 코트마다 남복·여복 매치로 보인다", () => {
@@ -800,7 +830,7 @@ describe("recommendDoublesMatches 남복·여복", () => {
 });
 
 describe("recommendDoublesMatches 같은 팀·맞대결 감쇠", () => {
-  // a+b vs c+d만 팀 평균이 같고(코트 평점 폭 3.0 → 15점) 나머지 팀 나누기는 60점이라 a·b가 늘 한 팀이다
+  // a+b vs c+d만 팀 평균이 같고(코트 평점 폭 3.0 → 90점) 나머지 팀 나누기는 135점이라 a·b가 늘 한 팀이다
   const lopsided: MatchmakingParticipant[] = [
     { id: "a", doublesRating: 5 },
     { id: "b", doublesRating: 2 },
@@ -822,14 +852,14 @@ describe("recommendDoublesMatches 같은 팀·맞대결 감쇠", () => {
       ],
       courts: 1,
     });
-    // a+c vs b+d: 맞대결 반복 a–d·c–b가 각각 직전 1 + 그 전 0.5 = 1.5 → 2쌍 × 1.5 × 3 = 9점(누적이면 12점)
-    expect(plan.penalty).toBeCloseTo(9);
+    // a+c vs b+d: 맞대결 반복 a–d·c–b가 각각 직전 1 + 그 전 0.5 = 1.5 → 2쌍 × 1.5 × 2 = 6점(누적이면 8점)
+    expect(plan.penalty).toBeCloseTo(6);
     expect(plan.courts[0].repeatedPartnerPairs).toEqual([]);
     expect(plan.courts[0].repeatedOpponentPairs).toHaveLength(2);
   });
 
   it("경과는 두 사람 중 그 뒤에 덜 뛴 사람 기준이다", () => {
-    // a·b가 같은 팀이었던 뒤 a만 2경기 더 뛰었다. b에게는 방금 일이라 가중치 1(6점)
+    // a·b가 같은 팀이었던 뒤 a만 2경기 더 뛰었다. b에게는 방금 일이라 가중치 1(4점)
     const bRested = recommend({
       participants: lopsided,
       completedMatches: [
@@ -839,12 +869,12 @@ describe("recommendDoublesMatches 같은 팀·맞대결 감쇠", () => {
       ],
       courts: 1,
     });
-    expect(bRested.penalty).toBeCloseTo(15 + 6);
+    expect(bRested.penalty).toBeCloseTo(90 + 4);
     expect(
       bRested.courts[0].repeatedPartnerPairs.map((pair) => [...pair].sort()),
     ).toEqual([["a", "b"]]);
 
-    // 둘 다 2경기 더 뛰었으면 0.25(1.5점). 오래된 반복도 repeatedPartnerPairs에는 그대로 보인다
+    // 둘 다 2경기 더 뛰었으면 0.25(1점). 오래된 반복도 repeatedPartnerPairs에는 그대로 보인다
     const bothPlayed = recommend({
       participants: lopsided,
       completedMatches: [
@@ -854,7 +884,7 @@ describe("recommendDoublesMatches 같은 팀·맞대결 감쇠", () => {
       ],
       courts: 1,
     });
-    expect(bothPlayed.penalty).toBeCloseTo(15 + 1.5);
+    expect(bothPlayed.penalty).toBeCloseTo(90 + 1);
     expect(
       bothPlayed.courts[0].repeatedPartnerPairs.map((pair) => [...pair].sort()),
     ).toEqual([["a", "b"]]);
@@ -871,7 +901,7 @@ describe("recommendDoublesMatches 같은 팀·맞대결 감쇠", () => {
       ],
       courts: 1,
     });
-    expect(plan.penalty).toBeCloseTo(15 + 6);
+    expect(plan.penalty).toBeCloseTo(90 + 4);
   });
 
   it("세션이 길어져도 반복 회피가 팀 평균 균형을 크게 깨지 않는다", () => {

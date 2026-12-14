@@ -489,7 +489,8 @@ describe("POST /api/matches/start", () => {
       const response = await startMatch({ teams: doublesTeams });
 
       expect(response.status).toBe(201);
-      expect(createInProgress.mock.calls[0]![0].specialMatch).toBeNull();
+      // 리벤지가 아니면 팀마다 남녀 한 명씩이라 혼복 매치다
+      expect(createInProgress.mock.calls[0]![0].specialMatch?.kind).toBe("mixed_doubles");
     });
   });
 });

@@ -1,7 +1,8 @@
 import {
-  getSameGenderCourtGender,
+  getGenderCourtKind,
   judgeSpecialMatch,
   SPECIAL_MATCH_RECOMMENDATION_BONUS,
+  type GenderCourtKind,
   type SpecialMatch,
   type SpecialMatchHistoryMatch,
   type SpecialMatchCandidatePlayer,
@@ -18,17 +19,21 @@ export const MATCHMAKING_PENALTY_WEIGHTS = {
   /** 두 팀 평균 평점 차 1.0당 */
   teamAverageGap: 30,
   /** 오늘 같은 팀이었던 두 사람이 다시 한 팀, 감쇠 가중치(MATCHMAKING_REPEAT_DECAY) 1당 */
-  repeatedPartner: 6,
+  repeatedPartner: 4,
   /** 오늘 맞붙었던 두 사람이 다시 맞붙음, 그 쌍의 맞대결 감쇠 가중치 1당 */
-  repeatedOpponent: 3,
+  repeatedOpponent: 2,
   /** 한 코트 최고·최저 평점 차 1.0당 */
-  courtRatingSpread: 5,
+  courtRatingSpread: 30,
 } as const;
 /**
- * 네 명 성별이 모두 같은 코트(남복·여복)마다 대진 감점에서 빼는 가산점.
+ * 남복·여복·혼복 코트(getGenderCourtKind)마다 대진 감점에서 빼는 가산점.
  * 특수 유형 가산점(대진에서 가장 큰 코트 하나)과 달리 코트마다 더한다
  */
-export const MATCHMAKING_SAME_GENDER_COURT_BONUS = 2;
+export const MATCHMAKING_GENDER_COURT_BONUS = {
+  men_doubles: 4,
+  women_doubles: 4,
+  mixed_doubles: 4,
+} as const satisfies Record<GenderCourtKind, number>;
 /**
  * 같은 팀·맞대결 이력 감쇠 비율. 함께한 경기마다 0.5^k를 더하고, k는 그 경기 뒤 두 사람이 각각 뛴 경기 수 중 작은 값이다.
  * 한 쌍의 합이 2 미만으로 묶여 반복 감점이 팀 평균 균형을 계속 이기지 않는다(이유·거절한 안은 docs/product.md "세션·경기")
@@ -52,7 +57,7 @@ export interface MatchmakingParticipant {
   /** 복식 평점. NR이면 null. 게스트면 무시하고 MATCHMAKING_GUEST_RATING으로 친다 */
   doublesRating: number | null;
   isGuest?: boolean;
-  /** 성별. 없거나 null(성별 없는 게스트)이면 남복·여복 가산점 판정에서 빠진다 */
+  /** 성별. 없거나 null(성별 없는 게스트)이면 남복·여복·혼복 가산점 판정에서 빠진다 */
   gender?: Player["gender"];
 }
 
@@ -111,7 +116,7 @@ export interface DoublesRecommendationPlan {
   courts: RecommendedCourtPlan[];
   /** 진행 중이 아닌 참여자 중 이번에 코트에 들지 않은 선수 id(excludedPlayerIds 포함), 참여자 순서 */
   restingPlayerIds: string[];
-  /** 고른 대진의 총 감점(특수 유형·남복·여복 가산점을 뺀 값이라 음수일 수 있다) */
+  /** 고른 대진의 총 감점(특수 유형·남복·여복·혼복 가산점을 뺀 값이라 음수일 수 있다) */
   penalty: number;
   /** 최저 감점 + 여유폭 안 대진 수. 대진이 없으면 0 */
   candidateCount: number;
@@ -412,17 +417,16 @@ export const recommendDoublesMatches = (
       opponentWeight(a1, b2) +
       opponentWeight(a2, b1) +
       opponentWeight(a2, b2);
-    const sameGenderBonus = getSameGenderCourtGender(
+    const genderKind = getGenderCourtKind(
       [a1, a2, b1, b2].map((id) => genderById.get(id)),
-    )
-      ? MATCHMAKING_SAME_GENDER_COURT_BONUS
-      : 0;
+    );
+    const genderBonus = genderKind ? MATCHMAKING_GENDER_COURT_BONUS[genderKind] : 0;
     return (
       Math.abs(averageA - averageB) * weights.teamAverageGap +
       repeatedPartners * weights.repeatedPartner +
       repeatedOpponents * weights.repeatedOpponent +
       (Math.max(...ratings) - Math.min(...ratings)) * weights.courtRatingSpread -
-      sameGenderBonus
+      genderBonus
     );
   };
   // 특수 유형 판정. 판정 입력에 없는 선수가 있으면 그 코트는 특수 유형이 아니다

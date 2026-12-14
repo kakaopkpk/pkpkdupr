@@ -175,12 +175,12 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 
 - 회원이 기록·시작하는 경기(직접 기록 `POST /api/matches`, 직접 시작·한 판 더 `POST /api/matches/start`, 세션 시작 `POST /api/match-sessions/:sessionId/matches`, 추천 매칭 시작 `POST /api/match-sessions/:sessionId/recommended-matches`)는 서버가 `judgeSpecialMatch`로 판정해 `Match.specialMatch`(`matches.special_match` jsonb)에 저장한다. 판정 기준은 `docs/product.md` "특수 매치", 판정 함수는 `packages/shared/src/specialMatch.ts`다.
   - 판정 입력은 지금(이 경기 평점 반영 전) 그 경기 종류 랭킹·연승과, 리벤지용으로 새 경기가 들어갈 세션(세션이 없으면 같은 KST 날의 세션 없는 경기)의 완료 경기다(`apps/api/src/http/matchLineup.ts` `judgeSpecialMatchForLineup`).
-  - 우선순위는 리벤지(`judgeRevengeMatch`) > 연승 > 라이벌전 > 도전 매치 > 남복·여복이다. 리벤지가 아니면 `judgeRecommendedSpecialMatch`와 같다.
+  - 우선순위는 리벤지(`judgeRevengeMatch`) > 연승 > 라이벌전 > 도전 매치 > 남복·여복·혼복이다. 리벤지가 아니면 `judgeRecommendedSpecialMatch`와 같다.
   - 리벤지는 같은 두 팀(팀·팀 안 순서 무관)의 가장 최근 완료 경기가 있으면이고, 그 경기에서 이긴 팀이 `defendingTeamIndex`다. 승패가 없으면 리벤지가 아니다.
   - 요청의 카드 유형·원래 경기 id는 받지 않는다. 판정 실패면 null로 저장하고 요청은 실패하지 않는다.
   - 관리자 생성·일괄 등록·대진 예정·대진 시작은 null이다.
 - 평점 미반영 경기(`ratingExcluded`)는 라이벌전·도전 매치가 아니다. 순위가 바뀌지 않고 업적·칭찬 "도전자"도 반영 경기만 세기 때문이다.
-  - 판정 함수(`judgeSpecialMatch`·`judgeRecommendedSpecialMatch`·`judgeChallengeMatch`)는 선택 인자 `options.ratingExcluded`(생략하면 false)로 받는다. 미반영이면 라이벌전·도전 매치 단계만 건너뛰고, 연승 매치·최강자전·리벤지·남복·여복과 우선순위는 같다.
+  - 판정 함수(`judgeSpecialMatch`·`judgeRecommendedSpecialMatch`·`judgeChallengeMatch`)는 선택 인자 `options.ratingExcluded`(생략하면 false)로 받는다. 미반영이면 라이벌전·도전 매치 단계만 건너뛰고, 연승 매치·최강자전·리벤지·남복·여복·혼복과 우선순위는 같다.
   - 기록·시작 경로는 그 경기에 저장할 반영 여부(`resolveNewMatchRatingExcluded`)를 `judgeSpecialMatchForLineup` 세 번째 인자로 넘긴다.
   - 이미 저장된 경기의 `specialMatch`는 다시 판정하지 않는다(소급 없음).
 - 기록 시트 미리보기 `GET /api/special-match-preview`는 같은 판정을 저장 없이 돌려준다. 정기 시간대에 아직 없는 정기 세션은 만들지 않고 볼 경기가 없는 것으로 본다.
@@ -192,16 +192,16 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 게스트가 한 명이라도 있으면 라이벌전이 아니다. 결과 판정에서도 게스트가 있는 라이벌전은 결과 null·연출 없음이다.
   - 게스트는 `winStreak`과 상관없이 연승 주인공(`protagonistIds`)이 되지 않는다.
   - 리벤지는 게스트가 있어도 된다. 이미 기록된 경기에는 소급하지 않는다(새 판정 규칙도 앞으로 기록·시작하는 경기에만 붙는다).
-  - 남복·여복 매치는 성별 없는 게스트가 끼면 아니고, 성별이 있는 게스트는 성별대로 센다.
+  - 남복·여복·혼복 매치는 성별 없는 게스트가 끼면 아니고, 성별이 있는 게스트는 성별대로 센다.
 - 도전 매치(`challenge`)는 두 팀 평균 평점 차가 0.1 이상(`CHALLENGE_MIN_RATING_GAP`, 업적·칭찬 도전자와 같은 값)이고 연승 매치·최강자전·라이벌전이 아닐 때다(`judgeChallengeMatch`).
   - 팀 평점은 판정 입력 `rating`(그 경기 종류 랭킹)의 팀 평균이고, 평점 없는 정회원은 3.0으로 친다. 게스트가 있으면 아니다.
   - 높은 팀이 `defendingTeamIndex`, 주인공은 없고, 평균 차(소수 여섯째 자리 반올림)를 `SpecialMatch.ratingGap`에 저장한다.
-- 남복·여복 매치(`men_doubles`·`women_doubles`)는 추천 코트 네 명 성별이 모두 같을 때이고, 연승 매치·최강자전·라이벌전·도전 매치가 아닐 때만 붙는다. 판정 입력 `SpecialMatchCandidatePlayer.gender`를 쓴다.
+- 남복·여복 매치(`men_doubles`·`women_doubles`)는 코트 네 명 성별이 모두 같을 때, 혼복 매치(`mixed_doubles`)는 두 팀 모두 남녀 한 명씩일 때(`getGenderCourtKind`)이고, 연승 매치·최강자전·라이벌전·도전 매치가 아닐 때만 붙는다. 판정 입력 `SpecialMatchCandidatePlayer.gender`를 쓴다.
 - 결과(`SpecialMatch.outcome`)는 평점 반영 뒤 서버가 정한다. 승패가 갈리지 않으면 null이다.
   - 라이벌전: 이긴 팀에 공격자가 있는 라이벌 쌍 중 하나라도 반영 직후 그 경기 종류 랭킹(`rankPlayersAt`)에서 공격자 순위가 방어자보다 높아졌으면 `rival_overtaken`, 아니면 `rival_held`.
     - 경기가 평점 미반영(`ratingExcluded`)이거나 게스트가 있으면 null이다. 관리자가 반영 여부를 바꾸면 다음 결과 판정에서 이 규칙으로 다시 정한다.
   - 연승 매치: 연승 회원 팀이 지면 `streak_stopped`, 이기면 `streak_defended`. 최강자전: `champions_won`.
-  - 남복·여복 매치: 결과가 없어 항상 null이고 큰 연출도 없다.
+  - 남복·여복·혼복 매치: 결과가 없어 항상 null이고 큰 연출도 없다.
   - 리벤지: 지키는 쪽이 아닌 팀이 이기면 `revenge_success`, 지면 `revenge_defended`.
   - 도전 매치: 낮은(지키지 않는) 팀이 이기면 `challenge_success`, 지면 `challenge_defended`.
 - 끝난 특수 매치를 고치면(회원·관리자 수정) 승패가 같아도 평점 재계산 뒤 결과를 다시 정하고, 결과가 null로 남은 경기도 이때 채운다. 판정 규칙·순위 기준은 처음 판정과 같다.

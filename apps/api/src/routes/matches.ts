@@ -357,7 +357,7 @@ const settleSpecialMatchForSavedMatch = async (
 }> => {
   const specialMatch = match.specialMatch;
   const completedAt = match.completedAt;
-  // 결과가 없는 유형(남복·여복 매치)은 랭킹을 읽지 않는다
+  // 결과가 없는 유형(남복·여복·혼복 매치)은 랭킹을 읽지 않는다
   if (
     !specialMatch ||
     !hasSpecialMatchOutcome(specialMatch.kind) ||

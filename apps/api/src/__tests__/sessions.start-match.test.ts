@@ -430,13 +430,14 @@ describe("POST /api/match-sessions/:sessionId/matches", () => {
         });
       });
 
-      it("라이벌전 조건이어도 특수 매치는 null이다", async () => {
+      it("라이벌전 조건이어도 라이벌전이 아니다", async () => {
         mockRankingSource();
 
         const response = await startMatch("Scustom1", doublesBody);
 
         expect(response.status).toBe(201);
-        expect(createInProgress.mock.calls[0]![0].specialMatch).toBeNull();
+        // 성별 있는 게스트는 성별대로 세어 팀마다 남녀 한 명씩인 혼복 매치다
+        expect(createInProgress.mock.calls[0]![0].specialMatch?.kind).toBe("mixed_doubles");
       });
     });
 
@@ -511,7 +512,8 @@ describe("POST /api/match-sessions/:sessionId/matches", () => {
       const rival = await startMatch("Scustom1", { ...doublesBody });
       expect(rival.status).toBe(201);
       expect(createInProgress.mock.calls[0]![0].ratingExcluded).toBe(true);
-      expect(createInProgress.mock.calls[0]![0].specialMatch).toBeNull();
+      // 라이벌전을 건너뛰면 팀마다 남녀 한 명씩이라 혼복 매치다
+      expect(createInProgress.mock.calls[0]![0].specialMatch?.kind).toBe("mixed_doubles");
 
       const challenge = await startMatch("Scustom1", {
         ...challengeBody,
