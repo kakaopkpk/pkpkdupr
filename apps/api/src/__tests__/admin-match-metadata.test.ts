@@ -53,6 +53,8 @@ describe("admin match metadata", () => {
       AuthService.prototype,
       "authenticateAccessToken",
     ).mockResolvedValue(adminSession);
+    // 세션 연결 변경은 바꾸기 전 경기를 읽어 대회 경기 여부 변화를 본다
+    vi.spyOn(MatchRepository.prototype, "findByIds").mockResolvedValue([]);
   });
 
   afterEach(() => {
