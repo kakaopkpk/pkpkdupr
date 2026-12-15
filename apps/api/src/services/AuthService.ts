@@ -39,7 +39,10 @@ import {
   AuthEmailExistsError,
   SupabaseAuthAdmin,
 } from "./supabaseAuthAdmin";
-import type { RatingServiceContract } from "./RatingContract";
+import {
+  isTournamentRatingMatch,
+  type RatingServiceContract,
+} from "./RatingContract";
 import { ScorePerformanceRatingService } from "./ScorePerformanceRatingService";
 import {
   getMatchTopLevelType,
@@ -1242,6 +1245,7 @@ export class AuthService {
           participants,
           scores: match.scores,
           inactiveElapsedMsByPlayerId,
+          tournament: isTournamentRatingMatch(match),
         },
       );
 
@@ -1562,6 +1566,7 @@ export class AuthService {
       participants,
       scores: match.scores,
       inactiveElapsedMsByPlayerId,
+      tournament: isTournamentRatingMatch(match),
     });
 
     const changes = Object.entries(nextStateByPlayerId)
