@@ -43,8 +43,8 @@ import {
 } from "../../http/matchTeams";
 import {
   loadCompletedMatches,
+  hasRatedTournamentFlip,
   recalculateRatingsAfterChange,
-  recalculateRatingsAfterMatchDelete,
 } from "../../http/ratingRecalculation";
 
 export const adminMatchesRouter: express.Router = express.Router();
@@ -434,6 +434,11 @@ adminMatchesRouter.patch("/api/admin/matches/bulk-metadata", requireAdmin, async
     }
 
     const update = parseAdminMatchMetadataUpdate(body);
+    // 세션 연결을 바꾸면 바꾸기 전 경기로 대회 경기 여부가 바뀌었는지 본다
+    const before =
+      update.sessionId !== undefined
+        ? await matchRepository.findByIds(matchIds)
+        : [];
     const matches = [];
     for (const matchId of matchIds) {
       // 세션에 연결하면 저장소가 경기마다 같은 트랜잭션에서 선수를 세션 참여자로 넣는다. 연결 해제(null)는 참여자를 그대로 둔다.
@@ -444,13 +449,8 @@ adminMatchesRouter.patch("/api/admin/matches/bulk-metadata", requireAdmin, async
       matches.push(match);
     }
 
-    // 대회 세션 경기는 K-factor가 고정이라, 평점 반영 완료 경기의 세션 연결을 바꾸면 평점을 다시 계산한다
-    const ratedMatchSessionChanged =
-      update.sessionId !== undefined &&
-      matches.some(
-        (match) => match.status === "completed" && !match.ratingExcluded,
-      );
-    if (ratedMatchSessionChanged) {
+    // 대회 세션 경기는 K-factor가 고정이라, 평점 반영 완료 경기가 대회 세션에 들어가거나 빠지면 평점을 다시 계산한다
+    if (update.sessionId !== undefined && hasRatedTournamentFlip(before, matches)) {
       try {
         await recalculateRatingsAfterChange(matchIds[0]!, "admin-match-session-link");
       } catch (error) {
@@ -524,7 +524,7 @@ adminMatchesRouter.delete(
     try {
       const recalculation =
         deletedStatus === "completed"
-          ? await recalculateRatingsAfterMatchDelete(
+          ? await recalculateRatingsAfterChange(
               matchId,
               "admin-match-delete",
             )

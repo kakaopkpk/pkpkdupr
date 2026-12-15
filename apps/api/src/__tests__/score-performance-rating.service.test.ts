@@ -8,7 +8,6 @@ import {
   getDecayedConfidenceByInactivity,
   getTeamPointShares,
   ScorePerformanceRatingService,
-  TOURNAMENT_K_FACTOR,
 } from "../services/ScorePerformanceRatingService";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -173,8 +172,6 @@ describe("ScorePerformanceRatingService", () => {
     const tournament = service.calculate({ ...input, tournament: true });
     const regular = service.calculate(input);
 
-    expect(TOURNAMENT_K_FACTOR).toBe(0.08);
-    expect(service.getKFactor(100)).toBe(TOURNAMENT_K_FACTOR);
     expect(tournament.kFactor).toBe(0.08);
     expect(tournament.ratingChange).toBe(0.008);
     expect(regular.kFactor).toBe(0.32);

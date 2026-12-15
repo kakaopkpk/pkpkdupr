@@ -163,16 +163,14 @@ const applyIncrementally = async (
   return persistedStates;
 };
 
-/** 경기 id별로 ScorePerformanceRatingService.calculate가 낸 결과(참가자 순)를 모은다 */
-const spyCalculations = () =>
-  vi.spyOn(ScorePerformanceRatingService.prototype, "calculate");
-
-const calculationsOf = (
-  spy: ReturnType<typeof spyCalculations>,
-): ScorePerformanceRatingCalculation[] =>
-  spy.mock.results.map(
-    (result) => result.value as ScorePerformanceRatingCalculation,
-  );
+/** calculate를 지켜보다가, 부른 순서(경기 순 → 참가자 순)대로 낸 결과를 돌려준다 */
+const watchCalculations = () => {
+  const spy = vi.spyOn(ScorePerformanceRatingService.prototype, "calculate");
+  return () =>
+    spy.mock.results.map(
+      (result) => result.value as ScorePerformanceRatingCalculation,
+    );
+};
 
 describe("대회 세션 경기 평점 K-factor", () => {
   afterEach(() => {
@@ -180,15 +178,13 @@ describe("대회 세션 경기 평점 K-factor", () => {
   });
 
   it("대회 경기는 신뢰도 낮은 회원도 K 0.08로, 대회가 아닌 경기는 신뢰도 표대로 계산한다", async () => {
-    const tournamentSpy = spyCalculations();
+    const tournamentCalcs = watchCalculations();
     const tournament = await recalculate([
       warmupMatch,
       createMainMatch("tournament"),
     ]);
-    const [warmupCalcs, mainCalcs] = [
-      calculationsOf(tournamentSpy).slice(0, 4),
-      calculationsOf(tournamentSpy).slice(4),
-    ];
+    const warmupCalcs = tournamentCalcs().slice(0, 4);
+    const mainCalcs = tournamentCalcs().slice(4);
     // 몸풀기(회원 세션)는 신뢰도 0 → K 0.32
     expect(warmupCalcs.map((calc) => calc.kFactor)).toEqual([
       0.32, 0.32, 0.32, 0.32,
@@ -203,13 +199,11 @@ describe("대회 세션 경기 평점 K-factor", () => {
       .toBeGreaterThan(0);
     vi.restoreAllMocks();
 
-    const customSpy = spyCalculations();
+    const customCalcs = watchCalculations();
     const custom = await recalculate([warmupMatch, createMainMatch("custom")]);
-    expect(
-      calculationsOf(customSpy)
-        .slice(4)
-        .map((calc) => calc.kFactor),
-    ).toEqual([0.32, 0.32, 0.32, 0.32]);
+    expect(customCalcs().slice(4).map((calc) => calc.kFactor)).toEqual([
+      0.32, 0.32, 0.32, 0.32,
+    ]);
 
     const lowDelta = (result: RecalculationResult) =>
       result.stateByPlayerId.get("low")!.rating.doubles - 3;
@@ -224,7 +218,7 @@ describe("대회 세션 경기 평점 K-factor", () => {
       .stateByPlayerId;
     vi.restoreAllMocks();
 
-    const calculationSpy = spyCalculations();
+    const calculations = watchCalculations();
     // p2·p3·p4는 몸풀기 경기를 했고 low는 처음이다. 둘 다 유예기간(14일) 안이라 감쇠가 없다
     const incremental = await applyIncrementally(
       mainMatch,
@@ -232,9 +226,9 @@ describe("대회 세션 경기 평점 K-factor", () => {
       WARMUP_AT,
     );
 
-    expect(
-      calculationsOf(calculationSpy).map((calc) => calc.kFactor),
-    ).toEqual([0.08, 0.08, 0.08, 0.08]);
+    expect(calculations().map((calc) => calc.kFactor)).toEqual([
+      0.08, 0.08, 0.08, 0.08,
+    ]);
     for (const playerId of ["low", "p2", "p3", "p4"]) {
       expect(incremental.get(playerId)).toEqual(recalculated.get(playerId));
     }

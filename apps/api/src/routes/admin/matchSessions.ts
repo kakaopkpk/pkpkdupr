@@ -50,10 +50,10 @@ import {
   getAuthPayload,
   requireAdmin,
 } from "../../http/auth";
-import { recalculateRatingsAfterChange } from "../../http/ratingRecalculation";
-
-const SESSION_KIND_RATING_RECALCULATION_FAILURE_MESSAGE =
-  "세션 종류는 바꿨지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
+import {
+  isRatedCompletedMatch,
+  recalculateRatingsAfterChange,
+} from "../../http/ratingRecalculation";
 import {
   buildMatchTeamsFromRequests,
   inferMatchTypeFromTeams,
@@ -69,6 +69,9 @@ import {
   requireMatchSessionText,
   sendMatchSessionFailure,
 } from "../../http/matchSessionRequests";
+
+const SESSION_KIND_RATING_RECALCULATION_FAILURE_MESSAGE =
+  "세션 종류는 바꿨지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
 
 export const adminMatchSessionsRouter: express.Router = express.Router();
 
@@ -333,12 +336,15 @@ adminMatchSessionsRouter.patch(
         body.kind === undefined
           ? await matchRepository.updateSession(sessionId, input)
           : await matchRepository.changeSessionKind(sessionId, body.kind, input);
-      // 대회 세션 경기는 K-factor가 고정이라, 경기가 있는 세션이 대회가 되거나 대회가 아니게 되면 평점을 다시 계산한다
+      // 대회 세션 경기는 K-factor가 고정이라, 평점 반영 완료 경기가 있는 세션이 대회가 되거나 대회가 아니게 되면 평점을 다시 계산한다
       const tournamentChanged =
         (session.kind === "tournament") !== (nextKind === "tournament");
       if (tournamentChanged && session.matchCount > 0) {
         try {
-          await recalculateRatingsAfterChange(sessionId, "admin-session-kind");
+          const sessionMatches = await matchRepository.findBySession(sessionId);
+          if (sessionMatches.some(isRatedCompletedMatch)) {
+            await recalculateRatingsAfterChange(sessionId, "admin-session-kind");
+          }
         } catch (error) {
           console.error("[ADMIN] 세션 종류 변경 평점 재계산 실패", error);
           res

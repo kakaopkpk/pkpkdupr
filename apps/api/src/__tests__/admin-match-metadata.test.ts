@@ -97,61 +97,71 @@ describe("admin match metadata", () => {
     expect(addSessionParticipants).not.toHaveBeenCalled();
   });
 
-  it("평점 반영 완료 경기의 세션 연결을 바꾸면 평점을 다시 계산한다(대회 세션 K-factor)", async () => {
-    const recalculate = vi
-      .spyOn(AuthService.prototype, "recalculateDuprRatings")
-      .mockResolvedValue({} as never);
-    const completedMatch = (matchId: string): Match => ({
+  describe("세션 연결 변경 뒤 평점 재계산(대회 세션 경기는 K-factor 고정)", () => {
+    const completedMatch = (
+      matchId: string,
+      sessionKind?: "custom" | "tournament",
+      ratingExcluded = false,
+    ): Match => ({
       ...buildMatch(matchId),
       status: "completed",
       scores: [{ scoreA: 11, scoreB: 7 }],
       completedAt: now,
+      ratingExcluded,
+      session: sessionKind
+        ? {
+            id: sessionKind === "custom" ? "Scustom1" : "Stourn01",
+            date: now,
+            location: "Court",
+            kind: sessionKind,
+          }
+        : undefined,
     });
-    vi.spyOn(MatchRepository.prototype, "updateMetadata").mockImplementation(
-      async (matchId) => completedMatch(matchId),
-    );
+    /** 바꾸기 전 경기(before)와 바꾼 뒤 경기(after)를 고정하고 재계산 호출 수를 돌려준다 */
+    const linkMatch = async (before: Match, after: Match) => {
+      vi.spyOn(MatchRepository.prototype, "findByIds").mockResolvedValue([
+        before,
+      ]);
+      vi.spyOn(MatchRepository.prototype, "updateMetadata").mockResolvedValue(
+        after,
+      );
+      const recalculate = vi
+        .spyOn(AuthService.prototype, "recalculateDuprRatings")
+        .mockResolvedValue({} as never);
+      const response = await request(app)
+        .patch("/api/admin/matches/bulk-metadata")
+        .set("Authorization", "Bearer admin-token")
+        .send({ matchIds: [after.id], sessionId: after.session?.id ?? null });
+      expect(response.status).toBe(200);
+      const count = recalculate.mock.calls.length;
+      recalculate.mockRestore();
+      return count;
+    };
 
-    const linked = await request(app)
-      .patch("/api/admin/matches/bulk-metadata")
-      .set("Authorization", "Bearer admin-token")
-      .send({ matchIds: ["match-001"], sessionId: "Ssession" });
-    expect(linked.status).toBe(200);
-    expect(recalculate).toHaveBeenCalledTimes(1);
+    it("평점 반영 완료 경기가 대회 세션에 들어가거나 빠지면 다시 계산한다", async () => {
+      expect(
+        await linkMatch(
+          completedMatch("m1", "custom"),
+          completedMatch("m1", "tournament"),
+        ),
+      ).toBe(1);
+      expect(
+        await linkMatch(completedMatch("m1", "tournament"), completedMatch("m1")),
+      ).toBe(1);
+    });
 
-    // 장소만 바꾸면 평점 입력이 바뀌지 않는다
-    await request(app)
-      .patch("/api/admin/matches/bulk-metadata")
-      .set("Authorization", "Bearer admin-token")
-      .send({ matchIds: ["match-001"], location: "PKELO Court B" });
-    expect(recalculate).toHaveBeenCalledTimes(1);
-
-    // 미반영 경기만 옮기면 다시 계산하지 않는다
-    vi.spyOn(MatchRepository.prototype, "updateMetadata").mockImplementation(
-      async (matchId) => ({ ...completedMatch(matchId), ratingExcluded: true }),
-    );
-    await request(app)
-      .patch("/api/admin/matches/bulk-metadata")
-      .set("Authorization", "Bearer admin-token")
-      .send({ matchIds: ["match-001"], sessionId: null });
-    expect(recalculate).toHaveBeenCalledTimes(1);
-  });
-
-  it("진행 중 경기의 세션 연결만 바꾸면 평점을 다시 계산하지 않는다", async () => {
-    const recalculate = vi.spyOn(
-      AuthService.prototype,
-      "recalculateDuprRatings",
-    );
-    vi.spyOn(MatchRepository.prototype, "updateMetadata").mockImplementation(
-      async (matchId) => buildMatch(matchId),
-    );
-
-    const response = await request(app)
-      .patch("/api/admin/matches/bulk-metadata")
-      .set("Authorization", "Bearer admin-token")
-      .send({ matchIds: ["match-001"], sessionId: "Ssession" });
-
-    expect(response.status).toBe(200);
-    expect(recalculate).not.toHaveBeenCalled();
+    it("대회 여부가 그대로이거나 미반영·진행 중 경기면 다시 계산하지 않는다", async () => {
+      expect(
+        await linkMatch(completedMatch("m1"), completedMatch("m1", "custom")),
+      ).toBe(0);
+      expect(
+        await linkMatch(
+          completedMatch("m1", "custom", true),
+          completedMatch("m1", "tournament", true),
+        ),
+      ).toBe(0);
+      expect(await linkMatch(buildMatch("m1"), buildMatch("m1"))).toBe(0);
+    });
   });
 
   it("일괄 세션 연결 해제(sessionId null)는 참여자를 건드리지 않는다", async () => {

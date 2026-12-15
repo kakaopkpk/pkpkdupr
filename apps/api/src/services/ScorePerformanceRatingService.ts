@@ -42,15 +42,19 @@ const CONFIDENCE_K_FACTORS = [
   { maxExclusive: Infinity, kFactor: 0.08 },
 ];
 
+/** 0~100 정수 confidence가 속한 구간의 K-factor */
+const getConfidenceKFactor = (normalizedConfidence: number) =>
+  CONFIDENCE_K_FACTORS.find(
+    ({ maxExclusive }) => normalizedConfidence < maxExclusive,
+  )!.kFactor;
+
 /**
  * 대회 세션 경기의 K-factor. 신뢰도와 상관없이 신뢰도 100 구간 값을 쓴다.
  *
  * 평점 상승 방식 대회 순위가 실력이 아니라 신뢰도(낮을수록 K가 커 같은 결과로
  * 평점이 더 움직임)로 갈리지 않게 하려는 것이다. 신뢰도 증가량은 평소대로다.
  */
-export const TOURNAMENT_K_FACTOR = CONFIDENCE_K_FACTORS.find(
-  ({ maxExclusive }) => 100 < maxExclusive,
-)!.kFactor;
+export const TOURNAMENT_K_FACTOR = getConfidenceKFactor(100);
 
 /**
  * 득점률이 있을 때 사용하는 로지스틱 곡선의 폭입니다.
@@ -162,10 +166,7 @@ export const getExpectedPointShare = (
 export class ScorePerformanceRatingService implements RatingServiceContract {
   /** confidence를 정규화한 뒤 득점률식의 K-factor를 선택합니다. */
   getKFactor(confidence: number): number {
-    const normalized = clamp(Math.round(confidence), 0, 100);
-    return CONFIDENCE_K_FACTORS.find(
-      ({ maxExclusive }) => normalized < maxExclusive,
-    )!.kFactor;
+    return getConfidenceKFactor(clamp(Math.round(confidence), 0, 100));
   }
 
   /**
@@ -302,7 +303,7 @@ export class ScorePerformanceRatingService implements RatingServiceContract {
         actualPointShare: actualPointShares[teamIndex],
         confidence: decayedConfidence,
         peerConfidence,
-        tournament: match.tournament === true,
+        tournament: match.tournament,
       });
       const nextRating = setDuprRatingByCategory(
         participant.state.rating,
