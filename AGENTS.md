@@ -156,6 +156,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 대회 세션(`kind: "tournament"`)에 묶인 경기는 신뢰도와 상관없이 K-factor를 신뢰도 100 구간 값 0.08(`TOURNAMENT_K_FACTOR`)로 고정한다(`ScorePerformanceRatingService`).
   - 판정은 경기가 실제로 묶인 세션의 종류다(`isTournamentRatingMatch`). 대진 경기·라운드 없는 경기 모두다.
   - 증분 반영과 전체 재계산 모두 `MatchReplayInput.tournament`로 같은 판정을 넘겨 같은 값을 낸다.
+  - 관리자가 경기가 있는 세션의 대회 여부를 바꾸거나 평점 반영 경기의 세션 연결을 바꾸면 전체 재계산한다(`apps/api/AGENTS.md` 관리자 세션 수정·세션 연결).
   - K-factor만 바뀐다. 기대 득점률·비활동 신뢰도 감쇠·최대 변동폭(±0.2)·신뢰도 증가량은 평소와 같다.
 - 운영 DB의 신뢰도를 올리는 방식은 쓰지 않는다. 전체 재계산이 모든 회원을 신뢰도 0에서 다시 계산해 되돌려지기 때문이다.
 

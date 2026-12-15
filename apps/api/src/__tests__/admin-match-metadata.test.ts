@@ -97,6 +97,63 @@ describe("admin match metadata", () => {
     expect(addSessionParticipants).not.toHaveBeenCalled();
   });
 
+  it("평점 반영 완료 경기의 세션 연결을 바꾸면 평점을 다시 계산한다(대회 세션 K-factor)", async () => {
+    const recalculate = vi
+      .spyOn(AuthService.prototype, "recalculateDuprRatings")
+      .mockResolvedValue({} as never);
+    const completedMatch = (matchId: string): Match => ({
+      ...buildMatch(matchId),
+      status: "completed",
+      scores: [{ scoreA: 11, scoreB: 7 }],
+      completedAt: now,
+    });
+    vi.spyOn(MatchRepository.prototype, "updateMetadata").mockImplementation(
+      async (matchId) => completedMatch(matchId),
+    );
+
+    const linked = await request(app)
+      .patch("/api/admin/matches/bulk-metadata")
+      .set("Authorization", "Bearer admin-token")
+      .send({ matchIds: ["match-001"], sessionId: "Ssession" });
+    expect(linked.status).toBe(200);
+    expect(recalculate).toHaveBeenCalledTimes(1);
+
+    // 장소만 바꾸면 평점 입력이 바뀌지 않는다
+    await request(app)
+      .patch("/api/admin/matches/bulk-metadata")
+      .set("Authorization", "Bearer admin-token")
+      .send({ matchIds: ["match-001"], location: "PKELO Court B" });
+    expect(recalculate).toHaveBeenCalledTimes(1);
+
+    // 미반영 경기만 옮기면 다시 계산하지 않는다
+    vi.spyOn(MatchRepository.prototype, "updateMetadata").mockImplementation(
+      async (matchId) => ({ ...completedMatch(matchId), ratingExcluded: true }),
+    );
+    await request(app)
+      .patch("/api/admin/matches/bulk-metadata")
+      .set("Authorization", "Bearer admin-token")
+      .send({ matchIds: ["match-001"], sessionId: null });
+    expect(recalculate).toHaveBeenCalledTimes(1);
+  });
+
+  it("진행 중 경기의 세션 연결만 바꾸면 평점을 다시 계산하지 않는다", async () => {
+    const recalculate = vi.spyOn(
+      AuthService.prototype,
+      "recalculateDuprRatings",
+    );
+    vi.spyOn(MatchRepository.prototype, "updateMetadata").mockImplementation(
+      async (matchId) => buildMatch(matchId),
+    );
+
+    const response = await request(app)
+      .patch("/api/admin/matches/bulk-metadata")
+      .set("Authorization", "Bearer admin-token")
+      .send({ matchIds: ["match-001"], sessionId: "Ssession" });
+
+    expect(response.status).toBe(200);
+    expect(recalculate).not.toHaveBeenCalled();
+  });
+
   it("일괄 세션 연결 해제(sessionId null)는 참여자를 건드리지 않는다", async () => {
     const addSessionParticipants = vi
       .spyOn(MatchRepository.prototype, "addSessionParticipants")

@@ -305,6 +305,66 @@ describe("PATCH /api/admin/match-sessions/:sessionId", () => {
       expect(notify).toHaveBeenCalledWith(["Scustom1"]);
     });
 
+    it("경기가 있는 세션이 대회가 되거나 대회가 아니게 되면 평점을 다시 계산한다", async () => {
+      const recalculate = vi
+        .spyOn(AuthService.prototype, "recalculateDuprRatings")
+        .mockResolvedValue({} as never);
+
+      for (const [stored, kind] of [
+        [customSession({ matchCount: 2 }), "tournament"],
+        [customSession({ kind: "tournament", matchCount: 2 }), "custom"],
+      ] as const) {
+        mockKindChange(stored);
+        const response = await asAdmin(
+          request(app).patch("/api/admin/match-sessions/Scustom1"),
+        ).send({ kind });
+        expect(response.status).toBe(200);
+      }
+
+      expect(recalculate).toHaveBeenCalledTimes(2);
+      expect(recalculate).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          source: "manual_recalculation",
+          perMatchLogs: true,
+        }),
+      );
+    });
+
+    it("경기가 없거나 대회 여부가 그대로면 평점을 다시 계산하지 않는다", async () => {
+      const recalculate = vi
+        .spyOn(AuthService.prototype, "recalculateDuprRatings")
+        .mockResolvedValue({} as never);
+
+      for (const [stored, kind] of [
+        [customSession(), "tournament"],
+        [customSession({ matchCount: 2 }), "custom"],
+        [customSession({ kind: "tournament", matchCount: 2 }), "tournament"],
+      ] as const) {
+        mockKindChange(stored);
+        await asAdmin(
+          request(app).patch("/api/admin/match-sessions/Scustom1"),
+        ).send({ kind });
+      }
+
+      expect(recalculate).not.toHaveBeenCalled();
+    });
+
+    it("대회 여부를 바꾼 뒤 평점 재계산이 실패하면 500으로 알린다", async () => {
+      vi.spyOn(AuthService.prototype, "recalculateDuprRatings").mockRejectedValue(
+        new Error("재계산 실패"),
+      );
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockKindChange(customSession({ matchCount: 1 }));
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ kind: "tournament" });
+
+      expect(response.status).toBe(500);
+      expect(response.body.error).toContain("평점 재계산에 실패");
+    });
+
     it("지난 세션도 종류를 바꾼다", async () => {
       const { changeSessionKind } = mockKindChange(
         customSession({ date: kstDateKeyToDate("2026-11-11") }),

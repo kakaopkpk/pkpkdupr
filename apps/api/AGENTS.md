@@ -426,6 +426,8 @@
   - 저장 뒤 평점을 증분 반영이 아니라 전체 재계산(`recalculateDuprRatings`, `source` manual_recalculation, `sourceLogId` `admin-match-batch-…`, 경기별 로그)으로 반영한다. `changedPlayerCount`는 재계산으로 평점이 바뀐 회원 수, `ratingChangeLogs`는 그 재계산의 집계 로그다.
   - 저장 뒤 재계산이 실패하면 500 "경기는 저장됐지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요."다. 어드민 대화상자는 500이면 문구를 보이고 닫은 뒤 목록을 다시 읽는다.
 - 세션 연결 `PATCH /api/admin/matches/bulk-metadata` `{ matchIds, sessionId }`: 세션에 연결하면 선수를 참여자로 넣고, null로 빼면 참여자는 그대로
+  - `sessionId`를 보냈고 고친 경기 중 평점 반영 completed 경기가 있으면 전체 재계산(`sourceLogId` `admin-match-session-link-…`, 경기별 로그)을 한다. 대회 세션 경기는 K-factor가 고정이라 연결 세션이 평점 입력이기 때문이다.
+  - 재계산이 실패하면 500 "경기 정보는 바꿨지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요."다.
 - 관리자 삭제 `DELETE /api/admin/matches/:matchId`
   - 쿼리 `expectedStatus`(`MatchStatus`)를 주면 잠근 행의 `status`가 같을 때만 지우고, 다르면 아무것도 지우지 않고 409다. `MatchStatus`가 아닌 값은 400이다.
   - 대진 패널은 `expectedStatus=scheduled`로 예정 경기만 지운다. 경기 정정 패널은 조건 없이 지운다.
@@ -456,6 +458,8 @@
   - 직접 만든 정기에서 바꾸면 18:00~21:00 시각이 남고, 정기 쉬는 날은 생기지 않는다.
   - 자동 정기 세션(`autoCreated`)의 종류를 바꾸면 409.
   - 종류 변경과 나머지 필드는 한 트랜잭션으로 반영한다.
+  - 경기가 있는 세션(`matchCount` > 0)이 대회가 되거나 대회가 아니게 되면 전체 재계산(`sourceLogId` `admin-session-kind-…`, 경기별 로그)을 한다. 대회 세션 경기는 K-factor가 고정이기 때문이다.
+    - 재계산이 실패하면 500 "세션 종류는 바꿨지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요."다.
   - 순위 방식 `placementMethod`
     - 바꾼 뒤 종류가 대회일 때만 받고, 아니면 400. `manual`·`rating_rise`가 아니면 400. 지난 세션도 고친다.
     - 보내면 같은 값이어도 `placementsOverridden`을 false로 만든다(어드민 "평점 상승 순위로 되돌리기").

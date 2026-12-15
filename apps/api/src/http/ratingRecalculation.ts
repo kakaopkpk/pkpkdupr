@@ -13,13 +13,16 @@ export const loadCompletedMatches = async () => {
   return matches.filter((match) => match.status === "completed");
 };
 
-/** 평점에 반영돼 있던(completed) 경기를 지운 뒤 평점을 처음부터 다시 계산한다 */
-export const recalculateRatingsAfterMatchDelete = (
-  matchId: string,
+/** 평점 계산 입력이 바뀐 뒤(경기 삭제, 대회 세션 여부 변경 등) 평점을 처음부터 다시 계산한다 */
+export const recalculateRatingsAfterChange = (
+  targetId: string,
   sourceLogIdPrefix: string,
 ) =>
   authService.recalculateDuprRatings(loadCompletedMatches, {
     source: "manual_recalculation",
-    sourceLogId: `${sourceLogIdPrefix}-${matchId}-${Date.now()}-${randomUUID()}`,
+    sourceLogId: `${sourceLogIdPrefix}-${targetId}-${Date.now()}-${randomUUID()}`,
     perMatchLogs: true,
   });
+
+/** 평점에 반영돼 있던(completed) 경기를 지운 뒤 평점을 처음부터 다시 계산한다 */
+export const recalculateRatingsAfterMatchDelete = recalculateRatingsAfterChange;
