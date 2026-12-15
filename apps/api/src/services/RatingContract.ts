@@ -21,7 +21,17 @@ export interface MatchReplayInput {
   participants: MatchParticipantRatingInput[];
   scores?: MatchScore[];
   inactiveElapsedMsByPlayerId?: Record<string, number>;
+  /**
+   * 대회 세션(`kind: "tournament"`)에 묶인 경기인지. true면 신뢰도와 상관없이
+   * 신뢰도 100 구간의 K-factor를 쓴다. 생략하면 false다.
+   */
+  tournament?: boolean;
 }
+
+/** 경기가 실제로 묶인 세션이 대회 세션이면 평점 계산을 대회 경기로 한다 */
+export const isTournamentRatingMatch = (match: {
+  session?: { kind?: string } | null;
+}): boolean => match.session?.kind === "tournament";
 
 /**
  * 평점 알고리즘 구현체가 AuthService에 제공해야 하는 최소 계약입니다.

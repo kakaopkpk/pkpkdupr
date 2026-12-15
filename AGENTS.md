@@ -151,6 +151,14 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 어느 응답에서도 업적을 받지 않습니다(`newAchievements`·`achievementPoints`, 경기 상세·세션 리포트 `achievements`, 소식 업적 줄, 업적 holders 수, 게스트 프로필 `achievements`).
   - 연승이 보이지 않습니다. 추천·특수 매치 판정 입력·프로필 `winStreak`은 0이고, 진행 중 경기 `winStreaks`·홈 세션 연승에는 없습니다.
 
+### 대회 경기 평점 계산
+
+- 대회 세션(`kind: "tournament"`)에 묶인 경기는 신뢰도와 상관없이 K-factor를 신뢰도 100 구간 값 0.08(`TOURNAMENT_K_FACTOR`)로 고정한다(`ScorePerformanceRatingService`).
+  - 판정은 경기가 실제로 묶인 세션의 종류다(`isTournamentRatingMatch`). 대진 경기·라운드 없는 경기 모두다.
+  - 증분 반영과 전체 재계산 모두 `MatchReplayInput.tournament`로 같은 판정을 넘겨 같은 값을 낸다.
+  - 관리자가 경기가 있는 세션의 대회 여부를 바꾸거나 평점 반영 경기의 세션 연결을 바꾸면 전체 재계산한다(`apps/api/AGENTS.md` 관리자 세션 수정·세션 연결).
+  - K-factor만 바뀐다. 기대 득점률·비활동 신뢰도 감쇠·최대 변동폭(±0.2)·신뢰도 증가량은 평소와 같다.
+
 ### 경기 기록·수정·삭제
 
 - 경기는 기록 즉시 completed가 되고, 반영 경기면 평점에 반영됩니다("경기별 평점 반영 여부").

@@ -158,4 +158,54 @@ describe("ScorePerformanceRatingService", () => {
       result.high.rating.doubles - 3,
     );
   });
+
+  it("대회 경기는 신뢰도 11 회원도 K 0.08로 반영하고, 대회가 아닌 경기는 신뢰도 표를 따른다", () => {
+    const service = new ScorePerformanceRatingService();
+    const input = {
+      currentRating: 3,
+      expectedPointShare: 0.5,
+      actualPointShare: 0.6,
+      confidence: 11,
+      peerConfidence: 100,
+    };
+
+    const tournament = service.calculate({ ...input, tournament: true });
+    const regular = service.calculate(input);
+
+    expect(tournament.kFactor).toBe(0.08);
+    expect(tournament.ratingChange).toBe(0.008);
+    expect(regular.kFactor).toBe(0.32);
+    expect(regular.ratingChange).toBe(0.032);
+    // 신뢰도 증가량은 대회 경기도 평소와 같다
+    expect(tournament.newConfidence).toBe(regular.newConfidence);
+    expect(tournament.newConfidence).toBe(16);
+  });
+
+  it("대회 경기는 같은 팀이면 신뢰도가 달라도 평점 변화가 같다", () => {
+    const service = new ScorePerformanceRatingService();
+    const replay = (tournament: boolean) =>
+      service.replayMatch({
+        type: "mixed-doubles",
+        winnerTeamIndex: 0,
+        scores: [{ scoreA: 11, scoreB: 7 }],
+        tournament,
+        participants: [
+          { playerId: "low", teamIndex: 0, state: createState(3, 11) },
+          { playerId: "high", teamIndex: 0, state: createState(3, 100) },
+          { playerId: "c", teamIndex: 1, state: createState(3, 100) },
+          { playerId: "d", teamIndex: 1, state: createState(3, 43) },
+        ],
+      });
+
+    const tournament = replay(true);
+    expect(tournament.low.rating.doubles).toBe(tournament.high.rating.doubles);
+    expect(tournament.c.rating.doubles).toBe(tournament.d.rating.doubles);
+    expect(tournament.low.metrics.doubles.confidence).toBeGreaterThan(11);
+
+    const regular = replay(false);
+    expect(regular.low.rating.doubles).toBeGreaterThan(
+      regular.high.rating.doubles,
+    );
+    expect(regular.high.rating.doubles).toBe(tournament.high.rating.doubles);
+  });
 });

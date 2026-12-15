@@ -43,7 +43,8 @@ import {
 } from "../../http/matchTeams";
 import {
   loadCompletedMatches,
-  recalculateRatingsAfterMatchDelete,
+  hasRatedTournamentFlip,
+  recalculateRatingsAfterChange,
 } from "../../http/ratingRecalculation";
 
 export const adminMatchesRouter: express.Router = express.Router();
@@ -139,6 +140,9 @@ const parseAdminMatchMetadataUpdate = (
 
 const ADMIN_BATCH_RATING_RECALCULATION_FAILURE_MESSAGE =
   "경기는 저장됐지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
+
+const ADMIN_METADATA_RATING_RECALCULATION_FAILURE_MESSAGE =
+  "경기 정보는 바꿨지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
 
 const ADMIN_DELETE_RATING_RECALCULATION_FAILURE_MESSAGE =
   "경기는 지웠지만 평점 재계산에 실패했어요. 평점 화면에서 전체 재계산을 다시 해 주세요.";
@@ -430,6 +434,11 @@ adminMatchesRouter.patch("/api/admin/matches/bulk-metadata", requireAdmin, async
     }
 
     const update = parseAdminMatchMetadataUpdate(body);
+    // 세션 연결을 바꾸면 바꾸기 전 경기로 대회 경기 여부가 바뀌었는지 본다
+    const before =
+      update.sessionId !== undefined
+        ? await matchRepository.findByIds(matchIds)
+        : [];
     const matches = [];
     for (const matchId of matchIds) {
       // 세션에 연결하면 저장소가 경기마다 같은 트랜잭션에서 선수를 세션 참여자로 넣는다. 연결 해제(null)는 참여자를 그대로 둔다.
@@ -438,6 +447,18 @@ adminMatchesRouter.patch("/api/admin/matches/bulk-metadata", requireAdmin, async
         return res.status(404).json({ error: `매치를 찾을 수 없습니다: ${matchId}` });
       }
       matches.push(match);
+    }
+
+    // 대회 세션 경기는 K-factor가 고정이라, 평점 반영 완료 경기가 대회 세션에 들어가거나 빠지면 평점을 다시 계산한다
+    if (update.sessionId !== undefined && hasRatedTournamentFlip(before, matches)) {
+      try {
+        await recalculateRatingsAfterChange(matchIds[0]!, "admin-match-session-link");
+      } catch (error) {
+        console.error("[ADMIN] 경기 세션 연결 변경 평점 재계산 실패", error);
+        return res
+          .status(500)
+          .json({ error: ADMIN_METADATA_RATING_RECALCULATION_FAILURE_MESSAGE });
+      }
     }
 
     res.json({ matches });
@@ -503,7 +524,7 @@ adminMatchesRouter.delete(
     try {
       const recalculation =
         deletedStatus === "completed"
-          ? await recalculateRatingsAfterMatchDelete(
+          ? await recalculateRatingsAfterChange(
               matchId,
               "admin-match-delete",
             )

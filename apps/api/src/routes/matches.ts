@@ -103,7 +103,7 @@ import {
 } from "../http/rankingRequests";
 import {
   loadCompletedMatches,
-  recalculateRatingsAfterMatchDelete,
+  recalculateRatingsAfterChange,
 } from "../http/ratingRecalculation";
 
 export const matchesRouter: express.Router = express.Router();
@@ -982,7 +982,7 @@ matchesRouter.delete("/api/matches/:matchId", async (req, res) => {
 
   try {
     if (deletedStatus === "completed") {
-      await recalculateRatingsAfterMatchDelete(matchId, "match-delete");
+      await recalculateRatingsAfterChange(matchId, "match-delete");
     }
     res.status(204).end();
   } catch (err) {

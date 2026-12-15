@@ -1,5 +1,5 @@
 import type { Player } from "@pkpkdupr/shared/player";
-import type { ManagedMatchSession } from "@pkpkdupr/shared/match";
+import type { ManagedMatchSession, Match } from "@pkpkdupr/shared/match";
 import { kstDateKeyToDate } from "@pkpkdupr/shared/session";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -303,6 +303,94 @@ describe("PATCH /api/admin/match-sessions/:sessionId", () => {
       );
       expect(updateSession).not.toHaveBeenCalled();
       expect(notify).toHaveBeenCalledWith(["Scustom1"]);
+    });
+
+    /** 세션 경기 목록을 status·반영 여부만 다른 경기들로 고정한다 */
+    const mockSessionMatches = (
+      matches: Array<Pick<Match, "status" | "ratingExcluded">>,
+    ) =>
+      vi
+        .spyOn(MatchRepository.prototype, "findBySession")
+        .mockResolvedValue(matches as Match[]);
+    const ratedCompleted = { status: "completed", ratingExcluded: false } as const;
+
+    it("평점 반영 완료 경기가 있는 세션이 대회가 되거나 대회가 아니게 되면 평점을 다시 계산한다", async () => {
+      const recalculate = vi
+        .spyOn(AuthService.prototype, "recalculateDuprRatings")
+        .mockResolvedValue({} as never);
+      mockSessionMatches([ratedCompleted]);
+
+      for (const [stored, kind] of [
+        [customSession({ matchCount: 1 }), "tournament"],
+        [customSession({ kind: "tournament", matchCount: 1 }), "custom"],
+      ] as const) {
+        mockKindChange(stored);
+        const response = await asAdmin(
+          request(app).patch("/api/admin/match-sessions/Scustom1"),
+        ).send({ kind });
+        expect(response.status).toBe(200);
+      }
+
+      expect(recalculate).toHaveBeenCalledTimes(2);
+      expect(recalculate).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          source: "manual_recalculation",
+          perMatchLogs: true,
+        }),
+      );
+    });
+
+    it("평점 반영 완료 경기가 없거나 대회 여부가 그대로면 평점을 다시 계산하지 않는다", async () => {
+      const recalculate = vi
+        .spyOn(AuthService.prototype, "recalculateDuprRatings")
+        .mockResolvedValue({} as never);
+      // 예정 대진·진행 중·미반영 경기만 있는 세션
+      mockSessionMatches([
+        { status: "scheduled", ratingExcluded: false },
+        { status: "created", ratingExcluded: false },
+        { status: "completed", ratingExcluded: true },
+      ]);
+
+      for (const [stored, kind] of [
+        [customSession(), "tournament"],
+        [customSession({ matchCount: 3 }), "tournament"],
+        [customSession({ kind: "tournament", matchCount: 3 }), "custom"],
+      ] as const) {
+        mockKindChange(stored);
+        const response = await asAdmin(
+          request(app).patch("/api/admin/match-sessions/Scustom1"),
+        ).send({ kind });
+        expect(response.status).toBe(200);
+      }
+      mockSessionMatches([ratedCompleted]);
+      for (const [stored, kind] of [
+        [customSession({ matchCount: 1 }), "custom"],
+        [customSession({ kind: "tournament", matchCount: 1 }), "tournament"],
+      ] as const) {
+        mockKindChange(stored);
+        await asAdmin(
+          request(app).patch("/api/admin/match-sessions/Scustom1"),
+        ).send({ kind });
+      }
+
+      expect(recalculate).not.toHaveBeenCalled();
+    });
+
+    it("대회 여부를 바꾼 뒤 평점 재계산이 실패하면 500으로 알린다", async () => {
+      vi.spyOn(AuthService.prototype, "recalculateDuprRatings").mockRejectedValue(
+        new Error("재계산 실패"),
+      );
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockSessionMatches([ratedCompleted]);
+      mockKindChange(customSession({ matchCount: 1 }));
+
+      const response = await asAdmin(
+        request(app).patch("/api/admin/match-sessions/Scustom1"),
+      ).send({ kind: "tournament" });
+
+      expect(response.status).toBe(500);
+      expect(response.body.error).toContain("평점 재계산에 실패");
     });
 
     it("지난 세션도 종류를 바꾼다", async () => {
