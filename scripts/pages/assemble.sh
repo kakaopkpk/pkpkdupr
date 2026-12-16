@@ -49,8 +49,11 @@ if grep -q "__SITE_URL__" "$out_dir/index.html" "$out_dir/404.html"; then
   echo "링크 미리보기 주소(__SITE_URL__)가 바뀌지 않았습니다" >&2
   exit 1
 fi
-if [ ! -f "$out_dir/og-image-v1.png" ]; then
-  echo "링크 미리보기 이미지(og-image-v1.png)가 산출물에 없습니다" >&2
+# og:image가 가리키는 파일이 산출물에 있어야 한다(이미지 이름 버전을 올려도 index.html 값을 따른다).
+og_image_url="$(sed -n 's|.*property="og:image" content="\([^"]*\)".*|\1|p' "$out_dir/index.html")"
+og_image_file="${og_image_url#"$site_url"}"
+if [ -z "$og_image_url" ] || [ "$og_image_file" = "$og_image_url" ] || [ ! -f "$out_dir/$og_image_file" ]; then
+  echo "링크 미리보기 이미지(${og_image_url:-og:image 없음})가 산출물에 없습니다" >&2
   exit 1
 fi
 
