@@ -401,12 +401,14 @@ web과 admin-web은 한 GitHub Pages 사이트에 같이 배포합니다. Pages�
 | `VITE_SUPABASE_URL` | 예 | `https://<project-ref>.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | 예 | 프로젝트 anon(publishable) key |
 | `VITE_FUNCTION_REGION` | 아니오 | Supabase 프로젝트(DB) 리전 코드. 현재 운영값은 비움(설정하지 않음)이며, 프로젝트를 다른 리전으로 옮길 때만 쓰는 선택 값입니다 |
+| `VITE_KAKAO_JS_KEY` | 아니오 | 카카오 앱 JavaScript 키(아래 "카카오톡 공유"). 비우면 web 세션 상세의 카카오톡 공유 아이콘이 없습니다 |
 
 ```bash
 gh variable set VITE_API_BASE_URL --body 'https://<project-ref>.supabase.co/functions/v1'
 gh variable set VITE_SUPABASE_URL --body 'https://<project-ref>.supabase.co'
 gh variable set VITE_SUPABASE_ANON_KEY --body '<anon key>'
 gh variable set VITE_FUNCTION_REGION --body '<리전 코드>'   # 선택, 운영에서는 설정하지 않음
+gh variable set VITE_KAKAO_JS_KEY --body '<JavaScript 키>'   # 선택, 운영에서는 설정함
 ```
 
 - 필수 variable이 비어 있으면 workflow가 빌드 전에 실패합니다. web 운영 번들은 `VITE_API_BASE_URL`이 없으면 API 주소를 추측하지 않고 시작할 때 오류를 냅니다.
@@ -446,6 +448,29 @@ workflow는 `scripts/pages/assemble.sh`로 두 앱을 빌드해 산출물 하나
 - `assemble.sh`는 `og:image`가 이 사이트 주소가 아니거나 가리키는 파일이 산출물에 없으면 실패합니다.
 - 미리보기 이미지(`og-image-v<N>.png`)는 서비스워커 precache에서 뺍니다(`globIgnores`).
 - 카카오톡은 한 번 읽은 미리보기를 캐시합니다. 문구·이미지를 바꿔 배포한 뒤에는 [카카오 공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에서 `https://kakaopkpk.github.io/pkpkdupr/`(와 이미 공유한 주소)의 캐시를 초기화합니다.
+
+### 카카오톡 공유
+
+web 세션 상세의 카카오톡 공유(초대·결과 카드, `docs/design.md` "세션 링크")는 Kakao Developers 앱과 저장한 메시지 템플릿을 씁니다.
+
+- 앱: "pkpkdupr"(앱 ID 1697098). Owner는 동호회 관리자 개인 카카오 계정입니다.
+- 등록 도메인: 앱 설정의 웹 도메인(제품 링크 관리)과 JavaScript SDK 도메인 모두 `https://kakaopkpk.github.io`(기본)와 `http://localhost:8080`입니다.
+  - 사이트 주소(origin)를 바꾸면 두 곳에 새 주소를 넣고, 템플릿 링크도 고칩니다.
+- 키: 앱 키의 JavaScript 키를 repo variable `VITE_KAKAO_JS_KEY`에 둡니다. 브라우저 번들에 들어가는 공개 키이고, 등록 도메인 밖에서는 쓰이지 않습니다.
+  - 로컬에서 보내 보려면 `apps/web/.env.local`에 같은 키를 넣습니다. 로컬에서 보내도 카드 링크는 템플릿에 고정된 운영 주소로 갑니다.
+- SDK는 `apps/web/src/lib/kakaoShare.ts`가 카카오 CDN에서 버전·integrity(sha384)를 고정해 불러옵니다. 버전을 올리면 그 파일의 sha384로 integrity도 바꿉니다.
+- 메시지 템플릿(메시지 → 메시지 템플릿). 둘 다 피드형, 이미지는 `apps/web/public/og-image-v1.png`(표시 800×420), 전달 허용, 사용자 인자는 `TITLE`·`DESCRIPTION`·`SESSION_ID`이고 링크 도메인은 `https://kakaopkpk.github.io`입니다.
+
+| ID | 이름 | 제목·본문 | 버튼 | 제목·이미지(공통 링크) |
+| --- | --- | --- | --- | --- |
+| 140046 | 세션 초대 | `${TITLE}`·`${DESCRIPTION}` | "참여하기" → `/pkpkdupr/sessions/${SESSION_ID}?join=1` | `/pkpkdupr/sessions/${SESSION_ID}` |
+| 140047 | 세션 결과 | `${TITLE}`·`${DESCRIPTION}` | "결과 보기" → `/pkpkdupr/sessions/${SESSION_ID}` | `/pkpkdupr/sessions/${SESSION_ID}` |
+
+- 템플릿 ID는 `apps/web/src/components/session/sessionKakaoShare.ts`에 있습니다. 템플릿을 바꾸거나 새로 만들면 이 문서와 그 파일을 같이 고칩니다. `?join=1`은 web `lib/sessionLink.ts`의 참여 표시와 같아야 합니다.
+- 관리자가 바뀔 때
+  - 앱 멤버 역할은 Owner·Editor·Message Editor·Viewer입니다. 지금 Owner가 앱 → 멤버 관리에서 새 관리자 카카오 계정을 멤버(Editor 이상)로 초대합니다. 템플릿만 고칠 사람은 Message Editor면 됩니다.
+  - Owner를 넘기려면 지금 Owner 계정으로 로그인해 멤버 관리에서 새 관리자를 Owner로 바꿉니다. Owner 로그인이 없으면 넘길 수 없으니 관리자를 바꾸기 전에 합니다.
+  - 넘긴 뒤 앱 ID·키·템플릿 ID는 그대로라 web 설정을 바꿀 일은 없습니다.
 
 ### 딥링크 새로고침
 

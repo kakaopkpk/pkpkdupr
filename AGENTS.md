@@ -71,6 +71,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - 전역 라우트는 `/`, `/login`, `/force-change-password`(첫 로그인·비밀번호 초기화 직후 비밀번호 변경 강제)입니다. 인증 상태(`AuthContext`의 `status`)에 따라 접근 가능한 라우트가 정해집니다.
   - 예외로 `/rules`(피클볼 기본 규칙 안내 공유 링크)는 인증 상태와 상관없이 열립니다. 로그인 회원은 `/`로 바꿔 앱 안 안내 화면을 열고, 로그인하지 않았거나 비밀번호 변경 강제 상태면 로그인 없이 보는 `pages/PublicRulesGuide`를 보입니다.
   - 예외로 `/sessions/:sessionId`(세션 링크)는 로그인 회원 전용입니다. 로그인 회원은 `/`로 바꿔 홈 탭 위에 세션 상세를 열고, 로그인하지 않았거나 비밀번호 변경 강제 상태면 같은 주소에서 로그인·비밀번호 변경 화면을 보인 뒤 끝나면 세션 상세로 이어 갑니다.
+    - `?join=1`(카카오톡 초대 카드의 "참여하기")이면 세션 상세를 열면서 본인을 참여시키고, 표시는 주소에서 지웁니다(`apps/web/AGENTS.md`, 화면 규칙은 `docs/design.md` "세션 링크").
 - 로그인은 Supabase Auth 아이디·비밀번호(`toInternalEmail(아이디)`로 `signInWithPassword`)이며, API 호출은 `lib/api.ts`의 `apiFetch`로 해서 access token을 붙입니다. 컴포넌트가 `Authorization` 헤더를 직접 만들지 않습니다.
 - 로그인 뒤의 홈 / 일정 / 랭킹 / 나 4탭(`TabKey` `home`·`schedule`·`ranking`·`me`, 시작 탭 홈)은 `BottomNav.tsx`의 keep-alive 탭 셸이 소유합니다. 탭 상태와 URL 라우트를 무분별하게 중복하지 않습니다. 회원 탭은 없고 회원 찾기는 랭킹 목록이 맡습니다.
 - 하단 바는 유리 알약 4탭과 원형 + 버튼이며, + 메뉴는 경기 기록·세션 만들기만 엽니다(설정·로그아웃은 나 탭의 설정에서).
@@ -81,6 +82,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - `apps/web/AGENTS.md`의 모바일·PWA·UI 세부 규칙(디자인 규칙 포함)을 함께 따릅니다. `apps/web/CLAUDE.md`가 그 문서를 불러오므로 web 파일을 다루면 자동으로 읽힙니다.
 - 모바일 고정 하단 UI는 `env(safe-area-inset-bottom)`과 `--app-keyboard-offset`을 고려합니다. 스크롤 소유자는 `app-tab-panel-scroll-area`입니다.
 - PWA 아이콘은 URL 기반입니다. 아이콘을 변경하면 `apps/web/index.html`의 favicon/Apple touch icon과 `apps/web/vite.config.ts`의 manifest·`includeAssets`를 같이 확인합니다.
+- 세션 상세의 카카오톡 공유는 카카오 JavaScript SDK `Kakao.Share.sendCustom`과 저장한 템플릿(초대 140046·결과 140047)을 씁니다. 키는 빌드 env `VITE_KAKAO_JS_KEY`이고 없으면 공유 아이콘을 숨깁니다(앱·템플릿 설정은 `docs/deploy.md` "카카오톡 공유").
 - 링크 미리보기 og 태그는 `apps/web/index.html`의 `og:start`~`og:end` 묶음 하나이고, 절대 주소는 `%VITE_SITE_URL%`을 빌드가 바꿉니다(`docs/deploy.md` "링크 미리보기"). 문구·이미지 규칙은 `docs/design.md` "링크 미리보기"입니다.
 
 ## API와 도메인 계약
