@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import AuthLoadingScreen from "./components/AuthLoadingScreen";
 import BottomNav from "./components/BottomNav";
@@ -13,6 +13,21 @@ import {
 } from "./lib/keyboardViewport";
 import ForceChangePassword from "./pages/ForceChangePassword";
 import Login from "./pages/Login";
+import { OPEN_RULES_GUIDE_STATE, RULES_GUIDE_PATH } from "./lib/rulesGuideLink";
+
+// 규칙 안내 그림·사진은 로그인 화면 번들에 넣지 않고 링크로 들어올 때 받는다
+const PublicRulesGuide = lazy(() => import("./pages/PublicRulesGuide"));
+
+const publicRulesGuideRoute = (
+  <Route
+    path={RULES_GUIDE_PATH}
+    element={
+      <Suspense fallback={null}>
+        <PublicRulesGuide />
+      </Suspense>
+    }
+  />
+);
 
 const KEYBOARD_INPUT_TYPES = new Set([
   "text",
@@ -62,13 +77,20 @@ const isKeyboardInputElement = (
 function AppRoutes() {
   const { status } = useAuth();
 
+  // 규칙 안내 링크(/rules)는 로그인 없이 연다. 인증 확인을 기다리지 않는다
   if (status === "loading") {
-    return <AuthLoadingScreen />;
+    return (
+      <Routes>
+        {publicRulesGuideRoute}
+        <Route path="*" element={<AuthLoadingScreen />} />
+      </Routes>
+    );
   }
 
   if (status === "signedOut") {
     return (
       <Routes>
+        {publicRulesGuideRoute}
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -78,6 +100,7 @@ function AppRoutes() {
   if (status === "mustChangePassword") {
     return (
       <Routes>
+        {publicRulesGuideRoute}
         <Route
           path="/force-change-password"
           element={<ForceChangePassword />}
@@ -93,6 +116,11 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<BottomNav />} />
+      {/* 로그인한 회원은 앱 안 규칙 안내로 열어 본 장·완독(업적 모범생)을 남긴다 */}
+      <Route
+        path={RULES_GUIDE_PATH}
+        element={<Navigate to="/" replace state={OPEN_RULES_GUIDE_STATE} />}
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

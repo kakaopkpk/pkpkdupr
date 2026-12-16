@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, CloseButton } from "@heroui/react";
 import type { MatchTopLevelType } from "@pkpkdupr/shared/match";
 import { getSessionCompleteWindow } from "@pkpkdupr/shared/session";
@@ -91,6 +92,7 @@ import {
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
 import { setRulesGuidePlayerId } from "@/lib/rulesGuide";
+import { isOpenRulesGuideState } from "@/lib/rulesGuideLink";
 import { syncRulesGuideCompletion } from "@/lib/rulesGuideCompletion";
 import { useDimmedThemeColor } from "@/lib/themeColor";
 import Home from "@/pages/Home";
@@ -836,6 +838,20 @@ const BottomNavShell: React.FC = () => {
     );
     openMatchDetail(matchId);
   }, [openMatchDetail]);
+
+  // 로그인한 회원이 규칙 안내 링크(/rules)로 들어오면 App이 /로 바꾸며 표시를 넘긴다. 표시를 지운 뒤 열어
+  // 새로고침해도 다시 열리지 않는다
+  const location = useLocation();
+  const navigate = useNavigate();
+  const handledRulesGuideLinkRef = useRef(false);
+  useEffect(() => {
+    if (handledRulesGuideLinkRef.current) return;
+    handledRulesGuideLinkRef.current = true;
+    if (!isOpenRulesGuideState(location.state)) return;
+
+    navigate(".", { replace: true, state: null });
+    openRulesGuide();
+  }, [location.state, navigate, openRulesGuide]);
 
   const joinLiveSession = useCallback(async () => {
     const sessionId = liveSessionState.liveSession?.id;
