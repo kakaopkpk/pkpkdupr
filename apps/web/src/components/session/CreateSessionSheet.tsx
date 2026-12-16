@@ -33,6 +33,7 @@ import {
 import { isNetworkError } from "@/lib/errors";
 import { getErrorMessage } from "./saveError";
 import { SessionCapacityField } from "./SessionCapacityField";
+import { buildSessionUpdateRequest } from "./sessionEdit";
 import {
   AnimatedHeight,
   formatDurationHours,
@@ -79,6 +80,20 @@ const getDurationMinutes = (startTime: string, endTime: string) => {
   const minutes =
     sessionTimeToMinutes(endTime) - sessionTimeToMinutes(startTime);
   return minutes > 0 ? minutes : minutes + 24 * 60;
+};
+
+/** 만들기·수정 모드 문구 */
+const CREATE_COPY = {
+  title: "세션 만들기",
+  submit: "만들기",
+  saving: "만드는 중…",
+  failure: "세션을 만들지 못했어요.",
+};
+const EDIT_COPY = {
+  title: "세션 수정",
+  submit: "저장",
+  saving: "저장하는 중…",
+  failure: "세션을 고치지 못했어요.",
 };
 
 interface CreateSessionFormProps {
@@ -147,9 +162,11 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   // 시각 없이 만든 옛 세션은 시각을 고르지 않아도 다른 항목을 고칠 수 있다
   const keepsNoTime =
     isEdit && !editSession.startTime && startTime == null && durationMinutes == null;
+  const hasTime = !!timeRange || keepsNoTime;
+  const copy = isEdit ? EDIT_COPY : CREATE_COPY;
   const canSave =
     !!dateKey &&
-    (!!timeRange || keepsNoTime) &&
+    hasTime &&
     !!trimmedName &&
     !!trimmedLocation &&
     !isSaving;
@@ -167,25 +184,21 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   }, [isEdit, isFieldsShown]);
 
   const save = useCallback(async () => {
-    if (!dateKey || (!timeRange && !keepsNoTime)) return;
+    if (!dateKey || !hasTime) return;
     setIsSaving(true);
     setError(null);
     try {
       const session = editSession
-        ? // 바뀐 항목만 보낸다. 자정을 넘겨 진행 중인 세션처럼 날짜·시각을 다시 보내면 거절되는 경우를 피한다
-          await updateMatchSession(editSession.id, {
-            ...(trimmedName !== editSession.name ? { name: trimmedName } : {}),
-            ...(trimmedLocation !== editSession.location
-              ? { location: trimmedLocation }
-              : {}),
-            ...(dateKey !== editSession.dateKey ? { dateKey } : {}),
-            ...(timeRange &&
-            (timeRange.startTime !== editSession.startTime ||
-              timeRange.endTime !== editSession.endTime)
-              ? timeRange
-              : {}),
-            ...(capacity !== editSession.capacity ? { capacity } : {}),
-          })
+        ? await updateMatchSession(
+            editSession.id,
+            buildSessionUpdateRequest(editSession, {
+              name: trimmedName,
+              location: trimmedLocation,
+              dateKey,
+              timeRange,
+              capacity,
+            }),
+          )
         : await createMatchSession({
             name: trimmedName,
             location: trimmedLocation,
@@ -198,18 +211,14 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
     } catch (err) {
       setIsSaving(false);
       if (isNetworkError(err)) throw err;
-      setError(
-        getErrorMessage(
-          err,
-          editSession ? "세션을 고치지 못했어요." : "세션을 만들지 못했어요.",
-        ),
-      );
+      setError(getErrorMessage(err, copy.failure));
     }
   }, [
     capacity,
+    copy.failure,
     dateKey,
     editSession,
-    keepsNoTime,
+    hasTime,
     onCreated,
     timeRange,
     trimmedLocation,
@@ -304,7 +313,7 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   return (
     <>
       <BottomSheet.Header>
-        <SheetTitle title={isEdit ? "세션 수정" : "세션 만들기"} />
+        <SheetTitle title={copy.title} />
       </BottomSheet.Header>
       <BottomSheet.Body className="min-w-0">
         <AnimatedHeight>
@@ -396,13 +405,7 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
             disabled={!canSave}
             onClick={() => void handleSave()}
           >
-            {isEdit
-              ? isSaving
-                ? "저장하는 중…"
-                : "저장"
-              : isSaving
-                ? "만드는 중…"
-                : "만들기"}
+            {isSaving ? copy.saving : copy.submit}
           </PkButton>
         </div>
       </BottomSheet.Footer>
@@ -459,7 +462,7 @@ export default function CreateSessionSheet({
       onOpenChange={(nextIsOpen) => {
         if (!nextIsOpen) close();
       }}
-      ariaLabel={editSession ? "세션 수정" : "세션 만들기"}
+      ariaLabel={(editSession ? EDIT_COPY : CREATE_COPY).title}
       layer={GLOBAL_LAYER.createSession}
       isFixedHeight={false}
     >

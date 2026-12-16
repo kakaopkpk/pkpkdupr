@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { ManagedMatchSession } from "@pkpkdupr/shared/match";
 import type { AdminPlayer } from "@pkpkdupr/shared/player";
-import type { MatchSessionDetail } from "@pkpkdupr/shared/session";
+import {
+  formatParticipantCount,
+  type MatchSessionDetail,
+} from "@pkpkdupr/shared/session";
 import { isClientError } from "../../api/client";
 import { deleteSessionAsAdmin, fetchSessionDetail } from "../../api/sessions";
 import { Button } from "../../components/ui/Button";
@@ -131,7 +134,7 @@ export const UpcomingSessionPanel: React.FC<{
         />
       ) : (
         <PanelSection
-          title={`참여자 ${participantCount}${session.capacity != null ? `/${session.capacity}` : ""}`}
+          title={`참여자 ${formatParticipantCount(participantCount, session.capacity)}`}
         >
           <PanelStatus>{loadError ?? "참여자를 불러오는 중…"}</PanelStatus>
         </PanelSection>

@@ -237,7 +237,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 관리자가 정기로 만들거나 바꾸면 그날 직접 만든 정기 세션(18:00~21:00)이 된다. 정기 요일(월·목)만 되고, 이미 있거나 공휴일이면 409.
   - 정기 쉬는 날에도 직접 만들 수 있고, 이때 쉬는 날 기록은 남긴다(지운 뒤 자동 생성이 다시 만들지 않게).
 - 회원 세션 정원(`match_sessions.capacity`, `capacity: number | null`, null=제한 없음)
-  - 회원 세션(`custom`)만 가진다. 4~20 정수(`MATCH_SESSION_CAPACITY_MIN`·`MAX`, `isValidSessionCapacity`)가 아니면 400이고, 다른 종류에 숫자 정원을 보내면 400이다. 관리자가 종류를 회원 세션이 아닌 것으로 바꾸면 정원을 지운다.
+  - 회원 세션(`custom`)만 가진다(DB 제약 `match_sessions_capacity_custom_check`). 4~20 정수(`MATCH_SESSION_CAPACITY_MIN`·`MAX`, `isValidSessionCapacity`)가 아니면 400이고, 다른 종류에 숫자 정원을 보내면 400이다. 관리자가 종류를 회원 세션이 아닌 것으로 바꾸면 정원을 지운다.
   - 회원 세션 만들기·수정, 관리자 만들기·수정에서 정한다. 세션 응답 `MatchSessionDetail.capacity`·`ManagedMatchSession.capacity`는 회원 세션이 아니면 null이다.
   - 인원은 활성 회원 참여자 수(게스트 포함, 세션 응답 `participants`와 같은 수)다. `isSessionFull`이 정원 이상이면 찬 것으로 본다.
   - 꽉 차면 참여자 추가(본인·대리)와 게스트 추가가 409 `SESSION_FULL_MESSAGE`("정원이 찼어요.")다. 이미 참여자면 그대로 200(멱등)이다.

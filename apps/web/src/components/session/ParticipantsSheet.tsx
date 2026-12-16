@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ADMIN_ISSUED_PASSWORD } from "@pkpkdupr/shared/auth";
 import type { MatchSessionParticipant } from "@pkpkdupr/shared/match";
-import { SESSION_FULL_MESSAGE } from "@pkpkdupr/shared/session";
+import {
+  formatParticipantCount,
+  SESSION_FULL_MESSAGE,
+} from "@pkpkdupr/shared/session";
 import BottomSheet from "@/components/BottomSheet";
 import { PkButton, buttonPressClassName, rowPressClassName } from "@/components/ui/Button";
 import { CheckMark } from "@/components/ui/CheckMark";
@@ -369,7 +372,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
       <BottomSheet.Header className="flex flex-col gap-3">
         <SheetTitle
           title="참여자 수정"
-          sub={`${session.name} · ${selectedIds.size}${session.capacity != null ? `/${session.capacity}` : ""}명`}
+          sub={`${session.name} · ${formatParticipantCount(selectedIds.size, session.capacity)}명`}
         />
         <SearchField
           aria-label="아이디 검색"

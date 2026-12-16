@@ -290,22 +290,12 @@ describe("회원 세션 정원과 회원 세션 수정", () => {
       expect(deleteUser).toHaveBeenCalledWith("auth-guest");
     });
 
-    it("세션 응답에 정원을 싣고, 회원 세션이 아니면 null이다", async () => {
+    it("세션 응답에 정원을 싣는다", async () => {
       stored = makeSession({ capacity: 8, participantIds: [members[0].id] });
       const detail = await request(app)
         .get("/api/match-sessions/Scustom1")
         .set("Authorization", "Bearer token");
       expect(detail.body).toMatchObject({ capacity: 8, participants: [{}] });
-
-      vi.spyOn(
-        MatchRepository.prototype,
-        "findTournamentPlacements",
-      ).mockResolvedValue(new Map());
-      stored = makeSession({ kind: "tournament", capacity: 8 });
-      const tournament = await request(app)
-        .get("/api/match-sessions/Scustom1")
-        .set("Authorization", "Bearer token");
-      expect(tournament.body.capacity).toBeNull();
     });
   });
 

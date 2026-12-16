@@ -9,6 +9,7 @@ import {
   formatSessionParticipantsLabel,
   increaseSessionCapacity,
 } from "@/components/session/sessionCapacity";
+import { buildSessionUpdateRequest } from "@/components/session/sessionEdit";
 
 const isDisabled = (markup: string, label: string) =>
   new RegExp(`<button[^>]*aria-label="${label}"[^>]*disabled=""`).test(markup);
@@ -86,5 +87,49 @@ describe("블루 카드 정원 표시", () => {
     );
     expect(joined).toContain("참여 중");
     expect(joined).not.toContain("정원 마감");
+  });
+});
+
+describe("세션 수정 요청", () => {
+  const session = {
+    name: "번개",
+    location: "탄천",
+    dateKey: "2026-12-20",
+    startTime: "19:00",
+    endTime: "21:00",
+    capacity: null,
+  };
+  const values = {
+    name: "번개",
+    location: "탄천",
+    dateKey: "2026-12-20",
+    timeRange: { startTime: "19:00", endTime: "21:00" },
+    capacity: null,
+  };
+
+  it("바뀐 항목만 보내고 시각은 시작·종료를 함께 보낸다", () => {
+    expect(buildSessionUpdateRequest(session, values)).toEqual({});
+    expect(
+      buildSessionUpdateRequest(session, {
+        ...values,
+        name: "저녁 번개",
+        timeRange: { startTime: "19:00", endTime: "22:00" },
+        capacity: 8,
+      }),
+    ).toEqual({
+      name: "저녁 번개",
+      startTime: "19:00",
+      endTime: "22:00",
+      capacity: 8,
+    });
+  });
+
+  it("시각 없는 세션을 시각 없이 고치면 시각을 보내지 않는다", () => {
+    expect(
+      buildSessionUpdateRequest(
+        { ...session, startTime: null, endTime: null },
+        { ...values, timeRange: null, location: "야탑" },
+      ),
+    ).toEqual({ location: "야탑" });
   });
 });

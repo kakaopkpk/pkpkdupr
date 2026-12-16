@@ -686,46 +686,6 @@ const findRecentDuplicateRecordedMatchId = async (
  * 세션 참여자를 넣는다. 이미 있는 참여자는 그대로 두고, 새로 들어간 참여자가 있을 때만 세션 updated_at을 올린다.
  * 경기 저장과 같은 트랜잭션에서 부르면 저장이 실패할 때 참여자도 남지 않는다. 새로 들어갔으면 true
  */
-const insertSessionParticipants = async (
-  executor: SqlExecutor,
-  sessionId: string,
-  playerIds: string[],
-  nowSeconds: number,
-): Promise<boolean> => {
-  const uniquePlayerIds = [...new Set(playerIds)];
-  if (uniquePlayerIds.length === 0) {
-    return false;
-  }
-  const inserted = await executor.execute({
-    sql: `
-      INSERT INTO match_session_participants (
-        id,
-        session_id,
-        player_id,
-        created_at
-      )
-      VALUES ${uniquePlayerIds
-        .map((_, index) => `(${placeholders(4, index * 4 + 1)})`)
-        .join(", ")}
-      ON CONFLICT DO NOTHING
-    `,
-    args: uniquePlayerIds.flatMap((playerId) => [
-      `${sessionId}-${playerId}`,
-      sessionId,
-      playerId,
-      nowSeconds,
-    ]),
-  });
-  if (inserted.rowsAffected === 0) {
-    return false;
-  }
-  await executor.execute({
-    sql: "UPDATE match_sessions SET updated_at = $1 WHERE id = $2",
-    args: [nowSeconds, sessionId],
-  });
-  return true;
-};
-
 /**
  * 세션($2)에 자리가 있으면 참인 SQL 조건. 정원이 없거나, 지금 참여자 수(활성 회원, 게스트 포함)가 정원보다 적을 때다.
  * 세션 상세 participants(활성 회원만)와 같은 수를 센다. 세션이 없으면 거짓이다
@@ -745,6 +705,55 @@ const SESSION_HAS_ROOM_SQL = `
       )
   )
 `;
+
+const insertSessionParticipants = async (
+  executor: SqlExecutor,
+  sessionId: string,
+  playerIds: string[],
+  nowSeconds: number,
+  /** true면 회원 세션 정원 안에서만 넣는다(SESSION_HAS_ROOM_SQL 조건부 insert). 한 명씩만 받는다 */
+  { requireRoom = false }: { requireRoom?: boolean } = {},
+): Promise<boolean> => {
+  const uniquePlayerIds = [...new Set(playerIds)];
+  if (uniquePlayerIds.length === 0) {
+    return false;
+  }
+  if (requireRoom && uniquePlayerIds.length !== 1) {
+    throw new Error("정원 안 참여자 추가는 한 명씩만 한다.");
+  }
+  const inserted = await executor.execute({
+    sql: `
+      INSERT INTO match_session_participants (
+        id,
+        session_id,
+        player_id,
+        created_at
+      )
+      ${
+        requireRoom
+          ? `SELECT $1, $2, $3, $4 WHERE ${SESSION_HAS_ROOM_SQL}`
+          : `VALUES ${uniquePlayerIds
+              .map((_, index) => `(${placeholders(4, index * 4 + 1)})`)
+              .join(", ")}`
+      }
+      ON CONFLICT DO NOTHING
+    `,
+    args: uniquePlayerIds.flatMap((playerId) => [
+      `${sessionId}-${playerId}`,
+      sessionId,
+      playerId,
+      nowSeconds,
+    ]),
+  });
+  if (inserted.rowsAffected === 0) {
+    return false;
+  }
+  await executor.execute({
+    sql: "UPDATE match_sessions SET updated_at = $1 WHERE id = $2",
+    args: [nowSeconds, sessionId],
+  });
+  return true;
+};
 
 const getTeamPlayerIds = (teams: Team[]) =>
   teams.flatMap((team) => team.players.map((player) => player.id));
@@ -889,7 +898,7 @@ export class MatchRepository {
       completedAt,
       lastRecommendedStart: toLastRecommendedStart(stored),
       ...toSessionPlacementState(stored),
-      capacity: kind === "custom" ? (stored.capacity ?? null) : null,
+      capacity: stored.capacity ?? null,
       createdAt: toDate(stored.createdAt),
       updatedAt: toDate(stored.updatedAt),
     };
@@ -1013,23 +1022,14 @@ export class MatchRepository {
     if (!isEntityId(sessionId, "session")) {
       throw new Error("유효한 세션 ID가 필요합니다.");
     }
-    const nowSeconds = toUnixTimestampSeconds(new Date());
-    const inserted = await this.client.execute({
-      sql: `
-        INSERT INTO match_session_participants (id, session_id, player_id, created_at)
-        SELECT $1, $2, $3, $4
-        WHERE ${SESSION_HAS_ROOM_SQL}
-        ON CONFLICT DO NOTHING
-      `,
-      args: [`${sessionId}-${playerId}`, sessionId, playerId, nowSeconds],
-    });
-    if (inserted.rowsAffected > 0) {
-      await this.client.execute({
-        sql: "UPDATE match_sessions SET updated_at = $1 WHERE id = $2",
-        args: [nowSeconds, sessionId],
-      });
-      return "added";
-    }
+    const added = await insertSessionParticipants(
+      this.client,
+      sessionId,
+      [playerId],
+      toUnixTimestampSeconds(new Date()),
+      { requireRoom: true },
+    );
+    if (added) return "added";
     const existing = await this.client.execute({
       sql: "SELECT 1 FROM match_session_participants WHERE session_id = $1 AND player_id = $2",
       args: [sessionId, playerId],
@@ -1056,26 +1056,16 @@ export class MatchRepository {
     const now = toUnixTimestampSeconds(new Date());
     try {
       const created = await new PlayerRepository(transaction.db).create(guest);
-      const inserted = await transaction.execute({
-        sql: `
-          INSERT INTO match_session_participants (
-            id,
-            session_id,
-            player_id,
-            created_at
-          )
-          SELECT $1, $2, $3, $4
-          WHERE ${SESSION_HAS_ROOM_SQL}
-        `,
-        args: [`${sessionId}-${created.id}`, sessionId, created.id, now],
-      });
-      if (inserted.rowsAffected === 0) {
+      const added = await insertSessionParticipants(
+        transaction,
+        sessionId,
+        [created.id],
+        now,
+        { requireRoom: true },
+      );
+      if (!added) {
         throw new SessionFullError();
       }
-      await transaction.execute({
-        sql: "UPDATE match_sessions SET updated_at = $1 WHERE id = $2",
-        args: [now, sessionId],
-      });
       await transaction.commit();
       committed = true;
       return created;
@@ -3076,7 +3066,7 @@ export class MatchRepository {
             UPDATE match_sessions
             SET kind = 'regular', regular_date_key = $2, auto_created = false,
                 "date" = $3, start_time = NULL, end_time = NULL, completed_at = NULL,
-                updated_at = $4
+                capacity = NULL, updated_at = $4
             WHERE id = $1
           `,
           args: [
@@ -3108,7 +3098,8 @@ export class MatchRepository {
         });
       } else {
         await transaction.execute({
-          sql: "UPDATE match_sessions SET kind = $2, completed_at = NULL, updated_at = $3 WHERE id = $1",
+          // 정원은 회원 세션만 가진다(match_sessions_capacity_custom_check)
+          sql: "UPDATE match_sessions SET kind = $2, completed_at = NULL, capacity = CASE WHEN $2 = 'custom' THEN capacity ELSE NULL END, updated_at = $3 WHERE id = $1",
           args: [sessionId, kind, updatedAt],
         });
       }
@@ -3130,8 +3121,8 @@ export class MatchRepository {
           "placements_overridden",
           data.placementMethod === undefined ? undefined : false,
         ],
-        // 정원은 회원 세션만 가진다. 다른 종류로 바꾸면 지운다
-        ["capacity", kind === "custom" ? data.capacity : null],
+        // 정원은 회원 세션만 가진다. 다른 종류로 바꾸면 위 UPDATE가 이미 지웠다
+        ["capacity", kind === "custom" ? data.capacity : undefined],
       ];
       const columns = values.filter(([, value]) => value !== undefined);
       if (columns.length) {

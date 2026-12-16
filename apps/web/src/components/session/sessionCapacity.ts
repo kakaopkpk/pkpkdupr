@@ -1,4 +1,5 @@
 import {
+  formatParticipantCount,
   MATCH_SESSION_CAPACITY_MAX,
   MATCH_SESSION_CAPACITY_MIN,
 } from "@pkpkdupr/shared/session";
@@ -22,4 +23,4 @@ export const formatSessionParticipantsLabel = (
   session: Pick<MatchSessionDetailInfo, "participants" | "capacity">,
   isLive: boolean,
 ) =>
-  `${session.participants.length}${session.capacity != null ? `/${session.capacity}` : ""}명 참여${isLive ? "" : " 예정"}`;
+  `${formatParticipantCount(session.participants.length, session.capacity)}명 참여${isLive ? "" : " 예정"}`;

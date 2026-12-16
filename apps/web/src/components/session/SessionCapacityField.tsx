@@ -3,6 +3,7 @@ import { MATCH_SESSION_CAPACITY_MAX } from "@pkpkdupr/shared/session";
 import { buttonPressClassName } from "@/components/ui/Button";
 import { MinusIcon, PlusIcon } from "@/components/ui/Icons";
 import { cx } from "@/components/ui/cx";
+import { FieldLabel } from "./SessionSchedulePicker";
 import {
   decreaseSessionCapacity,
   increaseSessionCapacity,
@@ -41,9 +42,7 @@ export const SessionCapacityField: React.FC<{
   const labelId = useId();
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
-      <span id={labelId} className="text-pk-13 font-bold text-pk-sub">
-        정원
-      </span>
+      <FieldLabel id={labelId} label="정원" />
       <div className="flex h-[52px] items-center gap-2 rounded-pk-sm bg-pk-bg pr-1.5 pl-4">
         <span
           aria-live="polite"

@@ -14,8 +14,6 @@ import {
   isValidKstDateKey,
   kstDateKeyTimeToDate,
   kstDateKeyToDate,
-  MATCH_SESSION_LOCATION_MAX_LENGTH,
-  MATCH_SESSION_NAME_MAX_LENGTH,
   REGULAR_SESSION_WEEKDAYS,
   toKstDateKey,
   type AdminAddRegularSessionSkipRequest,
@@ -64,9 +62,8 @@ import {
   assertCapacityForKind,
   MatchSessionRequestError,
   parseCreateMatchSessionRequest,
-  parseSessionCapacity,
+  parseSessionUpdateFields,
   requireMatchSessionDetail,
-  requireMatchSessionText,
   resolveSessionScheduleUpdate,
   sendMatchSessionFailure,
 } from "../../http/matchSessionRequests";
@@ -202,22 +199,7 @@ adminMatchSessionsRouter.patch(
         throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
       }
       const body = (req.body ?? {}) as AdminUpdateMatchSessionRequest;
-      const name =
-        body.name === undefined
-          ? undefined
-          : requireMatchSessionText(
-              body.name,
-              "이름",
-              MATCH_SESSION_NAME_MAX_LENGTH,
-            );
-      const location =
-        body.location === undefined
-          ? undefined
-          : requireMatchSessionText(
-              body.location,
-              "장소",
-              MATCH_SESSION_LOCATION_MAX_LENGTH,
-            );
+      const { name, location, capacity } = parseSessionUpdateFields(body);
       if (body.kind !== undefined && !isMatchSessionKind(body.kind)) {
         throw new MatchSessionRequestError(
           "세션 종류는 regular, custom, tournament 중 하나여야 합니다.",
@@ -230,8 +212,6 @@ adminMatchSessionsRouter.patch(
       ) {
         throw new MatchSessionRequestError(PLACEMENT_METHOD_INVALID_MESSAGE, 400);
       }
-
-      const capacity = parseSessionCapacity(body.capacity);
 
       const now = new Date();
       const session = await matchRepository.findSessionById(sessionId);

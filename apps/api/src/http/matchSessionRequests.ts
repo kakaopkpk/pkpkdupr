@@ -80,6 +80,30 @@ export const parseSessionCapacity = (
   return value;
 };
 
+/**
+ * 세션 수정 요청(관리자·회원)의 이름·장소·정원을 검사한다. 생략한 필드는 undefined로 그대로 둔다.
+ * 날짜·시각은 resolveSessionScheduleUpdate가 맡는다
+ */
+export const parseSessionUpdateFields = (body: {
+  name?: unknown;
+  location?: unknown;
+  capacity?: unknown;
+}) => ({
+  name:
+    body.name === undefined
+      ? undefined
+      : requireMatchSessionText(body.name, "이름", MATCH_SESSION_NAME_MAX_LENGTH),
+  location:
+    body.location === undefined
+      ? undefined
+      : requireMatchSessionText(
+          body.location,
+          "장소",
+          MATCH_SESSION_LOCATION_MAX_LENGTH,
+        ),
+  capacity: parseSessionCapacity(body.capacity),
+});
+
 /** 정원은 회원 세션만 가진다. 다른 종류에 숫자 정원을 보내면 400 */
 export const assertCapacityForKind = (
   capacity: number | null | undefined,

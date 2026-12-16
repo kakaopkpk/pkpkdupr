@@ -50,6 +50,12 @@ export const isValidSessionCapacity = (value: unknown): value is number =>
   value >= MATCH_SESSION_CAPACITY_MIN &&
   value <= MATCH_SESSION_CAPACITY_MAX;
 
+/** 참여 인원 표기. 정원이 있으면 "5/8", 없으면 "5"(뒤에 "명"·"명 참여"를 붙여 쓴다) */
+export const formatParticipantCount = (
+  count: number,
+  capacity: number | null,
+): string => (capacity != null ? `${count}/${capacity}` : `${count}`);
+
 /** 정원이 있고 참여자 수가 정원 이상이면 true. 정원보다 많은 참여자(정원 예외 경로·정원을 줄인 경우)도 찬 것이다 */
 export const isSessionFull = (session: {
   capacity: number | null;
