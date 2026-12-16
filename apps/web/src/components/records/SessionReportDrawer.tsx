@@ -25,7 +25,6 @@ import SessionRatingChangesScreen from "@/components/records/SessionRatingChange
 import SessionReportShareSheet, {
   SessionShareHeaderButton,
 } from "@/components/records/SessionReportShareSheet";
-import { SessionEditHeaderButton } from "@/components/session/SessionEditHeaderButton";
 import {
   LiveSessionHighlightCard,
   SessionPlayerRatingRow,
@@ -44,6 +43,9 @@ import { TournamentBracketSection } from "@/components/tournament/TournamentBrac
 import { TournamentRankCard } from "@/components/tournament/TournamentRankCard";
 import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { Card } from "@/components/ui/Card";
+import { HeaderIconButton } from "@/components/ui/Headers";
+import { EditIcon } from "@/components/ui/Icons";
+import { LinkCopyHeaderButton } from "@/components/ui/LinkCopyHeaderButton";
 import { MatchRow } from "@/components/ui/MatchRow";
 import { PreviewSection, Section } from "@/components/ui/Section";
 import {
@@ -78,6 +80,7 @@ import {
   type MatchSessionReportInfo,
   RequestError,
 } from "@/lib/rankings";
+import { getSessionLinkCopyText, getSessionLinkUrl } from "@/lib/sessionLink";
 import { fetchSessionPraise } from "@/lib/sessionPraise";
 import {
   buildMyRecordShareTarget,
@@ -570,22 +573,27 @@ export default function SessionReportDrawer({
         title="세션"
         onBack={close}
         headerRight={
-          editableSession || summaryShareTarget ? (
-            // 순서는 [편집][공유]다. 지금은 둘이 함께 보이는 때가 없다(편집은 끝나기 전, 공유는 끝난 뒤)
-            <div className="flex items-center">
+          loadState.kind === "ready" ? (
+            // 순서는 [편집][링크][리포트 공유]다. 편집은 끝나기 전, 리포트 공유는 끝난 뒤라 함께 최대 둘이다
+            <>
               {editableSession ? (
-                <SessionEditHeaderButton
+                <HeaderIconButton
+                  label="세션 수정"
                   onPress={() =>
                     openCreateSession({ editSession: editableSession })
                   }
-                />
+                >
+                  <EditIcon size={22} />
+                </HeaderIconButton>
               ) : null}
+              <LinkCopyHeaderButton
+                {...getSessionLinkCopyText(loadState.isEnded)}
+                url={getSessionLinkUrl(sessionId)}
+              />
               {summaryShareTarget ? (
-                <SessionShareHeaderButton
-                  onPress={() => setIsShareOpen(true)}
-                />
+                <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />
               ) : null}
-            </div>
+            </>
           ) : null
         }
         onExited={handleExited}

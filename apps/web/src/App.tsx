@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import AuthLoadingScreen from "./components/AuthLoadingScreen";
 import BottomNav from "./components/BottomNav";
 import OfflineBanner from "./components/OfflineBanner";
@@ -13,6 +13,34 @@ import {
 } from "./lib/keyboardViewport";
 import ForceChangePassword from "./pages/ForceChangePassword";
 import Login from "./pages/Login";
+import { OPEN_RULES_GUIDE_STATE, RULES_GUIDE_PATH } from "./lib/rulesGuideLink";
+import { SESSION_LINK_PATH, toOpenSessionState } from "./lib/sessionLink";
+
+// 규칙 안내 그림·사진은 로그인 화면 번들에 넣지 않고 링크로 들어올 때 받는다
+const PublicRulesGuide = lazy(() => import("./pages/PublicRulesGuide"));
+
+const publicRulesGuideRoute = (
+  <Route
+    path={RULES_GUIDE_PATH}
+    element={
+      <Suspense fallback={null}>
+        <PublicRulesGuide />
+      </Suspense>
+    }
+  />
+);
+
+/** 로그인한 회원이 세션 링크로 들어오면 /로 바꾸며 표시를 넘겨 셸이 지금 탭(홈) 위에 세션 상세를 연다 */
+const OpenSessionLink = () => {
+  const { sessionId } = useParams();
+  return (
+    <Navigate
+      to="/"
+      replace
+      state={sessionId ? toOpenSessionState(sessionId) : undefined}
+    />
+  );
+};
 
 const KEYBOARD_INPUT_TYPES = new Set([
   "text",
@@ -62,6 +90,8 @@ const isKeyboardInputElement = (
 function AppRoutes() {
   const { status } = useAuth();
 
+  // 규칙 안내 링크(/rules)도 인증 확인을 기다린다. 확인이 길어지는 건 저장된 세션이 있는(회원) 경우라,
+  // 공개 화면을 먼저 보이면 읽던 중에 앱 안 안내로 바뀐다. 세션 없는 첫 방문은 바로 signedOut이다
   if (status === "loading") {
     return <AuthLoadingScreen />;
   }
@@ -69,6 +99,9 @@ function AppRoutes() {
   if (status === "signedOut") {
     return (
       <Routes>
+        {publicRulesGuideRoute}
+        {/* 세션 링크는 주소를 둔 채 로그인을 보이고, 로그인하면 같은 주소에서 세션 상세로 이어 간다 */}
+        <Route path={SESSION_LINK_PATH} element={<Login />} />
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -78,6 +111,8 @@ function AppRoutes() {
   if (status === "mustChangePassword") {
     return (
       <Routes>
+        {publicRulesGuideRoute}
+        <Route path={SESSION_LINK_PATH} element={<ForceChangePassword />} />
         <Route
           path="/force-change-password"
           element={<ForceChangePassword />}
@@ -93,6 +128,12 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<BottomNav />} />
+      {/* 로그인한 회원은 앱 안 규칙 안내로 열어 본 장·완독(업적 모범생)을 남긴다 */}
+      <Route
+        path={RULES_GUIDE_PATH}
+        element={<Navigate to="/" replace state={OPEN_RULES_GUIDE_STATE} />}
+      />
+      <Route path={SESSION_LINK_PATH} element={<OpenSessionLink />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

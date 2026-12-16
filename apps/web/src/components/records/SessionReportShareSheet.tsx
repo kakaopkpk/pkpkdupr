@@ -2,11 +2,11 @@ import React, { useEffect, useState } from "react";
 import BottomSheet from "@/components/BottomSheet";
 import SkeletonBlock from "@/components/SkeletonBlock";
 import { FooterError } from "@/components/record/RecordMatchParts";
-import { buttonPressClassName, PkButton } from "@/components/ui/Button";
+import { PkButton } from "@/components/ui/Button";
 import { ShareIcon } from "@/components/ui/Icons";
+import { HeaderIconButton } from "@/components/ui/Headers";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SheetTitle } from "@/components/ui/SheetTitle";
-import { cx } from "@/components/ui/cx";
 import { GLOBAL_LAYER } from "@/context/AppNavigationContext";
 import { useSessionReportShare } from "@/hooks/useSessionReportShare";
 import type {
@@ -27,17 +27,9 @@ const PREVIEW_LABEL: Record<SessionReportShareKind, string> = {
 
 /** 끝난 세션 상세 머리 오른쪽 위 공유 아이콘 버튼 */
 export const SessionShareHeaderButton: React.FC<{ onPress: () => void }> = ({ onPress }) => (
-  <button
-    type="button"
-    aria-label="세션 리포트 공유"
-    onClick={onPress}
-    className={cx(
-      "flex size-11 shrink-0 items-center justify-center rounded-full text-pk-ink",
-      buttonPressClassName,
-    )}
-  >
+  <HeaderIconButton label="세션 리포트 공유" onPress={onPress}>
     <ShareIcon size={22} />
-  </button>
+  </HeaderIconButton>
 );
 
 /** 만들어 둔 PNG 파일을 미리보기 주소로 바꾼다. 파일이 바뀌거나 없어지면 주소를 푼다 */
