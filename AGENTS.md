@@ -69,6 +69,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 ## Web 규칙
 
 - 전역 라우트는 `/`, `/login`, `/force-change-password`(첫 로그인·비밀번호 초기화 직후 비밀번호 변경 강제)입니다. 인증 상태(`AuthContext`의 `status`)에 따라 접근 가능한 라우트가 정해집니다.
+  - 예외로 `/rules`(피클볼 기본 규칙 안내 공유 링크)는 인증 상태와 상관없이 열립니다. 로그인 회원은 `/`로 바꿔 앱 안 안내 화면을 열고, 로그인하지 않았거나 비밀번호 변경 강제 상태면 로그인 없이 보는 `pages/PublicRulesGuide`를 보입니다.
 - 로그인은 Supabase Auth 아이디·비밀번호(`toInternalEmail(아이디)`로 `signInWithPassword`)이며, API 호출은 `lib/api.ts`의 `apiFetch`로 해서 access token을 붙입니다. 컴포넌트가 `Authorization` 헤더를 직접 만들지 않습니다.
 - 로그인 뒤의 홈 / 일정 / 랭킹 / 나 4탭(`TabKey` `home`·`schedule`·`ranking`·`me`, 시작 탭 홈)은 `BottomNav.tsx`의 keep-alive 탭 셸이 소유합니다. 탭 상태와 URL 라우트를 무분별하게 중복하지 않습니다. 회원 탭은 없고 회원 찾기는 랭킹 목록이 맡습니다.
 - 하단 바는 유리 알약 4탭과 원형 + 버튼이며, + 메뉴는 경기 기록·세션 만들기만 엽니다(설정·로그아웃은 나 탭의 설정에서).

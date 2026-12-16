@@ -4,6 +4,7 @@
 
 - 일반 사용자용 웹 앱입니다.
 - 엔트리 라우트는 `/`, `/login`, `/force-change-password`(첫 로그인·비밀번호 초기화 직후)입니다. `AuthContext`의 `status`(`signedOut`·`mustChangePassword`·`authenticated`)가 열 수 있는 라우트를 정합니다.
+  - 예외로 규칙 안내 공유 링크 `/rules`(`lib/rulesGuideLink`의 `RULES_GUIDE_PATH`)는 모든 상태에서 열립니다. 로그인 회원은 `/`로 바꾸며 `OPEN_RULES_GUIDE_STATE`를 넘겨 셸이 표시를 지우고 `openRulesGuide`를 열고, `signedOut`·`mustChangePassword`는 `pages/PublicRulesGuide`(lazy)를 보입니다. `loading` 동안은 다른 경로처럼 로딩 화면이다(공개 화면을 먼저 보이면 회원은 읽던 중에 앱 안 화면으로 바뀜).
 - `/`에서는 `BottomNav`가 내부 state로 홈(`Home`)·일정(`Schedule`)·랭킹(`Ranking`)·나(`Me`) 4탭을 전환합니다. 시작 탭은 홈이고, 한 번 연 탭은 숨겨도 마운트를 유지합니다(keep-alive).
 - 하단 바는 떠 있는 유리 알약 4탭과 66px 원형 + 버튼입니다. + 메뉴(`새로 만들기`)는 `경기 기록`과 `세션 만들기`만 엽니다. 설정(로그아웃 포함)은 나 탭에서 `openSettings()`로 엽니다.
 - 게스트 로그인(`useIsGuest()`, `AuthContext`)
@@ -117,7 +118,7 @@
         - 아무것도 없으면 `EmptyDayCard`: 오늘·앞날은 그 날짜로 `openCreateSession`하는 버튼, 지난 날은 문구만(문구는 `docs/design.md` "일정 달력").
     - `Ranking.tsx`(랭킹)
     - `Me.tsx`(나)
-  - 그 밖의 전역 라우트: `Login.tsx`, `ForceChangePassword.tsx`
+  - 그 밖의 전역 라우트: `Login.tsx`, `ForceChangePassword.tsx`, `PublicRulesGuide.tsx`(로그인 없이 보는 규칙 안내. 카드는 `rules/RulesGuideCarousel`을 같이 쓰고 본 장·완독·API 호출이 없음)
 - `src/components/`
   - `BottomNav.tsx`: 4탭 keep-alive 셸, 하단 바(`BottomDock.tsx`)와 + 메뉴, 전역 화면 래퍼 렌더, 진행 중 경기 미니바·참여 알림 바·세션 완료 바
   - 전역 화면 래퍼
@@ -175,6 +176,8 @@
     - `settings/`: 설정(프로필·계정·피클볼·앱 묶음, 피클볼의 "기본 규칙"은 `openRulesGuide`)·비밀번호 변경·상태메시지 편집·프로필 사진 조정 `AvatarCropScreen`
       - 고른 사진을 끌어 옮기고 핀치로 1~4배, 두 번 탭 2배↔1배, 원 안을 512px JPEG로 잘라 저장. 좌표 계산은 `utils/avatarCrop.ts`
     - `rules/`: 피클볼 기본 규칙 안내 `RulesGuideScreen`(카드 15장 가로 넘기기, 넘기기는 일정 달력과 같은 `hooks/usePanelSwipe`. 트랙 `translate`가 지금 카드를 보이고, 지금 카드는 손가락을 뗄 때만 바뀐다). 모양·그림 규칙은 `docs/design.md` "피클볼 기본 규칙".
+      - 카드 넘기기(상태 `useRulesGuideCarousel`, 카드·위치 점 `RulesGuideCarousel`, 머리 오른쪽 `RulesGuideHeaderRight`·하단 버튼 `RulesGuideActions`)는 앱 안 화면과 `pages/PublicRulesGuide`가 같이 쓴다.
+      - 머리 공유 아이콘 `RulesGuideShareButton`(`ui/Headers`의 `HeaderIconButton`)은 `lib/rulesGuideLink`의 `shareRulesGuideLink`로 `<base>rules` 링크를 공유(`lib/shareImage`의 `tryNativeShare`)하고, 못 하면 복사해 `showToast`로 알린다. 공유 시트를 닫은 것은 알리지 않는다.
       - `BottomNav`가 `lazy`로 처음 열 때 받는다(그림 CSS를 첫 화면 CSS에서 빼려는 것). 홈 카드의 장 수는 이 모듈을 끌어오지 않도록 `lib/rulesGuide`의 `RULES_GUIDE_CARD_COUNT`를 쓴다.
       - 지금 카드가 될 때마다 `markRulesGuideCardSeen`으로 그 장을 본 장으로 남긴다(15장을 다 보면 홈 규칙 안내 카드가 사라짐).
       - 15장을 다 본 채로 닫히면(`isOpen`이 false가 될 때) `lib/rulesGuideCompletion`의 `submitRulesGuideCompletion`으로 `POST /api/me/rules-guide/complete`를 보내고, 처음 남겼으면 `achievements`를 무효화한다(업적 모범생 축하).
@@ -204,7 +207,7 @@
       - 순위가 없으면 순위 줄, `mine`이 없으면 내 줄을 그 위 구분선과 함께 뺀다(세션 상세는 `mine={null}`). 카드 전체가 `onPress` 하나다.
     - 묶기·라운드 이름·내 다음 경기·팀 평균은 `lib/tournament.ts`.
   - `ui/`: 새 디자인 공통 컴포넌트. 새 화면은 여기 것을 먼저 씁니다.
-    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
+    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`·머리 44px 원형 아이콘 버튼 `HeaderIconButton`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
     - `MatchRow.tsx`(`MatchRow`), `PlayerAvatar.tsx`(`PlayerAvatar`·`TeamAvatars`), `Delta.tsx`(`RatingDelta`·`RankChange`), `RankBadge.tsx`, `Badges.tsx`(`LivePill`·`HighlightBadge`), `StatusMessageChip.tsx`, `StateMessage.tsx`(빈 상태 `empty`·불러오기 실패 `error`(항상 "다시 시도") 문구, size `panel` 탭·화면 전체·`inline` 카드·목록·시트 안), `CountUpText.tsx`(카운트업 숫자의 자리 폭을 최종 내용으로 고정), `PraisedAvatarFrame.tsx`(한 세션 칭찬 3개 이상 아바타의 앰버 링·빛·엄지 배지, 세션 상세 칭찬 줄·홈 소식 칭찬 줄. 세션 요약 공유 이미지는 `sessionReportShareImage`가 같은 모양을 canvas로 그린다), `SheenOverlay.tsx`(한 번 지나가는 흰 빛, 부모 `relative`·`overflow-hidden` 필요), `Icons.tsx`, `cx.ts`
       - `MatchRow` 메타 줄은 왼쪽 묶음(로고 → 평점 변화 → 유형 이름, 간격 8px)과 오른쪽 끝 시간(`timeLabel`)이다. "내 경기" 표시는 없다. 보일 것이 하나도 없으면(`timeLabel` `none` 등) 그리지 않는다.
       - `MatchRow`는 특수 매치(`Match.specialMatch`)면 왼쪽 묶음 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음).
@@ -351,7 +354,7 @@
 ## 스타일링 규칙
 
 - CSS 파일 상단에는 `@import "tailwindcss";`를 사용합니다.
-  - 예외로 규칙 안내 그림 움직임 `components/rules/rulesGuide.css`는 Tailwind 없이 `RulesGuideScreen`이 불러오는 일반 CSS입니다(Tailwind를 다시 불러오면 유틸리티가 두 번 들어갑니다).
+  - 예외로 규칙 안내 그림 움직임 `components/rules/rulesGuide.css`는 Tailwind 없이 `RulesGuideCarousel`이 불러오는 일반 CSS입니다(Tailwind를 다시 불러오면 유틸리티가 두 번 들어갑니다).
 - Tailwind v4 기준이라 별도 `tailwind.config.*` 없이 Vite 플러그인으로 동작합니다.
 - 모바일 중심 화면이므로 고정 폭/하단 탭/오버레이가 깨지지 않게 확인합니다.
 - 화면 확대(핀치·더블탭)는 모든 기기에서 막습니다.
