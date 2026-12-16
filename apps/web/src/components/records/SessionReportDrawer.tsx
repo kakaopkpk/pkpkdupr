@@ -38,6 +38,9 @@ import {
   formatSessionDateTimePlace,
   getSessionMetaLabel,
 } from "@/components/session/sessionTimeLabel";
+import { SessionKakaoShareButton } from "@/components/session/SessionKakaoShareButton";
+import { buildSessionKakaoShare } from "@/components/session/sessionKakaoShare";
+import { useSessionJoinOnOpen } from "@/components/session/useSessionJoinOnOpen";
 import { useSessionParticipation } from "@/components/session/useSessionParticipation";
 import { TournamentBracketSection } from "@/components/tournament/TournamentBracketSection";
 import { TournamentRankCard } from "@/components/tournament/TournamentRankCard";
@@ -45,7 +48,6 @@ import { TournamentRatingRiseSection } from "@/components/tournament/TournamentR
 import { Card } from "@/components/ui/Card";
 import { HeaderIconButton } from "@/components/ui/Headers";
 import { EditIcon } from "@/components/ui/Icons";
-import { LinkCopyHeaderButton } from "@/components/ui/LinkCopyHeaderButton";
 import { MatchRow } from "@/components/ui/MatchRow";
 import { PreviewSection, Section } from "@/components/ui/Section";
 import {
@@ -80,7 +82,6 @@ import {
   type MatchSessionReportInfo,
   RequestError,
 } from "@/lib/rankings";
-import { getSessionLinkCopyText, getSessionLinkUrl } from "@/lib/sessionLink";
 import { fetchSessionPraise } from "@/lib/sessionPraise";
 import {
   buildMyRecordShareTarget,
@@ -141,6 +142,8 @@ const fetchEndedSessionReport = async (sessionId: string) => {
 
 export interface SessionReportDrawerProps {
   sessionId: string;
+  /** 세션 링크 `?join=1`(카카오톡 초대 카드의 "참여하기")로 열었으면 true. 처음 세션을 받은 뒤 본인을 참여시킨다 */
+  joinOnOpen?: boolean;
   /** 열어 달라는 요청. false가 되면 닫히는 움직임 뒤 onExited를 부른다 */
   isOpen: boolean;
   tabKey: TabKey;
@@ -158,11 +161,13 @@ export interface SessionReportDrawerProps {
  * - 끝난 일반 세션: 일정 탭 지난 세션 카드(누를 수 없음) → 리포트 → "경기".
  *   리포트가 없으면(완료 경기 없이 끝남) 버튼 없는 블루 카드
  * 끝난 세션 머리 카드에는 내 기록을 넣지 않는다. 내 기록은 리포트의 내 평점 카드에만 있다.
+ * 머리 오른쪽 카카오톡 공유 아이콘은 끝나기 전이면 초대 카드, 끝났으면 결과 카드를 바로 보낸다.
  * 리포트가 있는 끝난 세션은 화면 머리 오른쪽 위 공유 아이콘으로 리포트 공유 시트(세션 요약·내 기록 이미지)를 연다.
  * 리포트 카드는 데이터가 있는 것만 보인다.
  */
 export default function SessionReportDrawer({
   sessionId,
+  joinOnOpen = false,
   isOpen: isRequested,
   tabKey,
   depthId,
@@ -322,6 +327,13 @@ export default function SessionReportDrawer({
   const openParticipants = useCallback(() => setIsParticipantsOpen(true), []);
   const closeParticipants = useCallback(() => setIsParticipantsOpen(false), []);
   const closeShare = useCallback(() => setIsShareOpen(false), []);
+
+  useSessionJoinOnOpen({
+    enabled: joinOnOpen,
+    session: readySession,
+    isEnded: isLoadedEnded,
+    playerId,
+  });
 
   const participation = useSessionParticipation({
     playerId,
@@ -574,7 +586,7 @@ export default function SessionReportDrawer({
         onBack={close}
         headerRight={
           loadState.kind === "ready" ? (
-            // 순서는 [편집][링크][리포트 공유]다. 편집은 끝나기 전, 리포트 공유는 끝난 뒤라 함께 최대 둘이다
+            // 순서는 [편집][카카오톡 공유][리포트 공유]다. 편집은 끝나기 전, 리포트 공유는 끝난 뒤라 함께 최대 둘이다
             <>
               {editableSession ? (
                 <HeaderIconButton
@@ -586,9 +598,16 @@ export default function SessionReportDrawer({
                   <EditIcon size={22} />
                 </HeaderIconButton>
               ) : null}
-              <LinkCopyHeaderButton
-                {...getSessionLinkCopyText(loadState.isEnded)}
-                url={getSessionLinkUrl(sessionId)}
+              <SessionKakaoShareButton
+                isEnded={loadState.isEnded}
+                getRequest={() =>
+                  buildSessionKakaoShare(
+                    loadState.session,
+                    loadState.isEnded
+                      ? { isEnded: true, counts: loadState.report?.session ?? null }
+                      : { isEnded: false },
+                  )
+                }
               />
               {summaryShareTarget ? (
                 <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />

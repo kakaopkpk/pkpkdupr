@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import AuthLoadingScreen from "./components/AuthLoadingScreen";
 import BottomNav from "./components/BottomNav";
 import OfflineBanner from "./components/OfflineBanner";
@@ -14,7 +14,11 @@ import {
 import ForceChangePassword from "./pages/ForceChangePassword";
 import Login from "./pages/Login";
 import { OPEN_RULES_GUIDE_STATE, RULES_GUIDE_PATH } from "./lib/rulesGuideLink";
-import { SESSION_LINK_PATH, toOpenSessionState } from "./lib/sessionLink";
+import {
+  isSessionJoinSearch,
+  SESSION_LINK_PATH,
+  toOpenSessionState,
+} from "./lib/sessionLink";
 
 // 규칙 안내 그림·사진은 로그인 화면 번들에 넣지 않고 링크로 들어올 때 받는다
 const PublicRulesGuide = lazy(() => import("./pages/PublicRulesGuide"));
@@ -30,14 +34,22 @@ const publicRulesGuideRoute = (
   />
 );
 
-/** 로그인한 회원이 세션 링크로 들어오면 /로 바꾸며 표시를 넘겨 셸이 지금 탭(홈) 위에 세션 상세를 연다 */
+/**
+ * 로그인한 회원이 세션 링크로 들어오면 /로 바꾸며 표시를 넘겨 셸이 지금 탭(홈) 위에 세션 상세를 연다.
+ * 참여 표시(`?join=1`)는 state로만 넘기고 주소에서는 지운다(새로고침·뒤로가기로 다시 참여하지 않게)
+ */
 const OpenSessionLink = () => {
   const { sessionId } = useParams();
+  const { search } = useLocation();
   return (
     <Navigate
       to="/"
       replace
-      state={sessionId ? toOpenSessionState(sessionId) : undefined}
+      state={
+        sessionId
+          ? toOpenSessionState(sessionId, isSessionJoinSearch(search))
+          : undefined
+      }
     />
   );
 };

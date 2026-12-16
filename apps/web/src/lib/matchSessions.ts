@@ -19,6 +19,7 @@ import type {
   SpecialMatchPreviewResponse,
 } from "@pkpkdupr/shared/specialMatch";
 import { apiFetch } from "@/lib/api";
+import { RequestError } from "@/lib/rankings";
 import type { MatchInfo } from "@/types/match";
 
 /** JSON 응답 형태(날짜는 문자열) */
@@ -57,7 +58,8 @@ const requestJson = async <T>(
     const errorData = (await res.json().catch(() => ({}))) as {
       error?: string;
     };
-    throw new Error(errorData.error || fallbackMessage);
+    // 상태 코드로 구분하는 호출부(세션 링크 자동 참여의 409·403)가 있어 RequestError로 던진다. 메시지는 그대로다
+    throw new RequestError(errorData.error || fallbackMessage, res.status);
   }
 
   return (await res.json().catch(() => null)) as T;

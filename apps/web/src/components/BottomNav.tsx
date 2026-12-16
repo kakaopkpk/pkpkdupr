@@ -96,7 +96,7 @@ import {
 } from "@/lib/matchSessions";
 import { setRulesGuidePlayerId } from "@/lib/rulesGuide";
 import { isOpenRulesGuideState } from "@/lib/rulesGuideLink";
-import { getOpenSessionIdFromState } from "@/lib/sessionLink";
+import { getOpenSessionFromState } from "@/lib/sessionLink";
 import { syncRulesGuideCompletion } from "@/lib/rulesGuideCompletion";
 import { useDimmedThemeColor } from "@/lib/themeColor";
 import Home from "@/pages/Home";
@@ -202,7 +202,12 @@ type GlobalScreenRoute =
       playerId: string;
       initialCategory?: MatchTopLevelType;
     }
-  | { kind: "session-report"; sessionId: string }
+  | {
+      kind: "session-report";
+      sessionId: string;
+      /** 세션 링크 `?join=1`로 열었으면 true. 열면서 본인을 참여시킨다(같은 화면 판정에는 쓰지 않음) */
+      join?: boolean;
+    }
   | ({ kind: "achievements" } & AchievementsScreenRequest)
   | { kind: "rules-guide" };
 
@@ -782,8 +787,12 @@ const BottomNavShell: React.FC = () => {
   );
 
   const openSessionReport = useCallback(
-    (sessionId: string) =>
-      openGlobalScreen({ kind: "session-report", sessionId }),
+    (sessionId: string, options?: { join?: boolean }) =>
+      openGlobalScreen({
+        kind: "session-report",
+        sessionId,
+        ...(options?.join ? { join: true } : {}),
+      }),
     [openGlobalScreen],
   );
 
@@ -831,7 +840,7 @@ const BottomNavShell: React.FC = () => {
 
   // 진입 딥링크는 처음 한 번만 연다.
   // ?matchId=는 아래에 matchId 없는 히스토리를 남기고 경기 상세를 연다. 그래서 뒤로가기로 닫으면 주소에서 matchId가 빠지고 드로어가 다시 열리지 않는다.
-  // 로그인한 회원이 규칙 안내 링크(/rules)·세션 링크(/sessions/<id>)로 들어오면 App이 /로 바꾸며 표시를 넘긴다. 표시를 지운 뒤 열어 새로고침해도 다시 열리지 않는다
+  // 로그인한 회원이 규칙 안내 링크(/rules)·세션 링크(/sessions/<id>, 참여 표시 ?join=1 포함)로 들어오면 App이 /로 바꾸며 표시를 넘긴다. 표시를 지운 뒤 열어 새로고침해도 다시 열리거나 참여하지 않는다
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
@@ -853,10 +862,10 @@ const BottomNavShell: React.FC = () => {
       openRulesGuide();
       return;
     }
-    const sessionId = getOpenSessionIdFromState(location.state);
-    if (sessionId) {
+    const openSession = getOpenSessionFromState(location.state);
+    if (openSession) {
       navigate(".", { replace: true, state: null });
-      openSessionReport(sessionId);
+      openSessionReport(openSession.sessionId, { join: openSession.join });
     }
   }, [location.state, navigate, openMatchDetail, openRulesGuide, openSessionReport]);
 
@@ -1585,6 +1594,7 @@ const BottomNavShell: React.FC = () => {
                     <SessionReportDrawer
                       key={screen.id}
                       sessionId={screen.route.sessionId}
+                      joinOnOpen={screen.route.join === true}
                       {...screenProps}
                     />
                   );

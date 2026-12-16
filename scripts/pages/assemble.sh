@@ -4,6 +4,7 @@
 # PAGES_SITE_ORIGIN은 링크 미리보기(og:url·og:image) 절대 주소의 origin이다. pages.yml이 저장소 owner로 만든다.
 # VITE_API_BASE_URL·VITE_SUPABASE_URL·VITE_SUPABASE_ANON_KEY는 호출 환경에서 넘긴다(필수).
 # VITE_FUNCTION_REGION은 선택이라 필수 목록에 없고, 비어 있으면 API URL에 리전 파라미터를 붙이지 않는다.
+# VITE_KAKAO_JS_KEY(카카오톡 공유)도 선택이고, 비어 있으면 web이 세션 상세의 카카오톡 공유 아이콘을 숨긴다.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
