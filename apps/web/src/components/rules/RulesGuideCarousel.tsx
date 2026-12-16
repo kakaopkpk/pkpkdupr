@@ -1,22 +1,27 @@
 import React from "react";
 import { RULES_GUIDE_CARD_COUNT as CARD_COUNT } from "@pkpkdupr/shared/rulesGuide";
 import { PkButton } from "@/components/ui/Button";
+import { LinkCopyHeaderButton } from "@/components/ui/LinkCopyHeaderButton";
 import { cx } from "@/components/ui/cx";
+import { getRulesGuideUrl } from "@/lib/rulesGuideLink";
 import { RULES_GUIDE_CARDS, RULES_GUIDE_RULE_COUNT } from "./RulesGuideCards";
 import { RuleHeading } from "./RulesGuideParts";
-import RulesGuideShareButton from "./RulesGuideShareButton";
 import {
   RULES_GUIDE_TITLE,
   type RulesGuideCarouselState,
 } from "./useRulesGuideCarousel";
 import "./rulesGuide.css";
 
-/** 머리 오른쪽 공유 아이콘과 "지금 장 / 전체 장" */
+/** 머리 오른쪽 링크 아이콘(로그인 없이 보는 /rules 링크 복사)과 "지금 장 / 전체 장" */
 export const RulesGuideHeaderRight: React.FC<{ activeIndex: number }> = ({
   activeIndex,
 }) => (
   <>
-    <RulesGuideShareButton />
+    <LinkCopyHeaderButton
+      label="규칙 안내 링크 복사"
+      url={getRulesGuideUrl()}
+      copiedMessage="링크를 복사했어요"
+    />
     <span className="pr-2 text-pk-13 font-bold tabular-nums text-pk-sub">
       {activeIndex + 1} / {CARD_COUNT}
     </span>
