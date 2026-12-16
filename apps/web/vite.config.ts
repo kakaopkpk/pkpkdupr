@@ -17,6 +17,17 @@ const normalizeBasePath = (value: string | undefined) => {
 
 const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
+/**
+ * 링크 미리보기(og:url·og:image)에 쓰는 사이트 절대 주소. 끝은 `/`다.
+ * 미리보기 수집기는 상대 주소를 읽지 못해 Pages 빌드가 `VITE_SITE_URL`(origin + base)로 넘긴다
+ * (`scripts/pages/assemble.sh`). 없으면 로컬 dev 주소다.
+ */
+const siteUrl = (() => {
+  const value = process.env.VITE_SITE_URL?.trim();
+  if (!value) return `http://localhost:8080${basePath}`;
+  return value.endsWith("/") ? value : `${value}/`;
+})();
+
 const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -52,6 +63,14 @@ export default defineConfig({
   },
   base: basePath,
   plugins: [
+    {
+      // index.html의 `__SITE_URL__`을 사이트 절대 주소로 바꾼다(링크 미리보기 og 태그).
+      name: "pkpkdupr-site-url",
+      transformIndexHtml: {
+        order: "pre",
+        handler: (html) => html.replaceAll("__SITE_URL__", siteUrl),
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -109,6 +128,8 @@ export default defineConfig({
         inlineWorkboxRuntime: true,
         importScripts: [`${basePath}cleanup-outdated-caches.js`],
         globPatterns: ["**/*.{js,css,html,ico,png,jpg,svg,webmanifest}"],
+        // 링크 미리보기 이미지는 수집기만 받으므로 앱 설치 때 내려받지 않는다.
+        globIgnores: ["**/og-image-*.png"],
         navigateFallback: `${basePath}index.html`,
         navigateFallbackDenylist: [/^\/api\//, adminPathPattern],
         runtimeCaching: [

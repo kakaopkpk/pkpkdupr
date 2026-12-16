@@ -434,8 +434,16 @@ workflow는 `scripts/pages/assemble.sh`로 두 앱을 빌드해 산출물 하나
 <산출물>/
 ├── index.html, assets/, sw.js, manifest.webmanifest ...   # web (base /pkpkdupr/)
 ├── admin/index.html, admin/assets/ ...                     # admin-web (base /pkpkdupr/admin/)
-└── 404.html                                                # scripts/pages/404.html (base 치환)
+└── 404.html                                                # scripts/pages/404.html (base 치환, 링크 미리보기 태그 복사)
 ```
+
+### 링크 미리보기 (og 태그)
+
+- web `index.html`의 og·twitter 태그는 절대 주소가 필요해 `__SITE_URL__`을 빌드 때 사이트 주소로 바꿉니다(`apps/web/vite.config.ts`의 `VITE_SITE_URL`, 없으면 로컬 `http://localhost:8080<base>`).
+- `pages` workflow는 `PAGES_SITE_ORIGIN`(`https://<저장소 owner>.github.io`)을 만들고, `assemble.sh`가 base를 붙여 `VITE_SITE_URL`로 넘깁니다. 따로 설정할 repo variable은 없습니다. 커스텀 도메인을 붙이면 이 값을 바꿉니다.
+- `assemble.sh`는 web `index.html`의 `og:start`~`og:end` 태그를 `404.html`에도 넣습니다(세션 링크 같은 딥링크 첫 방문은 404.html이 응답).
+- 미리보기 이미지(`og-image-v<N>.png`)는 서비스워커 precache에서 뺍니다(`globIgnores`).
+- 카카오톡은 한 번 읽은 미리보기를 캐시합니다. 문구·이미지를 바꿔 배포한 뒤에는 [카카오 공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에서 `https://kakaopkpk.github.io/pkpkdupr/`(와 이미 공유한 주소)의 캐시를 초기화합니다.
 
 ### 딥링크 새로고침
 
@@ -451,6 +459,7 @@ web 서비스워커가 설치된 뒤에는 web 경로 탐색을 서비스워커�
 
 ```bash
 PAGES_BASE_PATH=/pkpkdupr/ \
+PAGES_SITE_ORIGIN=https://kakaopkpk.github.io \
 VITE_API_BASE_URL=https://<project-ref>.supabase.co/functions/v1 \
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co \
 VITE_SUPABASE_ANON_KEY=<anon key> \
