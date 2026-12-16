@@ -22,23 +22,30 @@ export const TabHeader: React.FC<{
 
 /**
  * 화면 이동(PushScreen) 머리. 위에 고정되며 44px 원형 뒤로 버튼 + 제목 17/800 한 줄(넘치면 말줄임) + 오른쪽 슬롯.
- * 위 여백은 상태 표시줄(safe-area)을 포함한다.
+ * 위 여백은 상태 표시줄(safe-area)을 포함한다. onBack이 없으면(돌아갈 곳 없는 단독 화면) 뒤로 버튼 없이 제목부터 둔다.
  */
 export const DetailHeader: React.FC<{
   title: React.ReactNode;
-  onBack: () => void;
+  onBack?: () => void;
   right?: React.ReactNode;
 }> = ({ title, onBack, right }) => (
   <header className="flex shrink-0 items-center gap-0.5 bg-pk-bg px-3 pt-[calc(env(safe-area-inset-top)+8px)] pb-2">
-    <button
-      type="button"
-      aria-label="뒤로"
-      onClick={onBack}
-      className={cx("flex size-11 shrink-0 items-center justify-center rounded-full text-pk-ink", buttonPressClassName)}
+    {onBack ? (
+      <button
+        type="button"
+        aria-label="뒤로"
+        onClick={onBack}
+        className={cx("flex size-11 shrink-0 items-center justify-center rounded-full text-pk-ink", buttonPressClassName)}
+      >
+        <BackIcon />
+      </button>
+    ) : null}
+    <h1
+      className={cx(
+        "min-w-0 flex-1 truncate text-pk-17 font-extrabold text-pk-ink",
+        !onBack && "pl-2",
+      )}
     >
-      <BackIcon />
-    </button>
-    <h1 className="min-w-0 flex-1 truncate text-pk-17 font-extrabold text-pk-ink">
       {title}
     </h1>
     {right ? <div className="flex shrink-0 items-center">{right}</div> : null}
