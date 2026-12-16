@@ -297,6 +297,10 @@ describe("회원 세션 정원과 회원 세션 수정", () => {
         .set("Authorization", "Bearer token");
       expect(detail.body).toMatchObject({ capacity: 8, participants: [{}] });
 
+      vi.spyOn(
+        MatchRepository.prototype,
+        "findTournamentPlacements",
+      ).mockResolvedValue(new Map());
       stored = makeSession({ kind: "tournament", capacity: 8 });
       const tournament = await request(app)
         .get("/api/match-sessions/Scustom1")

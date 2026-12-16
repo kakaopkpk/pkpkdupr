@@ -116,6 +116,7 @@ const requireOpenSessionForParticipants = async (
       403,
     );
   }
+  return session;
 };
 
 /** 게스트는 세션 참여자 추가·빼기를 본인에게만 한다 */
@@ -686,9 +687,13 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/guests", async (req, re
     const sessionId = req.params.sessionId;
     const now = new Date();
     await matchRepository.cleanupExpired(now);
-    await requireOpenSessionForParticipants(sessionId, now);
-    // 정원이 찼으면 Auth 계정을 만들기 전에 409로 막는다. 동시 요청은 저장소의 조건부 insert가 한 번 더 막는다
-    if (isSessionFull(await requireMatchSessionDetail(sessionId, now))) {
+    const session = await requireOpenSessionForParticipants(sessionId, now);
+    // 정원이 찼으면 Auth 계정을 만들기 전에 409로 막는다. 동시 요청은 저장소의 조건부 insert가 한 번 더 막는다.
+    // 인원은 세션 응답 participants(활성 회원)로 세므로 정원이 있을 때만 상세를 읽는다
+    if (
+      session.capacity != null &&
+      isSessionFull(await requireMatchSessionDetail(sessionId, now))
+    ) {
       throw new MatchSessionRequestError(SESSION_FULL_MESSAGE, 409);
     }
     const guest = await authService.createGuestPlayer({
