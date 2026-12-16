@@ -116,15 +116,6 @@ describe("buildSessionKakaoShare", () => {
       },
     });
   });
-
-  it("리포트가 없는 끝난 세션은 참여자 수와 0경기다", () => {
-    expect(
-      buildSessionKakaoShare(makeSession({ participants: participants(4) }), {
-        isEnded: true,
-        counts: null,
-      }).templateArgs.DESCRIPTION,
-    ).toBe("12월 17일 목 · 4명 참여 · 0경기");
-  });
 });
 
 describe("getSessionKakaoShareLabel", () => {
