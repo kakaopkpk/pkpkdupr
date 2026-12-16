@@ -77,14 +77,10 @@ const isKeyboardInputElement = (
 function AppRoutes() {
   const { status } = useAuth();
 
-  // 규칙 안내 링크(/rules)는 로그인 없이 연다. 인증 확인을 기다리지 않는다
+  // 규칙 안내 링크(/rules)도 인증 확인을 기다린다. 확인이 길어지는 건 저장된 세션이 있는(회원) 경우라,
+  // 공개 화면을 먼저 보이면 읽던 중에 앱 안 안내로 바뀐다. 세션 없는 첫 방문은 바로 signedOut이다
   if (status === "loading") {
-    return (
-      <Routes>
-        {publicRulesGuideRoute}
-        <Route path="*" element={<AuthLoadingScreen />} />
-      </Routes>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (status === "signedOut") {
