@@ -1,4 +1,4 @@
-import { getAppUrl } from "@/lib/copyLink";
+import { getAppUrl } from "@/lib/appUrl";
 
 /** 로그인 없이 보는 규칙 안내 경로(라우터 기준). App.tsx 라우트·vite.config.ts 서비스워커 허용 목록과 같아야 한다 */
 export const RULES_GUIDE_PATH = "/rules";

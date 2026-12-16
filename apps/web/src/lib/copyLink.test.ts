@@ -1,14 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { copyLink, getAppUrl } from "@/lib/copyLink";
-
-describe("getAppUrl", () => {
-  it("앞 슬래시가 있든 없든 base 뒤에 붙인다", () => {
-    expect(getAppUrl("/rules", "https://a.io", "/pkpkdupr/")).toBe(
-      "https://a.io/pkpkdupr/rules",
-    );
-    expect(getAppUrl("sessions/x", "https://a.io", "/")).toBe("https://a.io/sessions/x");
-  });
-});
+import { copyLink } from "@/lib/copyLink";
 
 describe("copyLink", () => {
   afterEach(() => {

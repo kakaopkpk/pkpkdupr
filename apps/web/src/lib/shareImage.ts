@@ -6,7 +6,7 @@ export const toShareFileName = (...slugs: string[]) =>
  * 기기 공유 시트로 보낸다. 공유 시트가 없거나 이 내용을 못 보내면 unavailable,
  * 사용자가 닫으면 canceled, 공유가 거절되면(권한·사용자 동작 만료 등) unavailable이라 부른 쪽이 대신할 동작으로 넘어간다
  */
-export const tryNativeShare = async (
+const tryNativeShare = async (
   data: ShareData,
 ): Promise<"shared" | "canceled" | "unavailable"> => {
   if (typeof navigator.share !== "function") return "unavailable";
