@@ -14,7 +14,7 @@ import { cx } from "@/components/ui/cx";
 import { useInvalidateData } from "@/context/DataSyncContext";
 import { useSystemNotice } from "@/context/SystemNoticeContext";
 import { isNetworkError } from "@/lib/errors";
-import { RequestError } from "@/lib/rankings";
+import { RequestError } from "@/lib/errors";
 import {
   getSessionPraiseCardValue,
   getSessionPraisePillState,

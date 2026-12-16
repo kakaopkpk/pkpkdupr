@@ -6,7 +6,7 @@ import { LinkIcon } from "./Icons";
 
 /**
  * 머리 오른쪽 링크 아이콘. 누르면 기기 공유 시트 없이 링크를 클립보드에 복사하고 토스트로 알린다.
- * 세션 상세·규칙 안내(앱 안·로그인 없이 보는 화면)가 같이 쓴다
+ * 규칙 안내(앱 안·로그인 없이 보는 화면)가 쓴다
  */
 export const LinkCopyHeaderButton: React.FC<{
   label: string;

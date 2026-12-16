@@ -5,7 +5,7 @@ import type {
   SessionPraiseResponse,
 } from "@pkpkdupr/shared/sessionPraise";
 import { formatRatingDelta } from "@/lib/format";
-import { requestJson } from "@/lib/rankings";
+import { requestJson } from "@/lib/api";
 
 const praisePath = (sessionId: string) =>
   `/api/match-sessions/${encodeURIComponent(sessionId)}/praise`;

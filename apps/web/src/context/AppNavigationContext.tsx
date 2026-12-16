@@ -56,9 +56,10 @@ export interface AppNavigationContextValue {
   openAchievements: (request: AchievementsScreenRequest) => void;
   /**
    * 지금 탭 위에 세션 상세 화면을 쌓는다. 다가오는·진행 중·끝난 세션 모두 열리며,
-   * 끝난 세션만 세션 리포트를 함께 보인다(완료 경기가 없으면 리포트 없이)
+   * 끝난 세션만 세션 리포트를 함께 보인다(완료 경기가 없으면 리포트 없이).
+   * `join`이면 열면서 본인을 참여시킨다(카카오톡 초대 카드의 세션 링크 `?join=1`)
    */
-  openSessionReport: (sessionId: string) => void;
+  openSessionReport: (sessionId: string, options?: { join?: boolean }) => void;
   /** 지금 탭 위에 피클볼 기본 규칙 안내 화면을 쌓는다 */
   openRulesGuide: () => void;
 }

@@ -6,7 +6,8 @@
 - 엔트리 라우트는 `/`, `/login`, `/force-change-password`(첫 로그인·비밀번호 초기화 직후)입니다. `AuthContext`의 `status`(`signedOut`·`mustChangePassword`·`authenticated`)가 열 수 있는 라우트를 정합니다.
   - 예외로 규칙 안내 공유 링크 `/rules`(`lib/rulesGuideLink`의 `RULES_GUIDE_PATH`)는 모든 상태에서 열립니다. 로그인 회원은 `/`로 바꾸며 `OPEN_RULES_GUIDE_STATE`를 넘겨 셸이 표시를 지우고 `openRulesGuide`를 열고, `signedOut`·`mustChangePassword`는 `pages/PublicRulesGuide`(lazy)를 보입니다. `loading` 동안은 다른 경로처럼 로딩 화면이다(공개 화면을 먼저 보이면 회원은 읽던 중에 앱 안 화면으로 바뀜).
   - 예외로 세션 링크 `/sessions/:sessionId`(`lib/sessionLink`의 `SESSION_LINK_PATH`)도 모든 상태에서 열리지만 공개 화면은 없습니다.
-    - `authenticated`는 `/`로 바꾸며 `toOpenSessionState(id)`를 넘겨 셸이 표시를 지우고 `openSessionReport`를 엽니다(새로고침해도 다시 열리지 않음).
+    - `authenticated`는 `/`로 바꾸며 `toOpenSessionState(id, join)`을 넘겨 셸이 표시를 지우고 `openSessionReport`를 엽니다(새로고침해도 다시 열리지 않음).
+    - 쿼리 `?join=1`(`isSessionJoinSearch`, 카카오톡 초대 카드의 "참여하기")이면 표시에 참여(`joinSession`)를 싣고, 셸이 `openSessionReport(id, { join: true })`로 열어 세션 상세가 `session/useSessionJoinOnOpen`으로 한 번 참여시킵니다. `/`로 바꾸며 쿼리가 주소에서 빠져 새로고침·뒤로가기로 다시 참여하지 않습니다.
     - `signedOut`은 같은 주소에서 `Login`, `mustChangePassword`는 같은 주소에서 `ForceChangePassword`를 보입니다. 주소가 남아 있어 로그인·비밀번호 변경이 끝나면 위 규칙으로 세션 상세가 열립니다.
     - GitHub Pages 첫 방문은 `scripts/pages/404.html`이 원래 경로를 넘기고, 서비스워커 dev `navigateFallbackAllowlist`에 `sessions/[^/]+`가 있습니다.
 - `/`에서는 `BottomNav`가 내부 state로 홈(`Home`)·일정(`Schedule`)·랭킹(`Ranking`)·나(`Me`) 4탭을 전환합니다. 시작 탭은 홈이고, 한 번 연 탭은 숨겨도 마운트를 유지합니다(keep-alive).
@@ -151,8 +152,12 @@
       - 세션 상세에는 내 새 업적 카드가 없다. 업적은 홈 소식·업적 축하·나 탭에서 본다.
       - 하이라이트는 칭찬 섹션 `praise/SessionPraiseSection`이다(섹션 제목만 "하이라이트"). 끝난 세션이 칭찬하는 세션(`isSessionPraiseEnabled`)이면 리포트와 함께 `GET /api/match-sessions/:sessionId/praise`를 읽고, 후보가 없으면 섹션이 없다. 칭찬을 못 읽으면 보이던 칭찬을 두고 화면은 그대로 그린다.
       - 끝난 세션 머리 카드는 `mine`을 넘기지 않는다(내 기록 띠·줄 없음). 내 기록은 `LastSessionMeCard` 하나만 보인다.
-      - 머리 오른쪽은 세션을 불러온 뒤 [편집(끝나기 전 회원 세션)][링크][리포트 공유(끝난 세션)] 순서다. 링크 아이콘(`ui/LinkCopyHeaderButton`, 주소 `lib/sessionLink`의 `getSessionLinkUrl`, 이름·토스트 `getSessionLinkCopyText`)는 늘 있다. 누르면 기기 공유 시트 없이 복사한다(`docs/design.md` "세션 링크").
-      - 리포트가 있는 끝난 세션은 링크 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
+      - 머리 오른쪽은 세션을 불러온 뒤 [편집(끝나기 전 회원 세션)][카카오톡 공유][리포트 공유(끝난 세션)] 순서다. 모양·문구는 `docs/design.md` "세션 링크".
+        - 카카오톡 공유 아이콘은 `session/SessionKakaoShareButton`이다. 끝나기 전은 `PersonAddIcon`(초대), 끝난 세션은 `ChatBubbleIcon`(결과)이고, 누르면 고르는 시트 없이 `lib/kakaoShare`의 `sendKakaoShare`(`Kakao.Share.sendCustom`)를 부른다.
+        - 카드(템플릿 ID·`TITLE`·`DESCRIPTION`·`SESSION_ID`)는 `session/sessionKakaoShare`의 `buildSessionKakaoShare`가 상세 응답 세션과 리포트 `session`(참여 수·경기 수)으로 만든다.
+        - 빌드 env `VITE_KAKAO_JS_KEY`가 없으면 아이콘을 그리지 않는다. 아이콘이 보일 때 SDK를 미리 불러 둔다(누른 뒤 불러오면 iOS Safari가 카카오톡을 열지 않을 수 있음). 열지 못하면 "카카오톡 공유를 열지 못했어요" 토스트이고 링크 복사로 대신하지 않는다.
+      - `joinOnOpen`(세션 링크 `?join=1`)으로 열었으면 `session/useSessionJoinOnOpen`이 처음 세션을 받은 뒤 한 번 `addMatchSessionParticipant`를 부른다. 끝난 세션이면 하지 않고, 이미 참여 중이면 요청 없이 토스트만이다. 문구·오류 판정(`RequestError` 409 정원 마감, 403 지난 세션은 알리지 않음)은 `session/sessionJoinOnOpen`, 네트워크 오류는 `createSaveFailureRetry`의 저장 실패 토스트다.
+      - 리포트가 있는 끝난 세션은 카카오톡 공유 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
       - 새 경기(`editingMatchId` 없음)는 플레이어 선택(`footerMode` new)·점수 단계 하단 버튼 위에 `ui/RatedMatchRow`("경기" 평점 반영 줄)를 둔다. 모양은 `docs/design.md` "경기 기록·수정".
         - 회원 선택(`ratedChoice`, 기본 꺼짐)과 고정값을 따로 두고, 보이는 값은 `lib/ratedMatch`의 `resolveRatedSelection`이 정한다. 고정이 풀리면 마지막 선택으로 돌아간다.
@@ -179,14 +184,14 @@
       - 이미지 만들기는 effect가 끝난 뒤(마이크로태스크)에 시작한다. 아이콘·배지를 `flushSync`로 SVG 문자열로 그리는데, effect 안에서 바로 부르면 그리지 못한다.
     - `session/`: 세션 만들기(일정 탭과 같은 `MonthCalendar`로 고르는 날짜, `minDateKey`로 지난 날·오늘이 든 달 앞은 막음, 표시는 `schedule/useScheduleMonthMarks`·시작·종료 시각 칩 `SessionSchedulePicker`, 오늘 이후 어느 날이든, 장소 아래 정원 스테퍼 `SessionCapacityField`)
       - 같은 시트가 회원 세션 수정 모드다(`openCreateSession({ editSession })`, 제목 "세션 수정", 날짜·시작·길이는 접힌 줄, 하단 [취소 | 저장]). 바뀐 항목만 `updateMatchSession`(`PATCH /api/match-sessions/:sessionId`)으로 보내고, 셸이 `sessions`·`matches`를 무효화한다.
-      - 세션 상세 머리 오른쪽의 편집 아이콘(`ui/Headers`의 `HeaderIconButton` + `EditIcon`, 링크 아이콘 왼쪽)으로 연다. `isMatchSessionEditable`이고 게스트가 아닐 때만 보인다.
+      - 세션 상세 머리 오른쪽의 편집 아이콘(`ui/Headers`의 `HeaderIconButton` + `EditIcon`, 카카오톡 공유 아이콘 왼쪽)으로 연다. `isMatchSessionEditable`이고 게스트가 아닐 때만 보인다.
       - 정원이 있는 세션은 블루 카드 참여자 줄이 "N/M명"(`session/sessionCapacity`의 `formatSessionParticipantsLabel`)이고, 찼으면(`isSessionFull`) 참여하기 대신 꺼진 "정원 마감"(`ParticipationControls`의 `isFull`), 참여자 수정 시트는 더 체크할 수 없고 홈 참여 알림 바는 뜨지 않는다.
       - 참여자 시트 `ParticipantsSheet`(열면 참여자 보기, 오른쪽 위 "수정"으로 같은 시트에서 전체 회원 체크·게스트 추가 수정 모드, 완료·취소·뒤로가기는 보기로 돌아감. `isReadOnly`면 보기 모드만 있고 "수정"이 없음). 저장은 빼기를 먼저 보내 정원이 찬 세션에서 맞바꾸기가 자리를 먼저 비운다.
     - `settings/`: 설정(프로필·계정·피클볼·앱 묶음, 피클볼의 "기본 규칙"은 `openRulesGuide`)·비밀번호 변경·상태메시지 편집·프로필 사진 조정 `AvatarCropScreen`
       - 고른 사진을 끌어 옮기고 핀치로 1~4배, 두 번 탭 2배↔1배, 원 안을 512px JPEG로 잘라 저장. 좌표 계산은 `utils/avatarCrop.ts`
     - `rules/`: 피클볼 기본 규칙 안내 `RulesGuideScreen`(카드 15장 가로 넘기기, 넘기기는 일정 달력과 같은 `hooks/usePanelSwipe`. 트랙 `translate`가 지금 카드를 보이고, 지금 카드는 손가락을 뗄 때만 바뀐다). 모양·그림 규칙은 `docs/design.md` "피클볼 기본 규칙".
       - 카드 넘기기(상태 `useRulesGuideCarousel`, 카드·위치 점 `RulesGuideCarousel`, 머리 오른쪽 `RulesGuideHeaderRight`·하단 버튼 `RulesGuideActions`)는 앱 안 화면과 `pages/PublicRulesGuide`가 같이 쓴다.
-      - 머리 링크 아이콘은 세션 상세와 같은 `ui/LinkCopyHeaderButton`이고, `lib/rulesGuideLink`의 `getRulesGuideUrl`(`<base>rules`)을 기기 공유 시트 없이 복사(`lib/copyLink`의 `copyLink`)해 `showToast`로 알린다.
+      - 머리 링크 아이콘은 `ui/LinkCopyHeaderButton`이고, `lib/rulesGuideLink`의 `getRulesGuideUrl`(`<base>rules`)을 기기 공유 시트 없이 복사(`lib/copyLink`의 `copyLink`)해 `showToast`로 알린다.
       - `BottomNav`가 `lazy`로 처음 열 때 받는다(그림 CSS를 첫 화면 CSS에서 빼려는 것). 홈 카드의 장 수는 이 모듈을 끌어오지 않도록 `lib/rulesGuide`의 `RULES_GUIDE_CARD_COUNT`를 쓴다.
       - 지금 카드가 될 때마다 `markRulesGuideCardSeen`으로 그 장을 본 장으로 남긴다(15장을 다 보면 홈 규칙 안내 카드가 사라짐).
       - 15장을 다 본 채로 닫히면(`isOpen`이 false가 될 때) `lib/rulesGuideCompletion`의 `submitRulesGuideCompletion`으로 `POST /api/me/rules-guide/complete`를 보내고, 처음 남겼으면 `achievements`를 무효화한다(업적 모범생 축하).
@@ -216,7 +221,7 @@
       - 순위가 없으면 순위 줄, `mine`이 없으면 내 줄을 그 위 구분선과 함께 뺀다(세션 상세는 `mine={null}`). 카드 전체가 `onPress` 하나다.
     - 묶기·라운드 이름·내 다음 경기·팀 평균은 `lib/tournament.ts`.
   - `ui/`: 새 디자인 공통 컴포넌트. 새 화면은 여기 것을 먼저 씁니다.
-    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`·머리 44px 원형 아이콘 버튼 `HeaderIconButton`), `LinkCopyHeaderButton.tsx`(머리 링크 아이콘. 누르면 링크를 클립보드에 복사하고 토스트, 실패 문구는 `lib/copyLink`의 `LINK_COPY_FAILED_MESSAGE`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
+    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`·머리 44px 원형 아이콘 버튼 `HeaderIconButton`), `LinkCopyHeaderButton.tsx`(규칙 안내 머리 링크 아이콘. 누르면 링크를 클립보드에 복사하고 토스트, 실패 문구는 `lib/copyLink`의 `LINK_COPY_FAILED_MESSAGE`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
     - `MatchRow.tsx`(`MatchRow`), `PlayerAvatar.tsx`(`PlayerAvatar`·`TeamAvatars`), `Delta.tsx`(`RatingDelta`·`RankChange`), `RankBadge.tsx`, `Badges.tsx`(`LivePill`·`HighlightBadge`), `StatusMessageChip.tsx`, `StateMessage.tsx`(빈 상태 `empty`·불러오기 실패 `error`(항상 "다시 시도") 문구, size `panel` 탭·화면 전체·`inline` 카드·목록·시트 안), `CountUpText.tsx`(카운트업 숫자의 자리 폭을 최종 내용으로 고정), `PraisedAvatarFrame.tsx`(한 세션 칭찬 3개 이상 아바타의 앰버 링·빛·엄지 배지, 세션 상세 칭찬 줄·홈 소식 칭찬 줄. 세션 요약 공유 이미지는 `sessionReportShareImage`가 같은 모양을 canvas로 그린다), `SheenOverlay.tsx`(한 번 지나가는 흰 빛, 부모 `relative`·`overflow-hidden` 필요), `Icons.tsx`, `cx.ts`
       - `MatchRow` 메타 줄은 왼쪽 묶음(로고 → 평점 변화 → 유형 이름, 간격 8px)과 오른쪽 끝 시간(`timeLabel`)이다. "내 경기" 표시는 없다. 보일 것이 하나도 없으면(`timeLabel` `none` 등) 그리지 않는다.
       - `MatchRow`는 특수 매치(`Match.specialMatch`)면 왼쪽 묶음 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음).
@@ -253,7 +258,7 @@
   - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
     - `showSaveFailure`는 그 토스트만 닫는 함수를 돌려준다(이미 다른 토스트로 바뀌었으면 아무것도 안 함).
     - 입력을 고쳐 다시 저장할 수 있는 화면은 `hooks/useSaveFailureRetry`로 저장한다. 다시 시도는 가장 최근 저장 함수(인자 없이 쓰면 그 시점 입력)를 가장 최근 인자로 부르고, 그 훅으로 한 저장이나 다시 시도가 성공하면 그 훅이 띄운 실패 토스트를 닫는다.
-      - 쓰는 곳: 경기 기록 시트(저장·진행 중 경기 시작), 비밀번호 변경(폼의 지금 입력), 설정의 사진·상태메시지(마지막으로 저장하려던 값), 세션 참여·취소(`sharedKey` `session-participation`으로 탭끼리 닫기를 공유).
+      - 쓰는 곳: 경기 기록 시트(저장·진행 중 경기 시작), 비밀번호 변경(폼의 지금 입력), 설정의 사진·상태메시지(마지막으로 저장하려던 값), 세션 참여·취소(`sharedKey` `session-participation`으로 탭끼리 닫기를 공유), 세션 링크 자동 참여와 그 [취소](`session/useSessionJoinOnOpen`, effect 안이라 `createSaveFailureRetry`를 직접 씀).
       - 칭찬·경기 상세·대진 시작·시작 취소·세션 만들기·참여자 시트는 서버가 다시 시도를 거절하거나 멱등이거나 이미 최신 입력 ref를 써서 `showSaveFailure`를 직접 부른다.
   - `AppUpdateContext.tsx`: `useAppUpdate()`로 PWA 업데이트 확인·적용 상태
   - `ScreenVisibilityContext.tsx`: `useIsScreenVisible()`로 안쪽 화면이 지금 보이는지. 탭 패널(선택됨 && 탭 셸이 PushScreen에 덮이지 않음)과 PushScreen 본문(열림 && 활성 && 덮이지 않음)이 제공하고, 제공자 밖(바텀시트 등)은 언제나 보임

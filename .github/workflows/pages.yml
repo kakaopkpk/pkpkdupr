@@ -28,6 +28,8 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_FUNCTION_REGION: ${{ vars.VITE_FUNCTION_REGION }}
+      # 카카오톡 공유(선택). 비어 있으면 web이 공유 아이콘을 숨긴다
+      VITE_KAKAO_JS_KEY: ${{ vars.VITE_KAKAO_JS_KEY }}
 
     steps:
       # release 이벤트면 릴리즈 태그 커밋을 체크아웃한다.

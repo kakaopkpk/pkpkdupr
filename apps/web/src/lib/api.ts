@@ -1,3 +1,4 @@
+import { RequestError } from "@/lib/errors";
 import { fetchWithGetTimeout } from "@/lib/fetchTimeout";
 import { getAccessToken } from "@/lib/supabase";
 
@@ -74,4 +75,24 @@ export const apiFetch = async (path: string, init: RequestInit = {}) => {
   }
 
   return fetchWithGetTimeout(buildApiUrl(path), { ...init, headers });
+};
+
+/**
+ * apiFetch로 JSON을 받는다. 실패 응답이면 서버 오류 문구(없으면 fallbackMessage)와 상태 코드로 RequestError를 던지고,
+ * 본문이 비었거나 JSON이 아닌 성공 응답은 null이다
+ */
+export const requestJson = async <T>(
+  path: string,
+  fallbackMessage: string,
+  init?: RequestInit,
+): Promise<T> => {
+  const res = await apiFetch(path, init);
+  if (!res.ok) {
+    const errorData = (await res.json().catch(() => ({}))) as {
+      error?: string;
+    };
+    throw new RequestError(errorData.error || fallbackMessage, res.status);
+  }
+
+  return (await res.json().catch(() => null)) as T;
 };

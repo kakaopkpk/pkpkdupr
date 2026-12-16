@@ -18,7 +18,7 @@ import type {
   SpecialMatch,
   SpecialMatchPreviewResponse,
 } from "@pkpkdupr/shared/specialMatch";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, requestJson } from "@/lib/api";
 import type { MatchInfo } from "@/types/match";
 
 /** JSON 응답 형태(날짜는 문자열) */
@@ -45,22 +45,6 @@ export type UpcomingMatchSessionsInfo = Omit<
   "sessions"
 > & {
   sessions: MatchSessionDetailInfo[];
-};
-
-const requestJson = async <T>(
-  path: string,
-  fallbackMessage: string,
-  init?: RequestInit,
-): Promise<T> => {
-  const res = await apiFetch(path, init);
-  if (!res.ok) {
-    const errorData = (await res.json().catch(() => ({}))) as {
-      error?: string;
-    };
-    throw new Error(errorData.error || fallbackMessage);
-  }
-
-  return (await res.json().catch(() => null)) as T;
 };
 
 const jsonInit = (method: string, body?: unknown): RequestInit => ({
