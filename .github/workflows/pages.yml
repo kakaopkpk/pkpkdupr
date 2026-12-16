@@ -22,6 +22,8 @@ jobs:
     env:
       # 프로젝트 Pages 주소 https://<owner>.github.io/<저장소 이름>/
       PAGES_BASE_PATH: /${{ github.event.repository.name }}/
+      # 링크 미리보기(og:url·og:image) 절대 주소의 origin
+      PAGES_SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}

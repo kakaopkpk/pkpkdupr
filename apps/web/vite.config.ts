@@ -17,6 +17,17 @@ const normalizeBasePath = (value: string | undefined) => {
 
 const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
+const devPort = 8080;
+
+/**
+ * 링크 미리보기(og:url·og:image)에 쓰는 사이트 절대 주소(origin + base). 미리보기 수집기는 상대 주소를 읽지 못한다.
+ * Pages 빌드가 `VITE_SITE_ORIGIN`을 넘기고(`scripts/pages/assemble.sh`), 없으면 로컬 dev 주소다.
+ */
+const siteOrigin =
+  process.env.VITE_SITE_ORIGIN?.trim().replace(/\/+$/, "") ||
+  `http://localhost:${devPort}`;
+const siteUrl = `${siteOrigin}${basePath}`;
+
 const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -49,6 +60,8 @@ const appVersion = (() => {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
+    // index.html의 `%VITE_SITE_URL%`도 이 값으로 바뀐다(Vite html env 치환)
+    "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
   },
   base: basePath,
   plugins: [
@@ -109,6 +122,8 @@ export default defineConfig({
         inlineWorkboxRuntime: true,
         importScripts: [`${basePath}cleanup-outdated-caches.js`],
         globPatterns: ["**/*.{js,css,html,ico,png,jpg,svg,webmanifest}"],
+        // 링크 미리보기 이미지는 수집기만 받으므로 앱 설치 때 내려받지 않는다.
+        globIgnores: ["**/og-image-*.png"],
         navigateFallback: `${basePath}index.html`,
         navigateFallbackDenylist: [/^\/api\//, adminPathPattern],
         runtimeCaching: [
@@ -175,7 +190,7 @@ export default defineConfig({
   },
   server: {
     host: "0.0.0.0",
-    port: 8080,
+    port: devPort,
     proxy: {
       "/api": {
         target: "http://localhost:4000",
