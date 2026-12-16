@@ -87,7 +87,7 @@ export default function RulesGuideScreen({
       title={RULES_GUIDE_TITLE}
       onBack={close}
       onExited={handleExited}
-      headerRight={<RulesGuideHeaderRight activeIndex={activeIndex} />}
+      headerRight={<RulesGuideHeaderRight />}
       actions={
         <RulesGuideActions
           carousel={carousel}

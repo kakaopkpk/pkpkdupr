@@ -27,7 +27,7 @@ const PublicRulesGuide: React.FC = () => {
     <div className="flex h-full w-full flex-col bg-pk-bg">
       <DetailHeader
         title={RULES_GUIDE_TITLE}
-        right={<RulesGuideHeaderRight activeIndex={carousel.activeIndex} />}
+        right={<RulesGuideHeaderRight />}
       />
       <div className="relative min-h-0 flex-1 pb-4">
         <RulesGuideCarousel carousel={carousel} />
