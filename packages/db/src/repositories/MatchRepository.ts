@@ -693,14 +693,14 @@ const findRecentDuplicateRecordedMatchId = async (
 const SESSION_HAS_ROOM_SQL = `
   EXISTS (
     SELECT 1 FROM match_sessions s
-    WHERE s.id = $2
+    WHERE s.id = $2::varchar
       AND (
         s.capacity IS NULL
         OR (
           SELECT count(*)
           FROM match_session_participants msp
           JOIN players p ON p.id = msp.player_id
-          WHERE msp.session_id = $2 AND p.status = 'active'
+          WHERE msp.session_id = $2::varchar AND p.status = 'active'
         ) < s.capacity
       )
   )
@@ -731,7 +731,8 @@ const insertSessionParticipants = async (
       )
       ${
         requireRoom
-          ? `SELECT $1, $2, $3, $4 WHERE ${SESSION_HAS_ROOM_SQL}`
+          ? // INSERT ... SELECT의 파라미터는 타입을 못 정해 text로 추론되므로, 조건의 varchar 비교와 어긋나지 않게 모두 캐스트한다
+            `SELECT $1::varchar, $2::varchar, $3::varchar, $4::bigint WHERE ${SESSION_HAS_ROOM_SQL}`
           : `VALUES ${uniquePlayerIds
               .map((_, index) => `(${placeholders(4, index * 4 + 1)})`)
               .join(", ")}`
@@ -3099,7 +3100,8 @@ export class MatchRepository {
       } else {
         await transaction.execute({
           // 정원은 회원 세션만 가진다(match_sessions_capacity_custom_check)
-          sql: "UPDATE match_sessions SET kind = $2, completed_at = NULL, capacity = CASE WHEN $2 = 'custom' THEN capacity ELSE NULL END, updated_at = $3 WHERE id = $1",
+          // $2는 kind(varchar) 대입과 'custom' 비교(text)에 함께 쓰여 캐스트로 타입을 하나로 정한다
+          sql: "UPDATE match_sessions SET kind = $2::varchar, completed_at = NULL, capacity = CASE WHEN $2::varchar = 'custom' THEN capacity ELSE NULL END, updated_at = $3 WHERE id = $1",
           args: [sessionId, kind, updatedAt],
         });
       }
