@@ -372,6 +372,15 @@ export default function SessionReportDrawer({
         : null,
     [playerId, report],
   );
+  // 머리 카카오톡 카드. 끝나기 전은 초대, 리포트가 있는 끝난 세션은 결과이고, 리포트가 없는 끝난 세션은 보내지 않는다
+  const kakaoShareRequest =
+    loadState.kind !== "ready"
+      ? null
+      : !loadState.isEnded
+        ? buildSessionKakaoShare(loadState.session, { isEnded: false })
+        : report
+          ? buildSessionKakaoShare(loadState.session, { isEnded: true, counts: report.session })
+          : null;
   // 공유 이미지 내용. 리포트가 있는 끝난 세션만 공유한다
   const username = player?.username;
   const summaryShareTarget = useMemo(
@@ -600,18 +609,10 @@ export default function SessionReportDrawer({
                   <EditIcon size={22} />
                 </HeaderIconButton>
               ) : null}
-              {!loadState.isEnded ? (
+              {kakaoShareRequest ? (
                 <SessionKakaoShareButton
-                  isEnded={false}
-                  request={buildSessionKakaoShare(loadState.session, { isEnded: false })}
-                />
-              ) : loadState.report ? (
-                <SessionKakaoShareButton
-                  isEnded
-                  request={buildSessionKakaoShare(loadState.session, {
-                    isEnded: true,
-                    counts: loadState.report.session,
-                  })}
+                  isEnded={loadState.isEnded}
+                  request={kakaoShareRequest}
                 />
               ) : null}
               {summaryShareTarget ? (
