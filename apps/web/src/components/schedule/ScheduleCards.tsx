@@ -3,6 +3,8 @@ import {
   formatSessionTimePlace,
   getSessionDDayLabel,
 } from "@/components/session/sessionTimeLabel";
+import { isSessionFull } from "@pkpkdupr/shared/session";
+import { formatSessionParticipantsLabel } from "@/components/session/sessionCapacity";
 import {
   ParticipationControls,
   ParticipationError,
@@ -57,7 +59,7 @@ export const UpcomingSessionCard: React.FC<{
       dDayLabel={isLive ? undefined : getSessionDDayLabel(session, todayKey)}
       trailing={isLive ? <LivePill /> : undefined}
       meta={meta ?? formatSessionTimePlace(session)}
-      participantsLabel={`${session.participants.length}명 참여${isLive ? "" : " 예정"}`}
+      participantsLabel={formatSessionParticipantsLabel(session, isLive)}
       onOpenParticipants={onOpenParticipants}
       onPress={onPress}
     >
@@ -68,6 +70,7 @@ export const UpcomingSessionCard: React.FC<{
         onJoin={onJoin}
         onLeave={onLeave}
         isPlaying={isPlaying}
+        isFull={isSessionFull(session)}
       />
     </SessionBlueCard>
     <ParticipationError error={error} />

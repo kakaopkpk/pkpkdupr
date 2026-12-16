@@ -116,7 +116,9 @@ export const UpcomingSessionPanel: React.FC<{
           ? "이름·장소 수정"
           : isRegular
             ? "이름·종류·장소 수정"
-            : "이름·종류·날짜·시간 수정"}
+            : session.kind === "custom"
+              ? "이름·종류·날짜·시간·정원 수정"
+              : "이름·종류·날짜·시간 수정"}
       </Button>
 
       {isTournament && <PlacementMethodLine session={session} />}
@@ -128,7 +130,9 @@ export const UpcomingSessionPanel: React.FC<{
           onChanged={handleParticipantsChanged}
         />
       ) : (
-        <PanelSection title={`참여자 ${participantCount}`}>
+        <PanelSection
+          title={`참여자 ${participantCount}${session.capacity != null ? `/${session.capacity}` : ""}`}
+        >
           <PanelStatus>{loadError ?? "참여자를 불러오는 중…"}</PanelStatus>
         </PanelSection>
       )}

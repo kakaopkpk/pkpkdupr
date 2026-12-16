@@ -2,7 +2,10 @@ import React, { useEffect, useId, useState } from "react";
 import type { ManagedMatchSession } from "@pkpkdupr/shared/match";
 import {
   getRegularSessionName,
+  isValidSessionCapacity,
   isValidSessionTimeRange,
+  MATCH_SESSION_CAPACITY_MAX,
+  MATCH_SESSION_CAPACITY_MIN,
   MATCH_SESSION_LOCATION_MAX_LENGTH,
   MATCH_SESSION_NAME_MAX_LENGTH,
   REGULAR_SESSION_END_TIME,
@@ -39,6 +42,8 @@ interface FormValues {
   startTime: string;
   endTime: string;
   location: string;
+  /** 회원 세션 정원 입력값. 비우면 제한 없음 */
+  capacity: string;
 }
 
 /** 대회 세션 만들기의 기본 순위 방식 */
@@ -52,6 +57,14 @@ const getTimeError = (startTime: string, endTime: string): string | null => {
     return "시작과 종료 시각이 같을 수 없어요";
   }
   return null;
+};
+
+/** 정원 입력값을 숫자로 바꾼다. 비었으면 null(제한 없음), 4~20 정수가 아니면 undefined */
+const parseCapacityInput = (value: string): number | null | undefined => {
+  const text = value.trim();
+  if (!text) return null;
+  const capacity = Number(text);
+  return isValidSessionCapacity(capacity) ? capacity : undefined;
 };
 
 const FieldLabel: React.FC<{ htmlFor?: string; children: React.ReactNode }> = ({
@@ -92,6 +105,7 @@ export const SessionFormDialog: React.FC<{
     startTime: "",
     endTime: "",
     location: REGULAR_SESSION_LOCATION,
+    capacity: "",
   });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +124,7 @@ export const SessionFormDialog: React.FC<{
             startTime: "",
             endTime: "",
             location: REGULAR_SESSION_LOCATION,
+            capacity: "",
           }
         : {
             kind: mode.session.kind,
@@ -119,6 +134,7 @@ export const SessionFormDialog: React.FC<{
             startTime: mode.session.startTime ?? "",
             endTime: mode.session.endTime ?? "",
             location: mode.session.location,
+            capacity: mode.session.capacity?.toString() ?? "",
           },
     );
   }, [mode]);
@@ -127,6 +143,13 @@ export const SessionFormDialog: React.FC<{
   const kindLocked = !!editingSession?.autoCreated;
   const isRegular = values.kind === "regular";
   const isTournament = values.kind === "tournament";
+  // 정원은 회원 세션만 가진다
+  const isCustom = values.kind === "custom";
+  const capacity = isCustom ? parseCapacityInput(values.capacity) : null;
+  const capacityError =
+    capacity === undefined
+      ? `정원은 ${MATCH_SESSION_CAPACITY_MIN}~${MATCH_SESSION_CAPACITY_MAX}명 사이로 넣거나 비워 주세요`
+      : null;
   const isPast =
     !!editingSession && getSessionDateKey(editingSession) < todayKey;
   // 정기 세션은 날짜당 하나라 수정에서 날짜를 바꾸지 않는다
@@ -151,7 +174,8 @@ export const SessionFormDialog: React.FC<{
         : isRegular
           ? "정기 세션은 날짜를 바꿀 수 없어요"
           : null;
-  const canSubmit = !!name && !!location && !timeError && !dateError && !pending;
+  const canSubmit =
+    !!name && !!location && !timeError && !dateError && !capacityError && !pending;
   const canMarkSkip =
     mode?.kind === "create" &&
     !!values.dateKey &&
@@ -193,6 +217,7 @@ export const SessionFormDialog: React.FC<{
       ...(!isRegular && values.startTime && values.endTime
         ? { startTime: values.startTime, endTime: values.endTime }
         : {}),
+      ...(isCustom && capacity != null ? { capacity } : {}),
     };
     const created = await createSession(body);
     showToast(`'${created.name}' 세션을 만들었어요`);
@@ -218,6 +243,10 @@ export const SessionFormDialog: React.FC<{
     ) {
       body.startTime = startTime;
       body.endTime = endTime;
+    }
+    // 회원 세션이 아닌 종류로 바꾸면 서버가 정원을 지우므로 보내지 않는다
+    if (isCustom && capacity !== undefined && capacity !== session.capacity) {
+      body.capacity = capacity;
     }
     if (Object.keys(body).length === 0) {
       onClose();
@@ -408,6 +437,30 @@ export const SessionFormDialog: React.FC<{
             onChange={(event) => update({ location: event.target.value })}
           />
         </div>
+
+        {isCustom && (
+          <div>
+            <FieldLabel htmlFor={`${fieldId}-capacity`}>정원 (선택)</FieldLabel>
+            <TextInput
+              id={`${fieldId}-capacity`}
+              type="number"
+              inputMode="numeric"
+              min={MATCH_SESSION_CAPACITY_MIN}
+              max={MATCH_SESSION_CAPACITY_MAX}
+              step={1}
+              value={values.capacity}
+              placeholder="제한 없음"
+              disabled={pending}
+              onChange={(event) => update({ capacity: event.target.value })}
+            />
+            <p className="mt-1.5 text-pk-13 text-pk-muted">
+              게스트를 포함한 참여 인원이에요. 지금 인원보다 작게 줄여도 이미 참여한 사람은 그대로예요.
+            </p>
+            {capacityError && (
+              <p className="mt-1 text-pk-13 font-semibold text-pk-down">{capacityError}</p>
+            )}
+          </div>
+        )}
 
         <InlineError message={error} />
       </form>

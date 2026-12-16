@@ -262,6 +262,47 @@ export const ShareIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
+/** 편집(네모 + 연필). 세션 상세 머리 오른쪽 위 수정 진입에 쓴다 */
+export const EditIcon: React.FC<{ size?: number; className?: string }> = ({
+  size = 18,
+  className,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={cx("shrink-0", className)}
+  >
+    <path d="M11 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V13" />
+    <path d="M17.6 3.9a1.9 1.9 0 0 1 2.7 2.7L12.5 14.4 9 15.3l.9-3.5Z" />
+  </svg>
+);
+
+/** 빼기(−). 정원 스테퍼에 쓴다 */
+export const MinusIcon: React.FC<{ size?: number; strokeWidth?: number }> = ({
+  size = 18,
+  strokeWidth = 2.6,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+  >
+    <path d="M5 12h14" />
+  </svg>
+);
+
 /** 자물쇠. 못 받은 업적 배지에 겹쳐 쓴다 */
 export const LockIcon: React.FC<{ size?: number; className?: string }> = ({
   size = 14,

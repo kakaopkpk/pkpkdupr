@@ -1,4 +1,6 @@
 import React from "react";
+import { isSessionFull } from "@pkpkdupr/shared/session";
+import { formatSessionParticipantsLabel } from "@/components/session/sessionCapacity";
 import {
   ParticipationControls,
   type ParticipationAction,
@@ -47,7 +49,7 @@ const NextSessionCard: React.FC<NextSessionCardProps> = ({
     className={className}
     dDayLabel={getSessionDDayLabel(session, todayKey)}
     meta={getSessionMetaLabel(session, todayKey)}
-    participantsLabel={`${session.participants.length}명 참여 예정`}
+    participantsLabel={formatSessionParticipantsLabel(session, false)}
     onOpenParticipants={onOpenParticipants}
     onPress={onPress}
   >
@@ -57,6 +59,7 @@ const NextSessionCard: React.FC<NextSessionCardProps> = ({
       onJoin={onJoin}
       onLeave={onLeave}
       isPlaying={isPlaying}
+      isFull={isSessionFull(session)}
     />
   </SessionBlueCard>
 );

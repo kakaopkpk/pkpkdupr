@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ADMIN_ISSUED_PASSWORD } from "@pkpkdupr/shared/auth";
 import type { MatchSessionParticipant } from "@pkpkdupr/shared/match";
+import { SESSION_FULL_MESSAGE } from "@pkpkdupr/shared/session";
 import BottomSheet from "@/components/BottomSheet";
 import { PkButton, buttonPressClassName, rowPressClassName } from "@/components/ui/Button";
 import { CheckMark } from "@/components/ui/CheckMark";
@@ -213,8 +214,13 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
     [allRows, playersStatus, query],
   );
 
+  // 회원 세션 정원이 차면 더 체크할 수 없다(빼기는 된다). 게스트도 인원에 센다
+  const isFull =
+    session.capacity != null && selectedIds.size >= session.capacity;
+
   const toggle = (playerId: string) => {
     if (lockedIds.has(playerId) || isSaving || isAddingGuest) return;
+    if (isFull && !selectedIds.has(playerId)) return;
     setError(null);
     setSelectedIds((current) => {
       const next = new Set(current);
@@ -363,7 +369,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
       <BottomSheet.Header className="flex flex-col gap-3">
         <SheetTitle
           title="참여자 수정"
-          sub={`${session.name} · ${selectedIds.size}명`}
+          sub={`${session.name} · ${selectedIds.size}${session.capacity != null ? `/${session.capacity}` : ""}명`}
         />
         <SearchField
           aria-label="아이디 검색"
@@ -395,6 +401,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
             {rows.map((player) => {
               const isLocked = lockedIds.has(player.id);
               const isChecked = isLocked || selectedIds.has(player.id);
+              const isBlockedByCapacity = isFull && !isChecked;
               const content = (
                 <>
                   <ParticipantRowContent
@@ -427,9 +434,12 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
                       type="button"
                       role="checkbox"
                       aria-checked={isChecked}
-                      disabled={isSaving || isAddingGuest}
+                      disabled={isSaving || isAddingGuest || isBlockedByCapacity}
                       onClick={() => toggle(player.id)}
-                      className={rowClassName}
+                      className={cx(
+                        rowClassName,
+                        isBlockedByCapacity && "opacity-40",
+                      )}
                     >
                       {content}
                     </button>
@@ -442,7 +452,9 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
         {guestAddOption ? (
           <button
             type="button"
-            disabled={!guestAddOption.isValid || isAddingGuest || isSaving}
+            disabled={
+              !guestAddOption.isValid || isAddingGuest || isSaving || isFull
+            }
             onClick={() => {
               setError(null);
               setPendingGuestUsername(guestAddOption.username);
@@ -468,7 +480,7 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
               <span
                 className={cx(
                   "truncate text-pk-15 font-bold",
-                  !guestAddOption.isValid && "text-pk-muted",
+                  (!guestAddOption.isValid || isFull) && "text-pk-muted",
                 )}
               >
                 ‘{guestAddOption.username}’ 게스트로 추가
@@ -477,7 +489,9 @@ const ParticipantsEditForm: React.FC<ParticipantsEditFormProps> = ({
                 {/* 추가 중 뒤로가기로 확인 창이 먼저 닫혀도 진행 상태가 보이게 줄에도 표시한다 */}
                 {isAddingGuest
                   ? "추가하는 중…"
-                  : guestAddOption.isValid
+                  : isFull
+                    ? SESSION_FULL_MESSAGE
+                    : guestAddOption.isValid
                     ? "이 아이디로 게스트를 만들고 이 세션에 넣어요"
                     : GUEST_USERNAME_FORMAT_HINT}
               </span>

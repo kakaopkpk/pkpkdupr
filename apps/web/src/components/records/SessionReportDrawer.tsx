@@ -6,7 +6,11 @@ import React, {
   useState,
 } from "react";
 import { compareMatchesByRecordedAtDesc } from "@pkpkdupr/shared/match";
-import { getSessionEndsAt, toKstDateKey } from "@pkpkdupr/shared/session";
+import {
+  getSessionEndsAt,
+  isMatchSessionEditable,
+  toKstDateKey,
+} from "@pkpkdupr/shared/session";
 import {
   isSessionPraiseEnabled,
   type SessionPraiseResponse,
@@ -21,6 +25,7 @@ import SessionRatingChangesScreen from "@/components/records/SessionRatingChange
 import SessionReportShareSheet, {
   SessionShareHeaderButton,
 } from "@/components/records/SessionReportShareSheet";
+import { SessionEditHeaderButton } from "@/components/session/SessionEditHeaderButton";
 import {
   LiveSessionHighlightCard,
   SessionPlayerRatingRow,
@@ -49,7 +54,7 @@ import {
 import { StateMessage } from "@/components/ui/StateMessage";
 import { SegmentSwitchFade } from "@/components/ui/SegmentedControl";
 import { useAppNavigation } from "@/context/AppNavigationContext";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, useIsGuest } from "@/context/AuthContext";
 import {
   useDataVersion,
   useInvalidateData,
@@ -164,7 +169,9 @@ export default function SessionReportDrawer({
   const { player } = useAuth();
   const playerId = player?.id;
   const live = useLiveSession();
-  const { openMatchDetail, openMemberProfile } = useAppNavigation();
+  const { openCreateSession, openMatchDetail, openMemberProfile } =
+    useAppNavigation();
+  const isGuest = useIsGuest();
   const invalidateData = useInvalidateData();
   const invalidateSessions = useCallback(
     () => invalidateData(["sessions"]),
@@ -282,6 +289,16 @@ export default function SessionReportDrawer({
   useEffect(() => {
     if (hasEndedSinceLoad) void loadSession(sessionId, true);
   }, [hasEndedSinceLoad, loadSession, sessionId]);
+  // 서버가 수정을 받는 조건(회원 세션, 끝나기 전, 완료 전, 정회원)일 때만 머리에 편집 아이콘을 둔다
+  const editableSession =
+    readySession &&
+    !isGuest &&
+    isMatchSessionEditable(
+      { ...readySession, date: new Date(readySession.date) },
+      now,
+    )
+      ? readySession
+      : null;
 
   const handlePullToRefresh = useCallback(
     () => loadSession(sessionId, true, { throwOnError: true }),
@@ -553,8 +570,22 @@ export default function SessionReportDrawer({
         title="세션"
         onBack={close}
         headerRight={
-          summaryShareTarget ? (
-            <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />
+          editableSession || summaryShareTarget ? (
+            // 순서는 [편집][공유]다. 지금은 둘이 함께 보이는 때가 없다(편집은 끝나기 전, 공유는 끝난 뒤)
+            <div className="flex items-center">
+              {editableSession ? (
+                <SessionEditHeaderButton
+                  onPress={() =>
+                    openCreateSession({ editSession: editableSession })
+                  }
+                />
+              ) : null}
+              {summaryShareTarget ? (
+                <SessionShareHeaderButton
+                  onPress={() => setIsShareOpen(true)}
+                />
+              ) : null}
+            </div>
           ) : null
         }
         onExited={handleExited}

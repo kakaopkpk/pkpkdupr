@@ -10,6 +10,7 @@ import {
 } from "@/lib/matchSessions";
 import PickleballIllustration from "./PickleballIllustration";
 import TrophyIllustration from "./TrophyIllustration";
+import { formatSessionParticipantsLabel } from "./sessionCapacity";
 import { formatSessionTimePlace } from "./sessionTimeLabel";
 
 const MAX_VISIBLE_AVATARS = 4;
@@ -147,7 +148,7 @@ export const SessionBlueCard: React.FC<{
   /** 첫 줄 오른쪽 끝(LIVE 등) */
   trailing?: React.ReactNode;
   meta: string;
-  /** "9명 참여 예정" | "9명 참여" */
+  /** "9명 참여 예정" | "9명 참여" | "5/8명 참여 예정"(formatSessionParticipantsLabel) */
   participantsLabel: string;
   /** 참여자 줄을 누르면. 생략하면 참여자 줄은 누를 수 없는 줄이다 */
   onOpenParticipants?: () => void;
@@ -271,7 +272,7 @@ export const LiveSessionCard: React.FC<{
     session={session}
     trailing={<LivePill />}
     meta={formatSessionTimePlace(session)}
-    participantsLabel={`${session.participants.length}명 참여`}
+    participantsLabel={formatSessionParticipantsLabel(session, true)}
     onOpenParticipants={onOpenParticipants}
     onPress={onPress}
   >
@@ -287,6 +288,7 @@ export const LiveSessionCard: React.FC<{
 
 /**
  * 참여 중이면 "✓ 참여 중 … 취소" 버튼 하나(누르면 참여 취소), 아니면 참여하기.
+ * 참여하지 않았고 정원이 찼으면(isFull) 참여하기 자리에 꺼진 "정원 마감" 버튼을 둔다(서버도 409).
  * 요청 중에는 버튼을 막고 진행 문구를 보인다. 내가 이 세션 진행 중 경기에 있으면(isPlaying) 참여 취소를 막는다(서버도 409)
  */
 export const ParticipationControls: React.FC<{
@@ -295,8 +297,31 @@ export const ParticipationControls: React.FC<{
   onJoin: () => void;
   onLeave: () => void;
   isPlaying?: boolean;
-}> = ({ isJoined, pendingAction, onJoin, onLeave, isPlaying = false }) => {
+  isFull?: boolean;
+}> = ({
+  isJoined,
+  pendingAction,
+  onJoin,
+  onLeave,
+  isPlaying = false,
+  isFull = false,
+}) => {
   const isPending = pendingAction !== null;
+  // 참여하는 중에 정원이 차도(남이 먼저 들어옴) 요청 결과가 올 때까지는 진행 문구를 둔다
+  if (!isJoined && isFull && pendingAction !== "join") {
+    return (
+      <button
+        type="button"
+        disabled
+        className={cx(
+          blueCardButtonClassName,
+          "justify-center bg-white/[0.14] text-pk-15 font-extrabold text-white/60 disabled:opacity-100",
+        )}
+      >
+        정원 마감
+      </button>
+    );
+  }
   if (!isJoined) {
     return (
       <BlueCardSolidButton onPress={onJoin} disabled={isPending}>

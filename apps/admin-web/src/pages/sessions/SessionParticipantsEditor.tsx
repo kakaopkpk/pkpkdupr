@@ -51,6 +51,8 @@ export const SessionParticipantsEditor: React.FC<{
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-pk-12 font-bold text-pk-muted">
           참여자 {detail.participants.length}
+          {/* 회원 세션 정원. 관리자도 정원이 차면 회원 참여 API가 409로 막는다 */}
+          {detail.capacity != null ? `/${detail.capacity}` : ""}
         </h3>
         <Button
           size="sm"

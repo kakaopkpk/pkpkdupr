@@ -28,6 +28,7 @@ const makeSession = (
   endTime: "22:00",
   completedAt: null,
   lastRecommendedStart: null,
+  capacity: null,
   isToday: false,
   participants: [],
   matchCount: 0,

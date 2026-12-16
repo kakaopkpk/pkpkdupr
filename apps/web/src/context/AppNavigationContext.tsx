@@ -10,9 +10,11 @@ export type RecordMatchSheetRequest =
   | { kind: "score"; matchId: string };
 
 export interface CreateSessionRequest {
-  /** 처음 골라 둘 날짜(KST 날짜 키) */
+  /** 처음 골라 둘 날짜(KST 날짜 키). 수정 모드에서는 쓰지 않는다 */
   dateKey?: string;
-  /** 만든 뒤(세션 무효화 다음에) 부른다 */
+  /** 주면 이 회원 세션을 고치는 수정 모드("세션 수정")로 연다 */
+  editSession?: MatchSessionDetailInfo;
+  /** 만들거나 고친 뒤(데이터 무효화 다음에) 부른다 */
   onCreated?: (session: MatchSessionDetailInfo) => void;
 }
 

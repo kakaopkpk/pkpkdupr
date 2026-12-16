@@ -148,7 +148,14 @@ export const PastSessionPanel: React.FC<{
         <CountLine
           label="참여자"
           value={session.participantIds.length}
-          extra={guestCount ? `게스트 ${guestCount}` : null}
+          extra={
+            [
+              session.capacity != null ? `정원 ${session.capacity}명` : null,
+              guestCount ? `게스트 ${guestCount}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || null
+          }
         />
         {isTournament && <PlacementMethodLine session={session} />}
       </section>

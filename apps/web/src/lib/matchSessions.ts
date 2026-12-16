@@ -7,6 +7,7 @@ import type {
   AddMatchSessionGuestRequest,
   AddMatchSessionParticipantRequest,
   CreateMatchSessionRequest,
+  UpdateMatchSessionRequest,
   LastRecommendedStart,
   MatchSessionDetail,
   TodayMatchSessionsResponse,
@@ -104,6 +105,17 @@ export const createMatchSession = (body: CreateMatchSessionRequest) =>
     "/api/match-sessions",
     "세션을 만들지 못했어요.",
     jsonInit("POST", body),
+  );
+
+/** 회원 세션을 고친다(PATCH /api/match-sessions/:sessionId). 생략한 필드는 그대로 둔다 */
+export const updateMatchSession = (
+  sessionId: string,
+  body: UpdateMatchSessionRequest,
+) =>
+  requestJson<MatchSessionDetailInfo>(
+    sessionPath(sessionId),
+    "세션을 고치지 못했어요.",
+    jsonInit("PATCH", body),
   );
 
 export const addMatchSessionParticipant = async (
