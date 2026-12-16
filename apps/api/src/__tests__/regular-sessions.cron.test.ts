@@ -100,6 +100,7 @@ const createFakeStore = () => {
       autoCreated: true,
       placementMethod: "manual",
       placementsOverridden: false,
+      capacity: null,
       startTime: "18:00",
       endTime: "22:00",
       completedAt: null,

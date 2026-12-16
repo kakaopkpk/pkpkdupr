@@ -330,6 +330,7 @@ describe("랭킹·세션 리포트 API", () => {
     vi.spyOn(MatchRepository.prototype, "findSessionById").mockResolvedValue({
       ...tournament,
       autoCreated: false,
+      capacity: null,
       matchCount: 1,
       createdAt: now,
       updatedAt: now,
@@ -721,6 +722,7 @@ describe("랭킹·세션 리포트 API", () => {
     ): ManagedMatchSession => ({
       ...source,
       autoCreated: source.kind === "regular",
+      capacity: null,
       matchCount,
       createdAt: now,
       updatedAt: now,

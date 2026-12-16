@@ -209,6 +209,8 @@ export const matchSessions = pgTable(
     placementMethod: varchar("placement_method", { length: 16 }).notNull().default("manual"),
     /** 관리자가 순위를 직접 저장했으면 true. 순위 방식을 다시 지정하면 false가 된다 */
     placementsOverridden: boolean("placements_overridden").notNull().default(false),
+    /** 회원 세션의 정원(참여자 수, 게스트 포함). null이면 제한 없음. 회원 세션이 아니면 null이다 */
+    capacity: integer("capacity"),
   },
   (table) => ({
     nameDateUnique: uniqueIndex("match_sessions_name_date_unique").on(

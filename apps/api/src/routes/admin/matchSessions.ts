@@ -11,9 +11,7 @@ import {
   getEmptySessionExpiresAt,
   getKstWeekday,
   isMatchSessionKind,
-  isPastSessionStart,
   isValidKstDateKey,
-  isValidSessionTimeRange,
   kstDateKeyTimeToDate,
   kstDateKeyToDate,
   MATCH_SESSION_LOCATION_MAX_LENGTH,
@@ -63,10 +61,13 @@ import {
   type MatchTeamRequest,
 } from "../../http/matchTeams";
 import {
+  assertCapacityForKind,
   MatchSessionRequestError,
   parseCreateMatchSessionRequest,
+  parseSessionCapacity,
   requireMatchSessionDetail,
   requireMatchSessionText,
+  resolveSessionScheduleUpdate,
   sendMatchSessionFailure,
 } from "../../http/matchSessionRequests";
 
@@ -129,10 +130,11 @@ adminMatchSessionsRouter.post("/api/admin/match-sessions", requireAdmin, async (
     }
     const placementMethod = parsePlacementMethod(body?.placementMethod, kind);
     const now = new Date();
-    const { name, location, dateKey, startTime, endTime } =
+    const { name, location, dateKey, startTime, endTime, capacity } =
       parseCreateMatchSessionRequest(body, now, {
         ignoreTime: kind === "regular",
       });
+    assertCapacityForKind(capacity, kind);
     if (kind === "regular") assertRegularSessionWeekday(dateKey);
 
     await matchRepository.cleanupExpired(now);
@@ -149,7 +151,7 @@ adminMatchSessionsRouter.post("/api/admin/match-sessions", requireAdmin, async (
                   startTime,
                   endTime,
                 },
-                { conflictOnDuplicate: true, kind, placementMethod },
+                { conflictOnDuplicate: true, kind, placementMethod, capacity },
               )
             ).id,
           );
@@ -229,40 +231,9 @@ adminMatchSessionsRouter.patch(
         throw new MatchSessionRequestError(PLACEMENT_METHOD_INVALID_MESSAGE, 400);
       }
 
+      const capacity = parseSessionCapacity(body.capacity);
+
       const now = new Date();
-      const todayKey = toKstDateKey(now);
-      let dateKey: string | undefined;
-      if (body.dateKey !== undefined) {
-        dateKey = typeof body.dateKey === "string" ? body.dateKey.trim() : "";
-        if (!isValidKstDateKey(dateKey)) {
-          throw new MatchSessionRequestError(
-            "세션 날짜는 YYYY-MM-DD 형식의 실제 날짜여야 합니다.",
-            400,
-          );
-        }
-        // YYYY-MM-DD 날짜 키는 문자열 비교가 날짜 순서와 같다
-        if (dateKey < todayKey) {
-          throw new MatchSessionRequestError(
-            "오늘이나 이후 날짜로만 바꿀 수 있습니다.",
-            400,
-          );
-        }
-      }
-
-      const timeProvided =
-        body.startTime !== undefined || body.endTime !== undefined;
-      const clearsTime = body.startTime === null && body.endTime === null;
-      if (
-        timeProvided &&
-        !clearsTime &&
-        !isValidSessionTimeRange(body.startTime, body.endTime)
-      ) {
-        throw new MatchSessionRequestError(
-          "세션 시작·종료 시각은 HH:MM 형식으로 함께 보내고, 서로 달라야 합니다.",
-          400,
-        );
-      }
-
       const session = await matchRepository.findSessionById(sessionId);
       if (!session) {
         throw new MatchSessionRequestError("세션을 찾을 수 없습니다.", 404);
@@ -273,62 +244,23 @@ adminMatchSessionsRouter.patch(
         body.placementMethod,
         nextKind,
       );
-      const currentDateKey = toKstDateKey(session.date);
+      // 정원은 바꾼 뒤 종류가 회원 세션일 때만 받는다. 다른 종류로 바꾸면 저장소가 정원을 지운다
+      assertCapacityForKind(capacity, nextKind);
       if (nextKind === "regular" && session.kind !== "regular") {
-        assertRegularSessionWeekday(currentDateKey);
+        assertRegularSessionWeekday(toKstDateKey(session.date));
       }
-      if (dateKey !== undefined || timeProvided) {
-        if (nextKind === "regular") {
-          throw new MatchSessionRequestError(
-            "정기 세션 날짜와 시간은 바꿀 수 없어요.",
-            409,
-          );
-        }
-        if (currentDateKey < todayKey) {
-          throw new MatchSessionRequestError(
-            "지난 세션은 날짜와 시간을 바꿀 수 없어요.",
-            409,
-          );
-        }
-      }
-      const dateChanged = dateKey !== undefined && dateKey !== currentDateKey;
-      if (dateChanged && session.matchCount > 0) {
-        throw new MatchSessionRequestError(
-          "경기가 있는 세션은 날짜를 바꿀 수 없어요.",
-          409,
-        );
-      }
-
-      const startTime = timeProvided
-        ? (body.startTime ?? null)
-        : session.startTime;
-      const endTime = timeProvided ? (body.endTime ?? null) : session.endTime;
-      const nextDateKey = dateKey ?? currentDateKey;
-      // 이미 시작한 오늘 세션의 이름만 고치는 경우는 막지 않도록, 날짜나 시작 시각이 바뀔 때만 검사한다
-      if (
-        (dateChanged || startTime !== session.startTime) &&
-        startTime != null &&
-        isPastSessionStart(nextDateKey, startTime, now)
-      ) {
-        throw new MatchSessionRequestError(
-          "이미 지난 시각으로는 세션을 바꿀 수 없습니다.",
-          400,
-        );
-      }
-
-      // 정기가 아닌 세션 시각(date)은 생성 때처럼 고른 날 00:00 KST다
-      const scheduleChanged =
-        dateChanged ||
-        startTime !== session.startTime ||
-        endTime !== session.endTime;
+      const schedule = resolveSessionScheduleUpdate(
+        session,
+        body,
+        nextKind,
+        now,
+      );
       const input = {
         name,
         location,
-        date: dateChanged ? kstDateKeyToDate(nextDateKey) : undefined,
-        ...(timeProvided ? { startTime, endTime } : {}),
-        // 날짜·시각이 바뀌면 완료할 수 있는 시간도 바뀌므로 완료를 되돌린다
-        ...(scheduleChanged ? { completedAt: null } : {}),
+        ...schedule,
         placementMethod,
+        capacity,
       };
       // 종류를 보내면 저장소가 잠근 행의 지금 종류와 비교한다(위에서 읽은 뒤 다른 관리자가 바꿨을 수 있다).
       // 자동 정기 세션은 종류를 바꿀 수 없고(409), 직접 만든 정기 세션을 바꿔도 정기 쉬는 날은 남지 않는다

@@ -81,6 +81,12 @@ const SIGNAL_ROUTES: readonly SignalRoute[] = [
     pattern: /^\/api\/match-sessions\/[^/]+\/praise$/i,
     kinds: ["sessions", "achievements"],
   },
+  // 회원 세션 수정은 경기 응답에 실리는 세션 이름·장소·시각도 바꾼다
+  {
+    method: "PATCH",
+    pattern: /^\/api\/match-sessions\/[^/]+$/i,
+    kinds: ["sessions", "matches"],
+  },
   { pattern: /^\/api\/match-sessions(\/.*)?$/i, kinds: ["sessions"] },
   // 경기
   { method: "POST", pattern: /^\/api\/matches\/start$/i, kinds: MATCH_START_KINDS },

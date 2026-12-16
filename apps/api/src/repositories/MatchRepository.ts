@@ -13,6 +13,7 @@ import { randomUUID } from "crypto";
 import { generateEntityId, isEntityId } from "@pkpkdupr/shared/entityId";
 import {
   isMatchSessionKind,
+  SESSION_FULL_MESSAGE,
   kstDateKeyToDate,
   toKstDateKey,
   type MatchSessionKind,
@@ -181,6 +182,7 @@ const hydrateManagedSession = (record: any): ManagedMatchSession => ({
     ? record.placementMethod
     : "manual",
   placementsOverridden: record.placementsOverridden === true,
+  capacity: typeof record.capacity === "number" ? record.capacity : null,
   createdAt: new Date(record.createdAt),
   updatedAt: new Date(record.updatedAt),
 });
@@ -437,6 +439,8 @@ export class MatchRepository {
       kind?: NonRegularSessionKind;
       /** 대회 세션의 순위 방식. 생략하면 manual */
       placementMethod?: TournamentPlacementMethod;
+      /** 회원 세션 정원. 생략·null이면 제한 없음 */
+      capacity?: number | null;
     } = {},
   ): Promise<Session> {
     let created;
@@ -451,6 +455,7 @@ export class MatchRepository {
             },
             options.kind,
             options.placementMethod,
+            options.capacity ?? null,
           ),
         400,
       );
@@ -746,6 +751,26 @@ export class MatchRepository {
       500,
     );
     if (added) {
+      this.notifySessionsChanged([sessionId]);
+    }
+  }
+
+  /**
+   * 정원 안에서 참여자 한 명을 넣는다(본인·대리 참여). 이미 참여자면 그대로 성공한다(멱등).
+   * 정원이 차서 넣지 못하면 409 SESSION_FULL_MESSAGE
+   */
+  async addSessionParticipantWithinCapacity(
+    sessionId: string,
+    playerId: string,
+  ): Promise<void> {
+    const result = await this.run(
+      () => db.matches.addSessionParticipantWithinCapacity(sessionId, playerId),
+      500,
+    );
+    if (result === "full") {
+      throw new MatchRepositoryError(SESSION_FULL_MESSAGE, 409);
+    }
+    if (result === "added") {
       this.notifySessionsChanged([sessionId]);
     }
   }

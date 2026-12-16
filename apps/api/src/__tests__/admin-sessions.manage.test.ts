@@ -48,6 +48,7 @@ const customSession = (
   autoCreated: false,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: null,
   endTime: null,
   completedAt: null,
@@ -70,6 +71,7 @@ const regularSession = (
   autoCreated,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: "18:00",
   endTime: "22:00",
   completedAt: null,
@@ -697,6 +699,7 @@ describe("POST /api/admin/match-sessions", () => {
       }),
       "tournament",
       undefined,
+      null,
     );
     expect(response.body).toMatchObject({ id: "Stourn01", kind: "tournament" });
   });
@@ -725,10 +728,12 @@ describe("POST /api/admin/match-sessions", () => {
       expect.anything(),
       "tournament",
       "rating_rise",
+      null,
     );
     expect(response.body).toMatchObject({
       placementMethod: "rating_rise",
       placementsOverridden: false,
+      capacity: null,
     });
   });
 

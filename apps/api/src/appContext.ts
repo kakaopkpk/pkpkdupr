@@ -101,6 +101,7 @@ export const toMatchSessionDetail = (
     lastRecommendedStart: toLastRecommendedStart(session, activePlayersById),
     isToday: isSessionOnToday(session, now),
     participants,
+    capacity: session.kind === "custom" ? session.capacity : null,
     matchCount: session.matchCount,
     ...(session.kind === "tournament"
       ? {

@@ -48,6 +48,7 @@ const session: ManagedMatchSession = {
   autoCreated: false,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: null,
   endTime: null,
   completedAt: null,
@@ -99,7 +100,7 @@ describe("게스트 로그인 쓰기 제한", () => {
   it("다른 회원을 참여자로 넣거나 빼면 403이다", async () => {
     const addParticipants = vi.spyOn(
       MatchRepository.prototype,
-      "addSessionParticipants",
+      "addSessionParticipantWithinCapacity",
     );
     const removeParticipant = vi.spyOn(
       MatchRepository.prototype,
@@ -123,7 +124,7 @@ describe("게스트 로그인 쓰기 제한", () => {
   it("본인은 세션에 참석하고 빠질 수 있다", async () => {
     vi.spyOn(AuthService.prototype, "getPlayerById").mockResolvedValue(guest);
     const addParticipants = vi
-      .spyOn(MatchRepository.prototype, "addSessionParticipants")
+      .spyOn(MatchRepository.prototype, "addSessionParticipantWithinCapacity")
       .mockResolvedValue();
     const removeParticipant = vi
       .spyOn(MatchRepository.prototype, "removeSessionParticipant")
@@ -139,7 +140,7 @@ describe("게스트 로그인 쓰기 제한", () => {
 
     expect(added.status).not.toBe(403);
     expect(removed.status).not.toBe(403);
-    expect(addParticipants).toHaveBeenCalledWith("Scustom1", [guest.id]);
+    expect(addParticipants).toHaveBeenCalledWith("Scustom1", guest.id);
     expect(removeParticipant).toHaveBeenCalledWith("Scustom1", guest.id);
   });
 });

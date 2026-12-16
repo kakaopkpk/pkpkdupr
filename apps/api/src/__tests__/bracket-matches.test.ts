@@ -62,6 +62,7 @@ const makeSession = (
   autoCreated: false,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: "09:00",
   endTime: "17:00",
   completedAt: null,

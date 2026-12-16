@@ -154,6 +154,8 @@ export interface ManagedMatchSession {
   placementMethod: TournamentPlacementMethod;
   /** 관리자가 PUT placements로 순위를 저장했으면 true. PATCH로 placementMethod를 보내면 false가 된다 */
   placementsOverridden: boolean;
+  /** 회원 세션의 정원(게스트 포함 참여자 수). null이면 제한 없음. 회원 세션이 아니면 null */
+  capacity: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

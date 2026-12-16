@@ -65,6 +65,7 @@ const makeSession = (
   autoCreated: false,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: "19:00",
   endTime: "21:00",
   completedAt: null,
@@ -217,12 +218,13 @@ describe("세션 변경의 구글 캘린더 반영", () => {
 
   it("참여자를 추가하면 이미 있는 일정을 최신 명단으로 덮어쓴다", async () => {
     useCalendar((call) => (call.method === "POST" ? 409 : 200));
-    vi.spyOn(db.matches, "addSessionParticipants").mockImplementation(
-      async () => {
-        currentSession = makeSession({ participantIds: [member.id] });
-        return true;
-      },
-    );
+    vi.spyOn(
+      db.matches,
+      "addSessionParticipantWithinCapacity",
+    ).mockImplementation(async () => {
+      currentSession = makeSession({ participantIds: [member.id] });
+      return "added";
+    });
 
     const response = await request(app)
       .post("/api/match-sessions/Scustom1/participants")
@@ -244,7 +246,9 @@ describe("세션 변경의 구글 캘린더 반영", () => {
 
   it("이미 참여 중이라 바뀐 게 없으면 일정을 쓰지 않는다", async () => {
     useCalendar();
-    vi.spyOn(db.matches, "addSessionParticipants").mockResolvedValue(false);
+    vi.spyOn(db.matches, "addSessionParticipantWithinCapacity").mockResolvedValue(
+      "exists",
+    );
 
     const response = await request(app)
       .post("/api/match-sessions/Scustom1/participants")
@@ -363,7 +367,9 @@ describe("세션 변경의 구글 캘린더 반영", () => {
     vi.stubGlobal("fetch", fake.fetchMock);
     vi.stubEnv("GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON", "");
     vi.stubEnv("GOOGLE_CALENDAR_ID", CALENDAR_ID);
-    vi.spyOn(db.matches, "addSessionParticipants").mockResolvedValue(true);
+    vi.spyOn(db.matches, "addSessionParticipantWithinCapacity").mockResolvedValue(
+      "added",
+    );
 
     const response = await request(app)
       .post("/api/match-sessions/Scustom1/participants")
@@ -380,7 +386,9 @@ describe("세션 변경의 구글 캘린더 반영", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     useCalendar(() => 500);
-    vi.spyOn(db.matches, "addSessionParticipants").mockResolvedValue(true);
+    vi.spyOn(db.matches, "addSessionParticipantWithinCapacity").mockResolvedValue(
+      "added",
+    );
 
     const response = await request(app)
       .post("/api/match-sessions/Scustom1/participants")
