@@ -3,7 +3,8 @@ import type {
   NewsFeedNewMemberItem,
   NewsFeedSessionItem,
 } from "@pkpkdupr/shared/newsFeed";
-import { type MatchSessionHistoryInfo, requestJson } from "@/lib/rankings";
+import { requestJson } from "@/lib/api";
+import type { MatchSessionHistoryInfo } from "@/lib/rankings";
 
 /** JSON 응답 형태(날짜는 문자열) */
 type AchievementLine = Extract<NewsFeedLine, { kind: "achievement" }>;

@@ -2,7 +2,7 @@ import type { ScheduleSession } from "@pkpkdupr/shared/schedule";
 import { toKstDateKey } from "@pkpkdupr/shared/session";
 import { apiFetch } from "@/lib/api";
 import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
-import { RequestError } from "@/lib/rankings";
+import { RequestError } from "@/lib/errors";
 import {
   getRecordItemDate,
   type RecordItemInfo,

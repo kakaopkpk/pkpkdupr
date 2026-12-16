@@ -77,10 +77,10 @@ import {
   isSessionParticipant,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
+import { RequestError } from "@/lib/errors";
 import {
   fetchSessionReport,
   type MatchSessionReportInfo,
-  RequestError,
 } from "@/lib/rankings";
 import { fetchSessionPraise } from "@/lib/sessionPraise";
 import {
@@ -600,14 +600,12 @@ export default function SessionReportDrawer({
               ) : null}
               <SessionKakaoShareButton
                 isEnded={loadState.isEnded}
-                getRequest={() =>
-                  buildSessionKakaoShare(
-                    loadState.session,
-                    loadState.isEnded
-                      ? { isEnded: true, counts: loadState.report?.session ?? null }
-                      : { isEnded: false },
-                  )
-                }
+                request={buildSessionKakaoShare(
+                  loadState.session,
+                  loadState.isEnded
+                    ? { isEnded: true, counts: loadState.report?.session ?? null }
+                    : { isEnded: false },
+                )}
               />
               {summaryShareTarget ? (
                 <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />

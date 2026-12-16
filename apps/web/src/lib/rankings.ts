@@ -6,7 +6,7 @@ import type {
   RankingCategory,
   RankingResponse,
 } from "@pkpkdupr/shared/ranking";
-import { apiFetch } from "@/lib/api";
+import { requestJson } from "@/lib/api";
 
 /** JSON 응답 형태(날짜는 문자열) */
 export type MatchSessionHistoryInfo = Omit<MatchSessionHistoryItem, "date"> & {
@@ -15,33 +15,6 @@ export type MatchSessionHistoryInfo = Omit<MatchSessionHistoryItem, "date"> & {
 
 export type MatchSessionReportInfo = Omit<MatchSessionReport, "session"> & {
   session: MatchSessionHistoryInfo;
-};
-
-/** requestJson이 던지는 HTTP 오류. 메시지는 서버 오류 문구이고 status로 응답 코드를 구분한다. */
-export class RequestError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "RequestError";
-    this.status = status;
-  }
-}
-
-export const requestJson = async <T>(
-  path: string,
-  fallbackMessage: string,
-  init?: RequestInit,
-): Promise<T> => {
-  const res = await apiFetch(path, init);
-  if (!res.ok) {
-    const errorData = (await res.json().catch(() => ({}))) as {
-      error?: string;
-    };
-    throw new RequestError(errorData.error || fallbackMessage, res.status);
-  }
-
-  return (await res.json()) as T;
 };
 
 /** 평점 분류면 평점 순위, achievements면 업적 점수 순위 */

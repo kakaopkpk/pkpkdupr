@@ -20,9 +20,9 @@ import {
  */
 export const SessionKakaoShareButton: React.FC<{
   isEnded: boolean;
-  /** 누를 때 공유할 카드. 누를 때마다 지금 세션으로 만든다 */
-  getRequest: () => KakaoShareRequest;
-}> = ({ isEnded, getRequest }) => {
+  /** 누르면 보낼 카드(`buildSessionKakaoShare`) */
+  request: KakaoShareRequest;
+}> = ({ isEnded, request }) => {
   const { showToast } = useSystemNotice();
   const isAvailable = isKakaoShareAvailable();
 
@@ -34,7 +34,7 @@ export const SessionKakaoShareButton: React.FC<{
   if (!isAvailable) return null;
 
   const handlePress = async () => {
-    const opened = await sendKakaoShare(getRequest());
+    const opened = await sendKakaoShare(request);
     if (!opened) showToast({ message: KAKAO_SHARE_FAILED_MESSAGE });
   };
 

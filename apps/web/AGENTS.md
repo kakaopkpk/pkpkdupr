@@ -156,7 +156,7 @@
         - 카카오톡 공유 아이콘은 `session/SessionKakaoShareButton`이다. 끝나기 전은 `PersonAddIcon`(초대), 끝난 세션은 `ChatBubbleIcon`(결과)이고, 누르면 고르는 시트 없이 `lib/kakaoShare`의 `sendKakaoShare`(`Kakao.Share.sendCustom`)를 부른다.
         - 카드(템플릿 ID·`TITLE`·`DESCRIPTION`·`SESSION_ID`)는 `session/sessionKakaoShare`의 `buildSessionKakaoShare`가 상세 응답 세션과 리포트 `session`(참여 수·경기 수)으로 만든다.
         - 빌드 env `VITE_KAKAO_JS_KEY`가 없으면 아이콘을 그리지 않는다. 아이콘이 보일 때 SDK를 미리 불러 둔다(누른 뒤 불러오면 iOS Safari가 카카오톡을 열지 않을 수 있음). 열지 못하면 "카카오톡 공유를 열지 못했어요" 토스트이고 링크 복사로 대신하지 않는다.
-      - `joinOnOpen`(세션 링크 `?join=1`)으로 열었으면 `session/useSessionJoinOnOpen`이 처음 세션을 받은 뒤 한 번 `addMatchSessionParticipant`를 부른다. 끝난 세션이면 하지 않고, 이미 참여 중이면 요청 없이 토스트만이다. 문구·오류 판정(409 정원 마감, 403 지난 세션은 알리지 않음)은 `session/sessionJoinOnOpen`, 네트워크 오류는 `showSaveFailure`다.
+      - `joinOnOpen`(세션 링크 `?join=1`)으로 열었으면 `session/useSessionJoinOnOpen`이 처음 세션을 받은 뒤 한 번 `addMatchSessionParticipant`를 부른다. 끝난 세션이면 하지 않고, 이미 참여 중이면 요청 없이 토스트만이다. 문구·오류 판정(`RequestError` 409 정원 마감, 403 지난 세션은 알리지 않음)은 `session/sessionJoinOnOpen`, 네트워크 오류는 `createSaveFailureRetry`의 저장 실패 토스트다.
       - 리포트가 있는 끝난 세션은 카카오톡 공유 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
       - 새 경기(`editingMatchId` 없음)는 플레이어 선택(`footerMode` new)·점수 단계 하단 버튼 위에 `ui/RatedMatchRow`("경기" 평점 반영 줄)를 둔다. 모양은 `docs/design.md` "경기 기록·수정".
@@ -258,7 +258,7 @@
   - `SystemNoticeContext.tsx`: `useSystemNotice().showSaveFailure({ onRetry })`로 저장 실패 토스트(네트워크 오류에만, 서버 4xx·5xx는 화면 인라인), `showToast({ message, actionLabel?, onAction?, durationMs? })`로 하단 바 위 알약 토스트(기본 5초, 동작 글자 하나)
     - `showSaveFailure`는 그 토스트만 닫는 함수를 돌려준다(이미 다른 토스트로 바뀌었으면 아무것도 안 함).
     - 입력을 고쳐 다시 저장할 수 있는 화면은 `hooks/useSaveFailureRetry`로 저장한다. 다시 시도는 가장 최근 저장 함수(인자 없이 쓰면 그 시점 입력)를 가장 최근 인자로 부르고, 그 훅으로 한 저장이나 다시 시도가 성공하면 그 훅이 띄운 실패 토스트를 닫는다.
-      - 쓰는 곳: 경기 기록 시트(저장·진행 중 경기 시작), 비밀번호 변경(폼의 지금 입력), 설정의 사진·상태메시지(마지막으로 저장하려던 값), 세션 참여·취소(`sharedKey` `session-participation`으로 탭끼리 닫기를 공유).
+      - 쓰는 곳: 경기 기록 시트(저장·진행 중 경기 시작), 비밀번호 변경(폼의 지금 입력), 설정의 사진·상태메시지(마지막으로 저장하려던 값), 세션 참여·취소(`sharedKey` `session-participation`으로 탭끼리 닫기를 공유), 세션 링크 자동 참여와 그 [취소](`session/useSessionJoinOnOpen`, effect 안이라 `createSaveFailureRetry`를 직접 씀).
       - 칭찬·경기 상세·대진 시작·시작 취소·세션 만들기·참여자 시트는 서버가 다시 시도를 거절하거나 멱등이거나 이미 최신 입력 ref를 써서 `showSaveFailure`를 직접 부른다.
   - `AppUpdateContext.tsx`: `useAppUpdate()`로 PWA 업데이트 확인·적용 상태
   - `ScreenVisibilityContext.tsx`: `useIsScreenVisible()`로 안쪽 화면이 지금 보이는지. 탭 패널(선택됨 && 탭 셸이 PushScreen에 덮이지 않음)과 PushScreen 본문(열림 && 활성 && 덮이지 않음)이 제공하고, 제공자 밖(바텀시트 등)은 언제나 보임

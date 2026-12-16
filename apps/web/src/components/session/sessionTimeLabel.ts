@@ -32,7 +32,7 @@ export const getSessionDDayLabel = (
 };
 
 /** 비어 있지 않은 메타 조각을 " · "로 잇는다 */
-const joinMetaParts = (parts: (string | null | undefined)[]) =>
+export const joinMetaParts = (parts: (string | null | undefined)[]) =>
   parts.filter(Boolean).join(" · ");
 
 type SessionMetaSource = SessionTimeSource &

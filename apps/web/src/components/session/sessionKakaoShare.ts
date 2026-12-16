@@ -1,4 +1,4 @@
-import { formatSessionDateTimePlace } from "./sessionTimeLabel";
+import { formatSessionDateTimePlace, joinMetaParts } from "./sessionTimeLabel";
 import { formatKstShortDate } from "@/lib/format";
 import type { KakaoShareRequest } from "@/lib/kakaoShare";
 import type { MatchSessionDetailInfo } from "@/lib/matchSessions";
@@ -35,9 +35,6 @@ export interface SessionResultCounts {
   matchCount: number;
 }
 
-const joinParts = (parts: (string | null | undefined)[]) =>
-  parts.filter(Boolean).join(" · ");
-
 const getKindPrefix = (session: Pick<SessionShareSource, "kind">) =>
   session.kind === "tournament" ? "대회" : null;
 
@@ -46,7 +43,7 @@ const getKindPrefix = (session: Pick<SessionShareSource, "kind">) =>
  * 공유한 뒤 바뀌는 지금 참여 수는 넣지 않는다
  */
 export const getSessionInviteDescription = (session: SessionShareSource) =>
-  joinParts([
+  joinMetaParts([
     getKindPrefix(session),
     formatSessionDateTimePlace(session),
     session.capacity != null ? `정원 ${session.capacity}명` : null,
@@ -57,7 +54,7 @@ export const getSessionResultDescription = (
   session: SessionShareSource,
   counts: SessionResultCounts,
 ) =>
-  joinParts([
+  joinMetaParts([
     getKindPrefix(session),
     formatKstShortDate(new Date(session.date)),
     `${counts.participantCount}명 참여`,

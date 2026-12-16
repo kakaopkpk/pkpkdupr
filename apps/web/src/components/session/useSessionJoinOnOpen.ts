@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useInvalidateData } from "@/context/DataSyncContext";
 import { useSystemNotice } from "@/context/SystemNoticeContext";
-import { isNetworkError } from "@/lib/errors";
+import { createSaveFailureRetry } from "@/hooks/useSaveFailureRetry";
 import {
   addMatchSessionParticipant,
   isSessionParticipant,
@@ -51,51 +51,30 @@ export const useSessionJoinOnOpen = ({
     }
 
     const sessionId = session.id;
-
-    /** 네트워크 오류면 저장 실패 토스트로 다시 시도하게 하고, 다시 시도도 네트워크로 실패하면 던져 토스트를 남긴다 */
-    const run = async (
-      action: () => Promise<void>,
-      onError: (err: unknown) => void,
-      isRetry = false,
-    ): Promise<void> => {
-      try {
-        await action();
-      } catch (err) {
-        if (isNetworkError(err)) {
-          if (isRetry) throw err;
-          showSaveFailure({ onRetry: () => run(action, onError, true) });
-          return;
-        }
-        onError(err);
-      }
-    };
-
-    const leave = () =>
-      run(
-        async () => {
-          await removeMatchSessionParticipant(sessionId, playerId);
-          invalidateData(["sessions"]);
-          showToast({ message: SESSION_LEFT_MESSAGE });
+    // 네트워크 오류는 저장 실패 토스트(다시 시도)가 맡고, 그 밖의 오류는 던져져 아래 문구 토스트로 간다
+    const leave = createSaveFailureRetry(showSaveFailure, async () => {
+      await removeMatchSessionParticipant(sessionId, playerId);
+      invalidateData(["sessions"]);
+      showToast({ message: SESSION_LEFT_MESSAGE });
+    });
+    const join = createSaveFailureRetry(showSaveFailure, async () => {
+      await addMatchSessionParticipant(sessionId, playerId);
+      invalidateData(["sessions"]);
+      showToast({
+        message: SESSION_JOINED_MESSAGE,
+        actionLabel: "취소",
+        onAction: () => {
+          leave.run().catch((err: unknown) =>
+            showToast({ message: getErrorMessage(err, LEAVE_FAILED_MESSAGE) }),
+          );
         },
-        (err) =>
-          showToast({ message: getErrorMessage(err, LEAVE_FAILED_MESSAGE) }),
-      );
+      });
+    });
 
-    void run(
-      async () => {
-        await addMatchSessionParticipant(sessionId, playerId);
-        invalidateData(["sessions"]);
-        showToast({
-          message: SESSION_JOINED_MESSAGE,
-          actionLabel: "취소",
-          onAction: () => void leave(),
-        });
-      },
-      (err) => {
-        const message = getJoinOnOpenErrorMessage(err);
-        if (message) showToast({ message });
-      },
-    );
+    join.run().catch((err: unknown) => {
+      const message = getJoinOnOpenErrorMessage(err);
+      if (message) showToast({ message });
+    });
   }, [
     enabled,
     invalidateData,

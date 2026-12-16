@@ -4,7 +4,8 @@ import {
   type DataVersionOptions,
   useDataVersion,
 } from "@/context/DataSyncContext";
-import { fetchSessionReport, RequestError } from "@/lib/rankings";
+import { RequestError } from "@/lib/errors";
+import { fetchSessionReport } from "@/lib/rankings";
 
 const TOP_RISER_DATA_KINDS = ["ratings"] as const;
 
