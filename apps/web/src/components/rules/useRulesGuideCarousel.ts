@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { type PanelSwipeStep, usePanelSwipe } from "@/hooks/usePanelSwipe";
-import { RULES_GUIDE_CARD_COUNT } from "@pkpkdupr/shared/rulesGuide";
+import { RULES_GUIDE_CARD_COUNT as CARD_COUNT } from "@pkpkdupr/shared/rulesGuide";
 
 export const RULES_GUIDE_TITLE = "피클볼 기본 규칙";
-const CARD_COUNT = RULES_GUIDE_CARD_COUNT;
 
 const canMoveFrom = (index: number) => (step: PanelSwipeStep) => {
   const next = index + step;

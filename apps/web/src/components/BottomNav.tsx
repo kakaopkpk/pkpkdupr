@@ -822,36 +822,30 @@ const BottomNavShell: React.FC = () => {
     createSessionLayer.value?.onCreated?.(session);
   };
 
-  // ?matchId= 딥링크는 아래에 matchId 없는 히스토리를 남기고 경기 상세를 연다.
-  // 그래서 뒤로가기로 닫으면 주소에서 matchId가 빠지고 드로어가 다시 열리지 않는다
+  // 진입 딥링크는 처음 한 번만 연다.
+  // ?matchId=는 아래에 matchId 없는 히스토리를 남기고 경기 상세를 연다. 그래서 뒤로가기로 닫으면 주소에서 matchId가 빠지고 드로어가 다시 열리지 않는다.
+  // 로그인한 회원이 규칙 안내 링크(/rules)로 들어오면 App이 /로 바꾸며 표시를 넘긴다. 표시를 지운 뒤 열어 새로고침해도 다시 열리지 않는다
+  const location = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
     if (handledDeepLinkRef.current) return;
     handledDeepLinkRef.current = true;
 
     const matchId = getDeepLinkMatchId();
-    if (!matchId) return;
-
-    window.history.replaceState(
-      window.history.state,
-      "",
-      getUrlWithoutDeepLinkMatchId(),
-    );
-    openMatchDetail(matchId);
-  }, [openMatchDetail]);
-
-  // 로그인한 회원이 규칙 안내 링크(/rules)로 들어오면 App이 /로 바꾸며 표시를 넘긴다. 표시를 지운 뒤 열어
-  // 새로고침해도 다시 열리지 않는다
-  const location = useLocation();
-  const navigate = useNavigate();
-  const handledRulesGuideLinkRef = useRef(false);
-  useEffect(() => {
-    if (handledRulesGuideLinkRef.current) return;
-    handledRulesGuideLinkRef.current = true;
-    if (!isOpenRulesGuideState(location.state)) return;
-
-    navigate(".", { replace: true, state: null });
-    openRulesGuide();
-  }, [location.state, navigate, openRulesGuide]);
+    if (matchId) {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        getUrlWithoutDeepLinkMatchId(),
+      );
+      openMatchDetail(matchId);
+      return;
+    }
+    if (isOpenRulesGuideState(location.state)) {
+      navigate(".", { replace: true, state: null });
+      openRulesGuide();
+    }
+  }, [location.state, navigate, openMatchDetail, openRulesGuide]);
 
   const joinLiveSession = useCallback(async () => {
     const sessionId = liveSessionState.liveSession?.id;

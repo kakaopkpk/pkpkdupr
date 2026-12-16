@@ -1,3 +1,5 @@
+import { tryNativeShare } from "@/lib/shareImage";
+
 /** 로그인 없이 보는 규칙 안내 경로(라우터 기준). App.tsx 라우트·vite.config.ts 서비스워커 허용 목록과 같아야 한다 */
 export const RULES_GUIDE_PATH = "/rules";
 
@@ -17,49 +19,21 @@ export const getRulesGuideUrl = (
 
 export type RulesGuideShareResult = "shared" | "copied" | "canceled" | "failed";
 
-interface ShareEnvironment {
-  share?: (data: ShareData) => Promise<void>;
-  writeText?: (text: string) => Promise<void>;
-}
-
-const getShareEnvironment = (): ShareEnvironment => ({
-  share:
-    typeof navigator.share === "function"
-      ? (data) => navigator.share(data)
-      : undefined,
-  writeText:
-    typeof navigator.clipboard?.writeText === "function"
-      ? (text) => navigator.clipboard.writeText(text)
-      : undefined,
-});
-
 /**
- * 규칙 안내 링크를 기기 공유 시트로 보낸다. 공유 시트가 없으면(PC 등) 클립보드에 복사한다.
- * 사용자가 공유 시트를 닫으면 canceled이고, 공유가 거절되면 복사로 넘어간다
+ * 규칙 안내 링크를 기기 공유 시트로 보낸다. 공유 시트가 없거나(PC 등) 공유가 거절되면 클립보드에 복사한다.
+ * 사용자가 공유 시트를 닫으면 canceled다
  */
 export const shareRulesGuideLink = async (
   title: string,
-  url: string = getRulesGuideUrl(),
-  env: ShareEnvironment = getShareEnvironment(),
 ): Promise<RulesGuideShareResult> => {
-  if (env.share) {
-    try {
-      await env.share({ title, url });
-      return "shared";
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return "canceled";
-      }
-      // 공유가 거절되면(권한·사용자 동작 만료 등) 복사로 넘어간다
-    }
+  const url = getRulesGuideUrl();
+  const shared = await tryNativeShare({ title, url });
+  if (shared !== "unavailable") return shared;
+  try {
+    await navigator.clipboard.writeText(url);
+    return "copied";
+  } catch {
+    // 클립보드가 없거나(비보안 주소 등) 권한이 거부됐다
+    return "failed";
   }
-  if (env.writeText) {
-    try {
-      await env.writeText(url);
-      return "copied";
-    } catch {
-      return "failed";
-    }
-  }
-  return "failed";
 };

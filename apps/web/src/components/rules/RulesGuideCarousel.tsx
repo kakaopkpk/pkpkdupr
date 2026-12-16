@@ -1,23 +1,26 @@
 import React from "react";
+import { RULES_GUIDE_CARD_COUNT as CARD_COUNT } from "@pkpkdupr/shared/rulesGuide";
 import { PkButton } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { RULES_GUIDE_CARDS, RULES_GUIDE_RULE_COUNT } from "./RulesGuideCards";
 import { RuleHeading } from "./RulesGuideParts";
+import RulesGuideShareButton from "./RulesGuideShareButton";
 import {
   RULES_GUIDE_TITLE,
   type RulesGuideCarouselState,
 } from "./useRulesGuideCarousel";
 import "./rulesGuide.css";
 
-const CARD_COUNT = RULES_GUIDE_CARDS.length;
-
-/** 머리 오른쪽 "지금 장 / 전체 장" */
-export const RulesGuideCounter: React.FC<{ activeIndex: number }> = ({
+/** 머리 오른쪽 공유 아이콘과 "지금 장 / 전체 장" */
+export const RulesGuideHeaderRight: React.FC<{ activeIndex: number }> = ({
   activeIndex,
 }) => (
-  <span className="pr-2 text-pk-13 font-bold tabular-nums text-pk-sub">
-    {activeIndex + 1} / {CARD_COUNT}
-  </span>
+  <>
+    <RulesGuideShareButton />
+    <span className="pr-2 text-pk-13 font-bold tabular-nums text-pk-sub">
+      {activeIndex + 1} / {CARD_COUNT}
+    </span>
+  </>
 );
 
 /** 하단 이전·다음 버튼. 마지막 카드의 주 버튼은 lastLabel을 보이고 onLast를 부른다 */

@@ -8,9 +8,8 @@ import { submitRulesGuideCompletion } from "@/lib/rulesGuideCompletion";
 import {
   RulesGuideActions,
   RulesGuideCarousel,
-  RulesGuideCounter,
+  RulesGuideHeaderRight,
 } from "./RulesGuideCarousel";
-import RulesGuideShareButton from "./RulesGuideShareButton";
 import {
   RULES_GUIDE_TITLE,
   useRulesGuideCarousel,
@@ -88,12 +87,7 @@ export default function RulesGuideScreen({
       title={RULES_GUIDE_TITLE}
       onBack={close}
       onExited={handleExited}
-      headerRight={
-        <>
-          <RulesGuideShareButton />
-          <RulesGuideCounter activeIndex={activeIndex} />
-        </>
-      }
+      headerRight={<RulesGuideHeaderRight activeIndex={activeIndex} />}
       actions={
         <RulesGuideActions
           carousel={carousel}

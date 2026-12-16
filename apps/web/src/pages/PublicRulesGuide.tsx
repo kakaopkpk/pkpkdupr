@@ -3,9 +3,8 @@ import { useNavigate } from "react-router-dom";
 import {
   RulesGuideActions,
   RulesGuideCarousel,
-  RulesGuideCounter,
+  RulesGuideHeaderRight,
 } from "@/components/rules/RulesGuideCarousel";
-import RulesGuideShareButton from "@/components/rules/RulesGuideShareButton";
 import {
   RULES_GUIDE_TITLE,
   useRulesGuideCarousel,
@@ -28,12 +27,7 @@ const PublicRulesGuide: React.FC = () => {
     <div className="flex h-full w-full flex-col bg-pk-bg">
       <DetailHeader
         title={RULES_GUIDE_TITLE}
-        right={
-          <>
-            <RulesGuideShareButton />
-            <RulesGuideCounter activeIndex={carousel.activeIndex} />
-          </>
-        }
+        right={<RulesGuideHeaderRight activeIndex={carousel.activeIndex} />}
       />
       <div className="relative min-h-0 flex-1 pb-4">
         <RulesGuideCarousel carousel={carousel} />
