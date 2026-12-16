@@ -2902,6 +2902,10 @@ export class MatchRepository {
     if (data.placementMethod !== undefined) {
       payload.placementsOverridden = false;
     }
+    // 정원은 회원 세션만 가진다. 읽은 뒤 관리자가 종류를 바꿨어도 다른 종류 세션에 정원이 남지 않게 쓰는 순간의 종류로 정한다
+    if (data.capacity !== undefined) {
+      payload.capacity = sql`CASE WHEN ${matchSessions.kind} = 'custom' THEN ${data.capacity}::integer ELSE NULL END`;
+    }
     await this.db
       .update(matchSessions)
       .set({ ...payload, updatedAt: new Date() })
