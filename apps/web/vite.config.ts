@@ -65,6 +65,7 @@ export default defineConfig({
           new RegExp(`^${escapeRegExp(basePath)}login$`),
           new RegExp(`^${escapeRegExp(basePath)}force-change-password$`),
           new RegExp(`^${escapeRegExp(basePath)}rules$`),
+          new RegExp(`^${escapeRegExp(basePath)}sessions/[^/]+$`),
         ],
       },
       includeAssets: [

@@ -39,6 +39,7 @@ import { TournamentBracketSection } from "@/components/tournament/TournamentBrac
 import { TournamentRankCard } from "@/components/tournament/TournamentRankCard";
 import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { Card } from "@/components/ui/Card";
+import { LinkCopyHeaderButton } from "@/components/ui/LinkCopyHeaderButton";
 import { MatchRow } from "@/components/ui/MatchRow";
 import { PreviewSection, Section } from "@/components/ui/Section";
 import {
@@ -73,6 +74,7 @@ import {
   type MatchSessionReportInfo,
   RequestError,
 } from "@/lib/rankings";
+import { getSessionLinkCopyText, getSessionLinkUrl } from "@/lib/sessionLink";
 import { fetchSessionPraise } from "@/lib/sessionPraise";
 import {
   buildMyRecordShareTarget,
@@ -553,8 +555,16 @@ export default function SessionReportDrawer({
         title="세션"
         onBack={close}
         headerRight={
-          summaryShareTarget ? (
-            <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />
+          loadState.kind === "ready" ? (
+            <>
+              <LinkCopyHeaderButton
+                {...getSessionLinkCopyText(loadState.isEnded)}
+                url={getSessionLinkUrl(sessionId)}
+              />
+              {summaryShareTarget ? (
+                <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />
+              ) : null}
+            </>
           ) : null
         }
         onExited={handleExited}

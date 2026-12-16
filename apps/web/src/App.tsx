@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import AuthLoadingScreen from "./components/AuthLoadingScreen";
 import BottomNav from "./components/BottomNav";
 import OfflineBanner from "./components/OfflineBanner";
@@ -14,6 +14,7 @@ import {
 import ForceChangePassword from "./pages/ForceChangePassword";
 import Login from "./pages/Login";
 import { OPEN_RULES_GUIDE_STATE, RULES_GUIDE_PATH } from "./lib/rulesGuideLink";
+import { SESSION_LINK_PATH, toOpenSessionState } from "./lib/sessionLink";
 
 // 규칙 안내 그림·사진은 로그인 화면 번들에 넣지 않고 링크로 들어올 때 받는다
 const PublicRulesGuide = lazy(() => import("./pages/PublicRulesGuide"));
@@ -28,6 +29,18 @@ const publicRulesGuideRoute = (
     }
   />
 );
+
+/** 로그인한 회원이 세션 링크로 들어오면 /로 바꾸며 표시를 넘겨 셸이 지금 탭(홈) 위에 세션 상세를 연다 */
+const OpenSessionLink = () => {
+  const { sessionId } = useParams();
+  return (
+    <Navigate
+      to="/"
+      replace
+      state={sessionId ? toOpenSessionState(sessionId) : undefined}
+    />
+  );
+};
 
 const KEYBOARD_INPUT_TYPES = new Set([
   "text",
@@ -87,6 +100,8 @@ function AppRoutes() {
     return (
       <Routes>
         {publicRulesGuideRoute}
+        {/* 세션 링크는 주소를 둔 채 로그인을 보이고, 로그인하면 같은 주소에서 세션 상세로 이어 간다 */}
+        <Route path={SESSION_LINK_PATH} element={<Login />} />
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -97,6 +112,7 @@ function AppRoutes() {
     return (
       <Routes>
         {publicRulesGuideRoute}
+        <Route path={SESSION_LINK_PATH} element={<ForceChangePassword />} />
         <Route
           path="/force-change-password"
           element={<ForceChangePassword />}
@@ -117,6 +133,7 @@ function AppRoutes() {
         path={RULES_GUIDE_PATH}
         element={<Navigate to="/" replace state={OPEN_RULES_GUIDE_STATE} />}
       />
+      <Route path={SESSION_LINK_PATH} element={<OpenSessionLink />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

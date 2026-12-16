@@ -262,6 +262,28 @@ export const ShareIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
+/** 체인 두 고리(링크 복사). 세션 상세·규칙 안내 머리에 쓴다 */
+export const LinkIcon: React.FC<{ size?: number; className?: string }> = ({
+  size = 18,
+  className,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={cx("shrink-0", className)}
+  >
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </svg>
+);
+
 /** 자물쇠. 못 받은 업적 배지에 겹쳐 쓴다 */
 export const LockIcon: React.FC<{ size?: number; className?: string }> = ({
   size = 14,

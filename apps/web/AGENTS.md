@@ -5,6 +5,10 @@
 - 일반 사용자용 웹 앱입니다.
 - 엔트리 라우트는 `/`, `/login`, `/force-change-password`(첫 로그인·비밀번호 초기화 직후)입니다. `AuthContext`의 `status`(`signedOut`·`mustChangePassword`·`authenticated`)가 열 수 있는 라우트를 정합니다.
   - 예외로 규칙 안내 공유 링크 `/rules`(`lib/rulesGuideLink`의 `RULES_GUIDE_PATH`)는 모든 상태에서 열립니다. 로그인 회원은 `/`로 바꾸며 `OPEN_RULES_GUIDE_STATE`를 넘겨 셸이 표시를 지우고 `openRulesGuide`를 열고, `signedOut`·`mustChangePassword`는 `pages/PublicRulesGuide`(lazy)를 보입니다. `loading` 동안은 다른 경로처럼 로딩 화면이다(공개 화면을 먼저 보이면 회원은 읽던 중에 앱 안 화면으로 바뀜).
+  - 예외로 세션 링크 `/sessions/:sessionId`(`lib/sessionLink`의 `SESSION_LINK_PATH`)도 모든 상태에서 열리지만 공개 화면은 없습니다.
+    - `authenticated`는 `/`로 바꾸며 `toOpenSessionState(id)`를 넘겨 셸이 표시를 지우고 `openSessionReport`를 엽니다(새로고침해도 다시 열리지 않음).
+    - `signedOut`은 같은 주소에서 `Login`, `mustChangePassword`는 같은 주소에서 `ForceChangePassword`를 보입니다. 주소가 남아 있어 로그인·비밀번호 변경이 끝나면 위 규칙으로 세션 상세가 열립니다.
+    - GitHub Pages 첫 방문은 `scripts/pages/404.html`이 원래 경로를 넘기고, 서비스워커 dev `navigateFallbackAllowlist`에 `sessions/[^/]+`가 있습니다.
 - `/`에서는 `BottomNav`가 내부 state로 홈(`Home`)·일정(`Schedule`)·랭킹(`Ranking`)·나(`Me`) 4탭을 전환합니다. 시작 탭은 홈이고, 한 번 연 탭은 숨겨도 마운트를 유지합니다(keep-alive).
 - 하단 바는 떠 있는 유리 알약 4탭과 66px 원형 + 버튼입니다. + 메뉴(`새로 만들기`)는 `경기 기록`과 `세션 만들기`만 엽니다. 설정(로그아웃 포함)은 나 탭에서 `openSettings()`로 엽니다.
 - 게스트 로그인(`useIsGuest()`, `AuthContext`)
@@ -147,7 +151,8 @@
       - 세션 상세에는 내 새 업적 카드가 없다. 업적은 홈 소식·업적 축하·나 탭에서 본다.
       - 하이라이트는 칭찬 섹션 `praise/SessionPraiseSection`이다(섹션 제목만 "하이라이트"). 끝난 세션이 칭찬하는 세션(`isSessionPraiseEnabled`)이면 리포트와 함께 `GET /api/match-sessions/:sessionId/praise`를 읽고, 후보가 없으면 섹션이 없다. 칭찬을 못 읽으면 보이던 칭찬을 두고 화면은 그대로 그린다.
       - 끝난 세션 머리 카드는 `mine`을 넘기지 않는다(내 기록 띠·줄 없음). 내 기록은 `LastSessionMeCard` 하나만 보인다.
-      - 리포트가 있는 끝난 세션은 머리 오른쪽 위 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
+      - 머리 오른쪽은 세션을 불러온 뒤 링크 아이콘(`ui/LinkCopyHeaderButton`, 주소 `lib/sessionLink`의 `getSessionLinkUrl`, 이름·토스트 `getSessionLinkCopyText`)이 먼저다. 누르면 기기 공유 시트 없이 복사한다(`docs/design.md` "세션 링크").
+      - 리포트가 있는 끝난 세션은 링크 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
       - 새 경기(`editingMatchId` 없음)는 플레이어 선택(`footerMode` new)·점수 단계 하단 버튼 위에 `ui/RatedMatchRow`("경기" 평점 반영 줄)를 둔다. 모양은 `docs/design.md` "경기 기록·수정".
         - 회원 선택(`ratedChoice`, 기본 꺼짐)과 고정값을 따로 두고, 보이는 값은 `lib/ratedMatch`의 `resolveRatedSelection`이 정한다. 고정이 풀리면 마지막 선택으로 돌아간다.
@@ -177,7 +182,7 @@
       - 고른 사진을 끌어 옮기고 핀치로 1~4배, 두 번 탭 2배↔1배, 원 안을 512px JPEG로 잘라 저장. 좌표 계산은 `utils/avatarCrop.ts`
     - `rules/`: 피클볼 기본 규칙 안내 `RulesGuideScreen`(카드 15장 가로 넘기기, 넘기기는 일정 달력과 같은 `hooks/usePanelSwipe`. 트랙 `translate`가 지금 카드를 보이고, 지금 카드는 손가락을 뗄 때만 바뀐다). 모양·그림 규칙은 `docs/design.md` "피클볼 기본 규칙".
       - 카드 넘기기(상태 `useRulesGuideCarousel`, 카드·위치 점 `RulesGuideCarousel`, 머리 오른쪽 `RulesGuideHeaderRight`·하단 버튼 `RulesGuideActions`)는 앱 안 화면과 `pages/PublicRulesGuide`가 같이 쓴다.
-      - 머리 공유 아이콘 `RulesGuideShareButton`(`ui/Headers`의 `HeaderIconButton`)은 `lib/rulesGuideLink`의 `shareRulesGuideLink`로 `<base>rules` 링크를 공유(`lib/shareImage`의 `tryNativeShare`)하고, 못 하면 복사해 `showToast`로 알린다. 공유 시트를 닫은 것은 알리지 않는다.
+      - 머리 링크 아이콘은 세션 상세와 같은 `ui/LinkCopyHeaderButton`이고, `lib/rulesGuideLink`의 `getRulesGuideUrl`(`<base>rules`)을 기기 공유 시트 없이 복사(`lib/copyLink`의 `copyLink`)해 `showToast`로 알린다.
       - `BottomNav`가 `lazy`로 처음 열 때 받는다(그림 CSS를 첫 화면 CSS에서 빼려는 것). 홈 카드의 장 수는 이 모듈을 끌어오지 않도록 `lib/rulesGuide`의 `RULES_GUIDE_CARD_COUNT`를 쓴다.
       - 지금 카드가 될 때마다 `markRulesGuideCardSeen`으로 그 장을 본 장으로 남긴다(15장을 다 보면 홈 규칙 안내 카드가 사라짐).
       - 15장을 다 본 채로 닫히면(`isOpen`이 false가 될 때) `lib/rulesGuideCompletion`의 `submitRulesGuideCompletion`으로 `POST /api/me/rules-guide/complete`를 보내고, 처음 남겼으면 `achievements`를 무효화한다(업적 모범생 축하).
@@ -207,7 +212,7 @@
       - 순위가 없으면 순위 줄, `mine`이 없으면 내 줄을 그 위 구분선과 함께 뺀다(세션 상세는 `mine={null}`). 카드 전체가 `onPress` 하나다.
     - 묶기·라운드 이름·내 다음 경기·팀 평균은 `lib/tournament.ts`.
   - `ui/`: 새 디자인 공통 컴포넌트. 새 화면은 여기 것을 먼저 씁니다.
-    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`·머리 44px 원형 아이콘 버튼 `HeaderIconButton`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
+    - `Button.tsx`(`PkButton`, variant `primary`·`soft`·`outline`·`ghost`), `Card.tsx`, `SegmentedControl.tsx`, `MatchFilterControl.tsx`(섹션 제목 줄의 전체/내 경기 전환, 라벨에 경기 수), `Headers.tsx`(`TabHeader`·`DetailHeader`·머리 44px 원형 아이콘 버튼 `HeaderIconButton`), `LinkCopyHeaderButton.tsx`(머리 링크 아이콘. 누르면 링크를 클립보드에 복사하고 토스트, 실패 문구는 `lib/copyLink`의 `LINK_COPY_FAILED_MESSAGE`), `Form.tsx`(`TextField`·`ListRow`), `Section.tsx`(`Section`·`PreviewSection`·`TextLink`. 섹션 제목이 붙는 묶음은 `Section`으로 만든다), `SheetTitle.tsx`, `ConfirmDialog.tsx`(시트 위 가운데 확인 창. 바텀시트를 겹쳐 쌓지 않을 때 쓰고, 연 쪽이 `useLayerDepth` kind `dialog`로 뒤로가기에 묶는다)
     - `MatchRow.tsx`(`MatchRow`), `PlayerAvatar.tsx`(`PlayerAvatar`·`TeamAvatars`), `Delta.tsx`(`RatingDelta`·`RankChange`), `RankBadge.tsx`, `Badges.tsx`(`LivePill`·`HighlightBadge`), `StatusMessageChip.tsx`, `StateMessage.tsx`(빈 상태 `empty`·불러오기 실패 `error`(항상 "다시 시도") 문구, size `panel` 탭·화면 전체·`inline` 카드·목록·시트 안), `CountUpText.tsx`(카운트업 숫자의 자리 폭을 최종 내용으로 고정), `PraisedAvatarFrame.tsx`(한 세션 칭찬 3개 이상 아바타의 앰버 링·빛·엄지 배지, 세션 상세 칭찬 줄·홈 소식 칭찬 줄. 세션 요약 공유 이미지는 `sessionReportShareImage`가 같은 모양을 canvas로 그린다), `SheenOverlay.tsx`(한 번 지나가는 흰 빛, 부모 `relative`·`overflow-hidden` 필요), `Icons.tsx`, `cx.ts`
       - `MatchRow` 메타 줄은 왼쪽 묶음(로고 → 평점 변화 → 유형 이름, 간격 8px)과 오른쪽 끝 시간(`timeLabel`)이다. "내 경기" 표시는 없다. 보일 것이 하나도 없으면(`timeLabel` `none` 등) 그리지 않는다.
       - `MatchRow`는 특수 매치(`Match.specialMatch`)면 왼쪽 묶음 끝에 `SpecialMatchLabel`로 유형 이름을 둔다(결과는 쓰지 않음).
