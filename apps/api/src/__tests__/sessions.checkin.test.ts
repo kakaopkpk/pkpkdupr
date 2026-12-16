@@ -62,6 +62,7 @@ const makeSession = (
   autoCreated: false,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: null,
   endTime: null,
   completedAt: null,
@@ -317,7 +318,7 @@ describe("public match sessions", () => {
         startTime: null,
         endTime: null,
       },
-      { conflictOnDuplicate: true },
+      { conflictOnDuplicate: true, capacity: null },
     );
     expect(addParticipants).not.toHaveBeenCalled();
     expect(response.body).toMatchObject({
@@ -397,7 +398,7 @@ describe("public match sessions", () => {
           startTime: null,
           endTime: null,
         },
-        { conflictOnDuplicate: true },
+        { conflictOnDuplicate: true, capacity: null },
       );
     }
     const future = await request(app)
@@ -444,7 +445,7 @@ describe("public match sessions", () => {
         startTime: "19:30",
         endTime: "21:00",
       },
-      { conflictOnDuplicate: true },
+      { conflictOnDuplicate: true, capacity: null },
     );
     expect(response.body).toMatchObject({
       id: "Stimed01",
@@ -487,7 +488,7 @@ describe("public match sessions", () => {
         startTime: "23:30",
         endTime: "01:30",
       },
-      { conflictOnDuplicate: true },
+      { conflictOnDuplicate: true, capacity: null },
     );
     expect(response.body).toMatchObject({
       dateKey: "2026-11-20",
@@ -809,9 +810,9 @@ describe("public match sessions", () => {
       );
       vi.spyOn(
         MatchRepository.prototype,
-        "addSessionParticipants",
-      ).mockImplementation(async (_sessionId, playerIds) => {
-        playerIds.forEach((playerId) => participantIds.add(playerId));
+        "addSessionParticipantWithinCapacity",
+      ).mockImplementation(async (_sessionId, playerId) => {
+        participantIds.add(playerId);
       });
       vi.spyOn(
         MatchRepository.prototype,
@@ -893,7 +894,7 @@ describe("public match sessions", () => {
       });
       expect((await remove(other.id)).status).toBe(403);
       expect(
-        MatchRepository.prototype.addSessionParticipants,
+        MatchRepository.prototype.addSessionParticipantWithinCapacity,
       ).not.toHaveBeenCalled();
       expect(
         MatchRepository.prototype.removeSessionParticipant,
@@ -935,7 +936,7 @@ describe("public match sessions", () => {
       expect((await add("Pnobody1")).status).toBe(400);
       expect((await add("")).status).toBe(400);
       expect(
-        MatchRepository.prototype.addSessionParticipants,
+        MatchRepository.prototype.addSessionParticipantWithinCapacity,
       ).not.toHaveBeenCalled();
     });
   });

@@ -236,6 +236,20 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
   - 정기 세션만 `regular_date_key`를 가져 날짜당 하나다. 대회 세션은 만료·오늘 세션 판정·경기 기록이 회원 세션과 같다.
   - 관리자가 정기로 만들거나 바꾸면 그날 직접 만든 정기 세션(18:00~21:00)이 된다. 정기 요일(월·목)만 되고, 이미 있거나 공휴일이면 409.
   - 정기 쉬는 날에도 직접 만들 수 있고, 이때 쉬는 날 기록은 남긴다(지운 뒤 자동 생성이 다시 만들지 않게).
+- 회원 세션 정원(`match_sessions.capacity`, `capacity: number | null`, null=제한 없음)
+  - 회원 세션(`custom`)만 가진다(DB 제약 `match_sessions_capacity_custom_check`). 4~20 정수(`MATCH_SESSION_CAPACITY_MIN`·`MAX`, `isValidSessionCapacity`)가 아니면 400이고, 다른 종류에 숫자 정원을 보내면 400이다. 관리자가 종류를 회원 세션이 아닌 것으로 바꾸면 정원을 지운다.
+  - 회원 세션 만들기·수정, 관리자 만들기·수정에서 정한다. 세션 응답 `MatchSessionDetail.capacity`·`ManagedMatchSession.capacity`는 회원 세션이 아니면 null이다.
+  - 인원은 활성 회원 참여자 수(게스트 포함, 세션 응답 `participants`와 같은 수)다. `isSessionFull`이 정원 이상이면 찬 것으로 본다.
+  - 꽉 차면 참여자 추가(본인·대리)와 게스트 추가가 409 `SESSION_FULL_MESSAGE`("정원이 찼어요.")다. 이미 참여자면 그대로 200(멱등)이다.
+    - 인원 확인과 추가는 조건부 insert 한 문장(`addSessionParticipantWithinCapacity`, 게스트는 `createGuestParticipant` 트랜잭션 안)이고 별도 잠금은 없다. 동시에 마지막 자리를 누르면 하나 넘을 수 있다.
+    - 게스트 추가는 Auth 계정을 만들기 전에 세션 상세로 한 번 더 막는다.
+  - 예외(정원과 상관없이 넣음): 세션 경기 시작의 선수 자동 참여, 관리자 대진 예정 경기·일괄 등록·세션 연결의 참여자 추가(저장소가 경기 저장과 함께 넣는 `insertSessionParticipants`).
+  - 대기 명단은 없다. 정원을 지금 인원보다 작게 바꿔도 기존 참여자는 그대로 두고 새 참여만 막는다.
+- 회원 세션 수정 `PATCH /api/match-sessions/:sessionId`
+  - 활성 정회원 누구나 고친다(생성자를 저장하지 않음). 게스트는 403(`GUEST_FORBIDDEN_MESSAGE`).
+  - 회원 세션만이고 다른 종류는 409다. 끝나기 전(`getSessionEndsAt`)·완료 전 세션만(`isMatchSessionEditable`) 되고 아니면 409다.
+  - 항목은 이름·장소·날짜·시작/종료 시각·정원이다. 날짜·시각 규칙은 관리자 수정과 같은 `resolveSessionScheduleUpdate`다.
+  - 웹은 세션 만들기 시트를 수정 모드로 열어 바뀐 항목만 보낸다.
 - 자동 정기 세션
   - 정기 세션은 서버가 자동으로 만든 것(`match_sessions.auto_created`, `ManagedMatchSession.autoCreated`)과 관리자가 직접 만든 것으로 나뉜다.
   - 자동은 예약 작업·upcoming·오늘 정기 세션 열기·경기 기록·시작·정기 쉬는 날 해제가 만든 세션이다.

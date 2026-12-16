@@ -11,7 +11,10 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, CloseButton } from "@heroui/react";
 import type { MatchTopLevelType } from "@pkpkdupr/shared/match";
-import { getSessionCompleteWindow } from "@pkpkdupr/shared/session";
+import {
+  getSessionCompleteWindow,
+  isSessionFull,
+} from "@pkpkdupr/shared/session";
 import {
   CompleteSessionBar,
   JoinSessionBar,
@@ -819,7 +822,10 @@ const BottomNavShell: React.FC = () => {
   );
 
   const handleSessionCreated = (session: MatchSessionDetailInfo) => {
-    invalidateData(["sessions"]);
+    // 세션 수정은 경기 응답에 실리는 세션 이름·장소·시각도 바꾼다
+    invalidateData(
+      createSessionLayer.value?.editSession ? ["sessions", "matches"] : ["sessions"],
+    );
     createSessionLayer.value?.onCreated?.(session);
   };
 
@@ -932,8 +938,12 @@ const BottomNavShell: React.FC = () => {
   const liveSession = liveSessionState.liveSession;
   const isMyMatchBarVisible =
     selectedTab !== "home" && !!myInProgressMatch && !!player?.id;
+  // 정원이 찬 회원 세션은 참여할 수 없으므로(서버 409) 참여 알림 바를 띄우지 않는다
   const isJoinSessionBarVisible =
-    selectedTab === "home" && !!liveSession && !liveSessionState.isParticipant;
+    selectedTab === "home" &&
+    !!liveSession &&
+    !liveSessionState.isParticipant &&
+    !isSessionFull(liveSession);
   const isDockBarVisible = isMyMatchBarVisible || isJoinSessionBarVisible;
   // 바 자리는 하나다. 미니바 ↔ 알림 바로 바뀌면 key가 달라져 이전 바는 퇴장 없이 바로 바뀐다
   const dockBarItem = useMemo(
@@ -1604,6 +1614,7 @@ const BottomNavShell: React.FC = () => {
               isOpen={!!createSessionLayer.value}
               tabKey={createSessionLayer.tabKey}
               initialDateKey={createSessionLayer.value?.dateKey ?? null}
+              editSession={createSessionLayer.value?.editSession ?? null}
               onClose={closeCreateSession}
               onCreated={handleSessionCreated}
             />

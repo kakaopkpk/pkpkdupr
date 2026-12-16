@@ -6,7 +6,11 @@ import React, {
   useState,
 } from "react";
 import { compareMatchesByRecordedAtDesc } from "@pkpkdupr/shared/match";
-import { getSessionEndsAt, toKstDateKey } from "@pkpkdupr/shared/session";
+import {
+  getSessionEndsAt,
+  isMatchSessionEditable,
+  toKstDateKey,
+} from "@pkpkdupr/shared/session";
 import {
   isSessionPraiseEnabled,
   type SessionPraiseResponse,
@@ -39,6 +43,8 @@ import { TournamentBracketSection } from "@/components/tournament/TournamentBrac
 import { TournamentRankCard } from "@/components/tournament/TournamentRankCard";
 import { TournamentRatingRiseSection } from "@/components/tournament/TournamentRatingRiseSection";
 import { Card } from "@/components/ui/Card";
+import { HeaderIconButton } from "@/components/ui/Headers";
+import { EditIcon } from "@/components/ui/Icons";
 import { LinkCopyHeaderButton } from "@/components/ui/LinkCopyHeaderButton";
 import { MatchRow } from "@/components/ui/MatchRow";
 import { PreviewSection, Section } from "@/components/ui/Section";
@@ -50,7 +56,7 @@ import {
 import { StateMessage } from "@/components/ui/StateMessage";
 import { SegmentSwitchFade } from "@/components/ui/SegmentedControl";
 import { useAppNavigation } from "@/context/AppNavigationContext";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, useIsGuest } from "@/context/AuthContext";
 import {
   useDataVersion,
   useInvalidateData,
@@ -166,7 +172,9 @@ export default function SessionReportDrawer({
   const { player } = useAuth();
   const playerId = player?.id;
   const live = useLiveSession();
-  const { openMatchDetail, openMemberProfile } = useAppNavigation();
+  const { openCreateSession, openMatchDetail, openMemberProfile } =
+    useAppNavigation();
+  const isGuest = useIsGuest();
   const invalidateData = useInvalidateData();
   const invalidateSessions = useCallback(
     () => invalidateData(["sessions"]),
@@ -284,6 +292,16 @@ export default function SessionReportDrawer({
   useEffect(() => {
     if (hasEndedSinceLoad) void loadSession(sessionId, true);
   }, [hasEndedSinceLoad, loadSession, sessionId]);
+  // 서버가 수정을 받는 조건(회원 세션, 끝나기 전, 완료 전, 정회원)일 때만 머리에 편집 아이콘을 둔다
+  const editableSession =
+    readySession &&
+    !isGuest &&
+    isMatchSessionEditable(
+      { ...readySession, date: new Date(readySession.date) },
+      now,
+    )
+      ? readySession
+      : null;
 
   const handlePullToRefresh = useCallback(
     () => loadSession(sessionId, true, { throwOnError: true }),
@@ -556,7 +574,18 @@ export default function SessionReportDrawer({
         onBack={close}
         headerRight={
           loadState.kind === "ready" ? (
+            // 순서는 [편집][링크][리포트 공유]다. 편집은 끝나기 전, 리포트 공유는 끝난 뒤라 함께 최대 둘이다
             <>
+              {editableSession ? (
+                <HeaderIconButton
+                  label="세션 수정"
+                  onPress={() =>
+                    openCreateSession({ editSession: editableSession })
+                  }
+                >
+                  <EditIcon size={22} />
+                </HeaderIconButton>
+              ) : null}
               <LinkCopyHeaderButton
                 {...getSessionLinkCopyText(loadState.isEnded)}
                 url={getSessionLinkUrl(sessionId)}

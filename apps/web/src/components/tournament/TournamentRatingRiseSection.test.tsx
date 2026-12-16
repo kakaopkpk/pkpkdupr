@@ -46,6 +46,7 @@ const makeSession = (
   endTime: "18:00",
   completedAt: null,
   lastRecommendedStart: null,
+  capacity: null,
   isToday: true,
   participants: [] as MatchSessionDetailInfo["participants"],
   matchCount: 6,

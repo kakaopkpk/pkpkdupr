@@ -55,6 +55,7 @@ import {
   isDevMockDataEnabled,
   type CreateStoredPlayerInput,
   type RatingWriteRepositories,
+  SessionFullError,
 } from "@pkpkdupr/db";
 import { db } from "../db";
 
@@ -1055,6 +1056,9 @@ export class AuthService {
       // 동시 요청은 lower(username) 유니크 위반으로 걸러진다.
       if (isUniqueViolation(error)) {
         throw new AccountRequestError(409, DUPLICATE_USERNAME_MESSAGE);
+      }
+      if (error instanceof SessionFullError) {
+        throw new AccountRequestError(409, error.message);
       }
       throw error;
     }

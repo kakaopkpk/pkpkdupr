@@ -40,7 +40,7 @@ export const getStartTimeSegment = (startTime: string): StartTimeSegment =>
     Math.floor(sessionTimeToMinutes(startTime) / (SEGMENT_HOURS * 60))
   ].value;
 
-const FieldLabel: React.FC<{
+export const FieldLabel: React.FC<{
   id: string;
   label: string;
   detail?: React.ReactNode;

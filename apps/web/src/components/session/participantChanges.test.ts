@@ -17,7 +17,7 @@ describe("computeParticipantChanges", () => {
     ).toEqual([]);
   });
 
-  it("기준값 대비 체크한 회원은 추가, 푼 회원은 삭제한다", () => {
+  it("기준값 대비 체크한 회원은 추가, 푼 회원은 삭제하고 삭제를 먼저 보낸다(정원이 찬 세션 맞바꾸기)", () => {
     expect(
       computeParticipantChanges({
         baselineIds: ids("a", "b"),
@@ -25,8 +25,8 @@ describe("computeParticipantChanges", () => {
         lockedIds: ids(),
       }),
     ).toEqual([
-      { playerId: "c", action: "add" },
       { playerId: "b", action: "remove" },
+      { playerId: "c", action: "add" },
     ]);
   });
 
@@ -57,9 +57,9 @@ describe("computeParticipantChanges", () => {
         lockedIds: ids(),
       }),
     ).toEqual([
+      { playerId: "c", action: "remove" },
       { playerId: "b", action: "add" },
       { playerId: "d", action: "add" },
-      { playerId: "c", action: "remove" },
     ]);
   });
 });

@@ -151,7 +151,7 @@
       - 세션 상세에는 내 새 업적 카드가 없다. 업적은 홈 소식·업적 축하·나 탭에서 본다.
       - 하이라이트는 칭찬 섹션 `praise/SessionPraiseSection`이다(섹션 제목만 "하이라이트"). 끝난 세션이 칭찬하는 세션(`isSessionPraiseEnabled`)이면 리포트와 함께 `GET /api/match-sessions/:sessionId/praise`를 읽고, 후보가 없으면 섹션이 없다. 칭찬을 못 읽으면 보이던 칭찬을 두고 화면은 그대로 그린다.
       - 끝난 세션 머리 카드는 `mine`을 넘기지 않는다(내 기록 띠·줄 없음). 내 기록은 `LastSessionMeCard` 하나만 보인다.
-      - 머리 오른쪽은 세션을 불러온 뒤 링크 아이콘(`ui/LinkCopyHeaderButton`, 주소 `lib/sessionLink`의 `getSessionLinkUrl`, 이름·토스트 `getSessionLinkCopyText`)이 먼저다. 누르면 기기 공유 시트 없이 복사한다(`docs/design.md` "세션 링크").
+      - 머리 오른쪽은 세션을 불러온 뒤 [편집(끝나기 전 회원 세션)][링크][리포트 공유(끝난 세션)] 순서다. 링크 아이콘(`ui/LinkCopyHeaderButton`, 주소 `lib/sessionLink`의 `getSessionLinkUrl`, 이름·토스트 `getSessionLinkCopyText`)는 늘 있다. 누르면 기기 공유 시트 없이 복사한다(`docs/design.md` "세션 링크").
       - 리포트가 있는 끝난 세션은 링크 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
       - 새 경기(`editingMatchId` 없음)는 플레이어 선택(`footerMode` new)·점수 단계 하단 버튼 위에 `ui/RatedMatchRow`("경기" 평점 반영 줄)를 둔다. 모양은 `docs/design.md` "경기 기록·수정".
@@ -177,7 +177,11 @@
       - 특수 매치 큰 연출(라이벌전 승리·연승 저지·최강자전 승리·도전 성공)의 "이미지로 공유"는 `hooks/useSpecialMatchShare`(이미지 `record/specialMatchShareImage`, 문구·파일 이름 `lib/specialMatchShare`)를 부른다.
       - 공유 이미지(업적·특수 매치·세션 리포트)의 틀(캔버스·빛줄기·후광·아래 줄)은 `lib/shareImageCanvas`, 아바타 원은 `lib/shareImageAvatar`, 미리 만들어 두는 훅은 `hooks/usePreparedShareImage`, 공유·내려받기는 `lib/shareImage`가 같이 맡는다.
       - 이미지 만들기는 effect가 끝난 뒤(마이크로태스크)에 시작한다. 아이콘·배지를 `flushSync`로 SVG 문자열로 그리는데, effect 안에서 바로 부르면 그리지 못한다.
-    - `session/`: 세션 만들기(일정 탭과 같은 `MonthCalendar`로 고르는 날짜, `minDateKey`로 지난 날·오늘이 든 달 앞은 막음, 표시는 `schedule/useScheduleMonthMarks`·시작·종료 시각 칩 `SessionSchedulePicker`, 오늘 이후 어느 날이든)·참여자 시트 `ParticipantsSheet`(열면 참여자 보기, 오른쪽 위 "수정"으로 같은 시트에서 전체 회원 체크·게스트 추가 수정 모드, 완료·취소·뒤로가기는 보기로 돌아감. `isReadOnly`면 보기 모드만 있고 "수정"이 없음)
+    - `session/`: 세션 만들기(일정 탭과 같은 `MonthCalendar`로 고르는 날짜, `minDateKey`로 지난 날·오늘이 든 달 앞은 막음, 표시는 `schedule/useScheduleMonthMarks`·시작·종료 시각 칩 `SessionSchedulePicker`, 오늘 이후 어느 날이든, 장소 아래 정원 스테퍼 `SessionCapacityField`)
+      - 같은 시트가 회원 세션 수정 모드다(`openCreateSession({ editSession })`, 제목 "세션 수정", 날짜·시작·길이는 접힌 줄, 하단 [취소 | 저장]). 바뀐 항목만 `updateMatchSession`(`PATCH /api/match-sessions/:sessionId`)으로 보내고, 셸이 `sessions`·`matches`를 무효화한다.
+      - 세션 상세 머리 오른쪽의 편집 아이콘(`ui/Headers`의 `HeaderIconButton` + `EditIcon`, 링크 아이콘 왼쪽)으로 연다. `isMatchSessionEditable`이고 게스트가 아닐 때만 보인다.
+      - 정원이 있는 세션은 블루 카드 참여자 줄이 "N/M명"(`session/sessionCapacity`의 `formatSessionParticipantsLabel`)이고, 찼으면(`isSessionFull`) 참여하기 대신 꺼진 "정원 마감"(`ParticipationControls`의 `isFull`), 참여자 수정 시트는 더 체크할 수 없고 홈 참여 알림 바는 뜨지 않는다.
+      - 참여자 시트 `ParticipantsSheet`(열면 참여자 보기, 오른쪽 위 "수정"으로 같은 시트에서 전체 회원 체크·게스트 추가 수정 모드, 완료·취소·뒤로가기는 보기로 돌아감. `isReadOnly`면 보기 모드만 있고 "수정"이 없음). 저장은 빼기를 먼저 보내 정원이 찬 세션에서 맞바꾸기가 자리를 먼저 비운다.
     - `settings/`: 설정(프로필·계정·피클볼·앱 묶음, 피클볼의 "기본 규칙"은 `openRulesGuide`)·비밀번호 변경·상태메시지 편집·프로필 사진 조정 `AvatarCropScreen`
       - 고른 사진을 끌어 옮기고 핀치로 1~4배, 두 번 탭 2배↔1배, 원 안을 512px JPEG로 잘라 저장. 좌표 계산은 `utils/avatarCrop.ts`
     - `rules/`: 피클볼 기본 규칙 안내 `RulesGuideScreen`(카드 15장 가로 넘기기, 넘기기는 일정 달력과 같은 `hooks/usePanelSwipe`. 트랙 `translate`가 지금 카드를 보이고, 지금 카드는 손가락을 뗄 때만 바뀐다). 모양·그림 규칙은 `docs/design.md` "피클볼 기본 규칙".

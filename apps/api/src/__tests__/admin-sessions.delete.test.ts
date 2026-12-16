@@ -51,6 +51,7 @@ const managedSession: ManagedMatchSession = {
   autoCreated: false,
   placementMethod: "manual",
   placementsOverridden: false,
+  capacity: null,
   startTime: null,
   endTime: null,
   completedAt: null,

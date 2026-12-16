@@ -27,10 +27,13 @@ import { useLayerDepth } from "@/hooks/useLayerDepth";
 import { formatKstShortDate } from "@/lib/format";
 import {
   createMatchSession,
+  updateMatchSession,
   type MatchSessionDetailInfo,
 } from "@/lib/matchSessions";
 import { isNetworkError } from "@/lib/errors";
 import { getErrorMessage } from "./saveError";
+import { SessionCapacityField } from "./SessionCapacityField";
+import { buildSessionUpdateRequest } from "./sessionEdit";
 import {
   AnimatedHeight,
   formatDurationHours,
@@ -44,8 +47,10 @@ import {
 export interface CreateSessionSheetProps {
   isOpen: boolean;
   tabKey: TabKey;
-  /** 처음 골라 둘 날짜. 고를 수 없는 날짜(오늘부터 3주 밖)면 무시한다 */
+  /** 처음 골라 둘 날짜. 고를 수 없는 날짜(오늘 전)면 무시한다 */
   initialDateKey?: string | null;
+  /** 주면 이 회원 세션을 고치는 수정 모드다(제목 "세션 수정", 기존 값으로 채움, 하단 [취소 | 저장]) */
+  editSession?: MatchSessionDetailInfo | null;
   onClose: () => void;
   onCreated: (session: MatchSessionDetailInfo) => void;
 }
@@ -70,33 +75,69 @@ const getEndTime = (startTime: string, durationMinutes: number) =>
     (sessionTimeToMinutes(startTime) + durationMinutes) % (24 * 60),
   );
 
+/** 세션 시작·종료 시각의 길이(분). 종료가 시작보다 이르거나 같으면 다음 날 종료다 */
+const getDurationMinutes = (startTime: string, endTime: string) => {
+  const minutes =
+    sessionTimeToMinutes(endTime) - sessionTimeToMinutes(startTime);
+  return minutes > 0 ? minutes : minutes + 24 * 60;
+};
+
+/** 만들기·수정 모드 문구 */
+const CREATE_COPY = {
+  title: "세션 만들기",
+  submit: "만들기",
+  saving: "만드는 중…",
+  failure: "세션을 만들지 못했어요.",
+};
+const EDIT_COPY = {
+  title: "세션 수정",
+  submit: "저장",
+  saving: "저장하는 중…",
+  failure: "세션을 고치지 못했어요.",
+};
+
 interface CreateSessionFormProps {
   initialDateKey: string | null;
+  editSession: MatchSessionDetailInfo | null;
   onCancel: () => void;
   onCreated: (session: MatchSessionDetailInfo) => void;
 }
 
 const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   initialDateKey,
+  editSession,
   onCancel,
   onCreated,
 }) => {
+  const isEdit = editSession != null;
   const { showSaveFailure } = useSystemNotice();
   const { player } = useAuth();
   // 시트를 여는 순간의 오늘(KST). 열 때마다 폼이 새로 마운트된다
   const [todayKey] = useState(() => toKstDateKey(new Date()));
-  // 날짜를 정해 연 경우 말고는 기본값 없이 시작한다. 고른 값만 칸에 칠해진다
-  const [dateKey, setDateKey] = useState<string | null>(() =>
-    initialDateKey && isSessionDateSelectable(initialDateKey, todayKey)
+  // 수정 모드는 세션 값으로, 날짜를 정해 연 경우는 그 날짜로 채운다. 그 밖은 기본값 없이 시작하고 고른 값만 칸에 칠해진다
+  const [dateKey, setDateKey] = useState<string | null>(() => {
+    if (editSession) return editSession.dateKey;
+    return initialDateKey && isSessionDateSelectable(initialDateKey, todayKey)
       ? initialDateKey
+      : null;
+  });
+  const [startTime, setStartTime] = useState<string | null>(
+    () => editSession?.startTime ?? null,
+  );
+  const [durationMinutes, setDurationMinutes] = useState<number | null>(() =>
+    editSession?.startTime && editSession.endTime
+      ? getDurationMinutes(editSession.startTime, editSession.endTime)
       : null,
   );
-  const [startTime, setStartTime] = useState<string | null>(null);
-  const [durationMinutes, setDurationMinutes] = useState<number | null>(null);
   // 접힌 줄을 눌러 다시 펼친 단계. 값을 고르면 비운다
   const [reopenedStep, setReopenedStep] = useState<PickerStep | null>(null);
-  const [name, setName] = useState("");
-  const [location, setLocation] = useState(DEFAULT_MATCH_LOCATION);
+  const [name, setName] = useState(() => editSession?.name ?? "");
+  const [location, setLocation] = useState(
+    () => editSession?.location ?? DEFAULT_MATCH_LOCATION,
+  );
+  const [capacity, setCapacity] = useState<number | null>(
+    () => editSession?.capacity ?? null,
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -113,13 +154,19 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   // 한 번 나타난 단계는 남는다
   const shownStepCount =
     durationMinutes != null || startTime != null ? 3 : dateKey != null ? 2 : 1;
-  const isFieldsShown = durationMinutes != null;
+  // 수정 모드는 이름·장소·정원 칸이 처음부터 보인다
+  const isFieldsShown = isEdit || durationMinutes != null;
   const endTime =
     startTime && durationMinutes ? getEndTime(startTime, durationMinutes) : null;
   const timeRange = startTime && endTime ? { startTime, endTime } : null;
+  // 시각 없이 만든 옛 세션은 시각을 고르지 않아도 다른 항목을 고칠 수 있다
+  const keepsNoTime =
+    isEdit && !editSession.startTime && startTime == null && durationMinutes == null;
+  const hasTime = !!timeRange || keepsNoTime;
+  const copy = isEdit ? EDIT_COPY : CREATE_COPY;
   const canSave =
     !!dateKey &&
-    !!timeRange &&
+    hasTime &&
     !!trimmedName &&
     !!trimmedLocation &&
     !isSaving;
@@ -129,30 +176,54 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
     setError(null);
   };
 
-  // 이름·장소 칸이 처음 나타나면 이름 칸으로 바로 이어 쓴다
+  // 이름·장소 칸이 처음 나타나면 이름 칸으로 바로 이어 쓴다. 수정 모드는 처음부터 보여 포커스하지 않는다
   useEffect(() => {
-    if (isFieldsShown) nameInputRef.current?.focus({ preventScroll: true });
-  }, [isFieldsShown]);
+    if (isFieldsShown && !isEdit) {
+      nameInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [isEdit, isFieldsShown]);
 
   const save = useCallback(async () => {
-    if (!dateKey || !timeRange) return;
+    if (!dateKey || !hasTime) return;
     setIsSaving(true);
     setError(null);
     try {
-      const session = await createMatchSession({
-        name: trimmedName,
-        location: trimmedLocation,
-        dateKey,
-        ...timeRange,
-      });
+      const session = editSession
+        ? await updateMatchSession(
+            editSession.id,
+            buildSessionUpdateRequest(editSession, {
+              name: trimmedName,
+              location: trimmedLocation,
+              dateKey,
+              timeRange,
+              capacity,
+            }),
+          )
+        : await createMatchSession({
+            name: trimmedName,
+            location: trimmedLocation,
+            dateKey,
+            ...timeRange,
+            capacity,
+          });
       // 시트가 닫힐 때까지 다시 누르지 못하게 성공 후에도 저장 중 상태를 유지한다
       onCreated(session);
     } catch (err) {
       setIsSaving(false);
       if (isNetworkError(err)) throw err;
-      setError(getErrorMessage(err, "세션을 만들지 못했어요."));
+      setError(getErrorMessage(err, copy.failure));
     }
-  }, [dateKey, onCreated, timeRange, trimmedLocation, trimmedName]);
+  }, [
+    capacity,
+    copy.failure,
+    dateKey,
+    editSession,
+    hasTime,
+    onCreated,
+    timeRange,
+    trimmedLocation,
+    trimmedName,
+  ]);
 
   // 토스트의 "다시 시도"는 그 시점의 입력으로 다시 저장한다
   const saveRef = useRef(save);
@@ -242,7 +313,7 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   return (
     <>
       <BottomSheet.Header>
-        <SheetTitle title="세션 만들기" />
+        <SheetTitle title={copy.title} />
       </BottomSheet.Header>
       <BottomSheet.Body className="min-w-0">
         <AnimatedHeight>
@@ -301,6 +372,13 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
                     setError(null);
                   }}
                 />
+                <SessionCapacityField
+                  value={capacity}
+                  onChange={(nextCapacity) => {
+                    setCapacity(nextCapacity);
+                    setError(null);
+                  }}
+                />
               </div>
             ) : null}
           </form>
@@ -327,7 +405,7 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
             disabled={!canSave}
             onClick={() => void handleSave()}
           >
-            {isSaving ? "만드는 중…" : "만들기"}
+            {isSaving ? copy.saving : copy.submit}
           </PkButton>
         </div>
       </BottomSheet.Footer>
@@ -335,11 +413,15 @@ const CreateSessionForm: React.FC<CreateSessionFormProps> = ({
   );
 };
 
-/** 전역 세션 만들기 시트. 날짜·시작 시각·길이·이름·장소를 한 단계씩 골라 세션을 만든다 */
+/**
+ * 전역 세션 만들기 시트. 날짜·시작 시각·길이·이름·장소·정원을 한 단계씩 골라 세션을 만든다.
+ * editSession을 주면 같은 시트를 수정 모드로 연다(날짜·시작·길이는 접힌 줄, 이름·장소·정원 칸이 처음부터 보임)
+ */
 export default function CreateSessionSheet({
   isOpen,
   tabKey,
   initialDateKey = null,
+  editSession = null,
   onClose,
   onCreated,
 }: CreateSessionSheetProps): React.ReactElement {
@@ -380,13 +462,14 @@ export default function CreateSessionSheet({
       onOpenChange={(nextIsOpen) => {
         if (!nextIsOpen) close();
       }}
-      ariaLabel="세션 만들기"
+      ariaLabel={(editSession ? EDIT_COPY : CREATE_COPY).title}
       layer={GLOBAL_LAYER.createSession}
       isFixedHeight={false}
     >
       <CreateSessionForm
         key={sheetKey}
         initialDateKey={initialDateKey}
+        editSession={editSession}
         onCancel={() => close()}
         onCreated={handleCreated}
       />

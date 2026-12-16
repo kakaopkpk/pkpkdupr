@@ -58,6 +58,7 @@ import {
   REGULAR_SESSION_START_TIME,
   getEmptySessionExpiryCutoff,
   SESSION_AUTO_COMPLETE_DELAY_HOURS,
+  SESSION_FULL_MESSAGE,
   isSessionCompletable,
   isMatchSessionKind,
   kstDateKeyToDate,
@@ -112,6 +113,17 @@ export class SessionHasMatchesError extends Error {
   }
 }
 
+/** 정원이 찬 회원 세션에 참여자를 더하려 했다 */
+export class SessionFullError extends Error {
+  constructor() {
+    super(SESSION_FULL_MESSAGE);
+    this.name = "SessionFullError";
+  }
+}
+
+/** 정원 안에서 참여자 한 명 추가 결과. exists=이미 참여자, full=정원이 차서 넣지 않음 */
+export type AddSessionParticipantResult = "added" | "exists" | "full";
+
 export class RegularSessionSkipExistsError extends Error {
   constructor() {
     super("이미 쉬는 날로 정해진 날짜입니다.");
@@ -157,6 +169,8 @@ export interface UpdateSessionInput {
   completedAt?: null;
   /** 대회 순위 방식. 주면 같은 값이어도 관리자 순위 정정 표시(placementsOverridden)를 지운다 */
   placementMethod?: TournamentPlacementMethod;
+  /** 회원 세션 정원. null이면 제한 없음 */
+  capacity?: number | null;
 }
 
 /** 랭킹·세션 리포트 계산에 필요한 완료 경기 요약 */
@@ -672,15 +686,40 @@ const findRecentDuplicateRecordedMatchId = async (
  * 세션 참여자를 넣는다. 이미 있는 참여자는 그대로 두고, 새로 들어간 참여자가 있을 때만 세션 updated_at을 올린다.
  * 경기 저장과 같은 트랜잭션에서 부르면 저장이 실패할 때 참여자도 남지 않는다. 새로 들어갔으면 true
  */
+/**
+ * 세션($2)에 자리가 있으면 참인 SQL 조건. 정원이 없거나, 지금 참여자 수(활성 회원, 게스트 포함)가 정원보다 적을 때다.
+ * 세션 상세 participants(활성 회원만)와 같은 수를 센다. 세션이 없으면 거짓이다
+ */
+const SESSION_HAS_ROOM_SQL = `
+  EXISTS (
+    SELECT 1 FROM match_sessions s
+    WHERE s.id = $2
+      AND (
+        s.capacity IS NULL
+        OR (
+          SELECT count(*)
+          FROM match_session_participants msp
+          JOIN players p ON p.id = msp.player_id
+          WHERE msp.session_id = $2 AND p.status = 'active'
+        ) < s.capacity
+      )
+  )
+`;
+
 const insertSessionParticipants = async (
   executor: SqlExecutor,
   sessionId: string,
   playerIds: string[],
   nowSeconds: number,
+  /** true면 회원 세션 정원 안에서만 넣는다(SESSION_HAS_ROOM_SQL 조건부 insert). 한 명씩만 받는다 */
+  { requireRoom = false }: { requireRoom?: boolean } = {},
 ): Promise<boolean> => {
   const uniquePlayerIds = [...new Set(playerIds)];
   if (uniquePlayerIds.length === 0) {
     return false;
+  }
+  if (requireRoom && uniquePlayerIds.length !== 1) {
+    throw new Error("정원 안 참여자 추가는 한 명씩만 한다.");
   }
   const inserted = await executor.execute({
     sql: `
@@ -690,9 +729,13 @@ const insertSessionParticipants = async (
         player_id,
         created_at
       )
-      VALUES ${uniquePlayerIds
-        .map((_, index) => `(${placeholders(4, index * 4 + 1)})`)
-        .join(", ")}
+      ${
+        requireRoom
+          ? `SELECT $1, $2, $3, $4 WHERE ${SESSION_HAS_ROOM_SQL}`
+          : `VALUES ${uniquePlayerIds
+              .map((_, index) => `(${placeholders(4, index * 4 + 1)})`)
+              .join(", ")}`
+      }
       ON CONFLICT DO NOTHING
     `,
     args: uniquePlayerIds.flatMap((playerId) => [
@@ -784,13 +827,22 @@ export class MatchRepository {
     private client: any,
   ) {}
 
-  /** placementMethod는 대회 세션의 순위 방식이다(생략하면 manual). 검증은 호출부가 한다 */
+  /**
+   * placementMethod는 대회 세션의 순위 방식(생략하면 manual), capacity는 회원 세션 정원(생략하면 제한 없음)이다.
+   * 검증은 호출부가 한다
+   */
   async createSession(
     session: Session,
     kind: NonRegularSessionKind = "custom",
     placementMethod: TournamentPlacementMethod = "manual",
+    capacity: number | null = null,
   ): Promise<Session> {
-    const sessionId = await this.ensureSession(session, kind, placementMethod);
+    const sessionId = await this.ensureSession(
+      session,
+      kind,
+      placementMethod,
+      capacity,
+    );
     const stored = await this.db
       .select()
       .from(matchSessions)
@@ -846,6 +898,7 @@ export class MatchRepository {
       completedAt,
       lastRecommendedStart: toLastRecommendedStart(stored),
       ...toSessionPlacementState(stored),
+      capacity: stored.capacity ?? null,
       createdAt: toDate(stored.createdAt),
       updatedAt: toDate(stored.updatedAt),
     };
@@ -958,8 +1011,36 @@ export class MatchRepository {
   }
 
   /**
+   * 회원 세션 정원 안에서 참여자 한 명을 넣는다(본인·대리 참여). 이미 참여자면 그대로 둔다.
+   * 정원(capacity)이 있으면 지금 참여자 수(활성 회원, 게스트 포함)가 정원보다 적을 때만 넣는 조건부 insert 한 문장이다.
+   * 별도 잠금은 두지 않아 동시에 마지막 자리를 누르면 정원을 하나 넘길 수 있다(동호회 규모에서 받아들임)
+   */
+  async addSessionParticipantWithinCapacity(
+    sessionId: string,
+    playerId: string,
+  ): Promise<AddSessionParticipantResult> {
+    if (!isEntityId(sessionId, "session")) {
+      throw new Error("유효한 세션 ID가 필요합니다.");
+    }
+    const added = await insertSessionParticipants(
+      this.client,
+      sessionId,
+      [playerId],
+      toUnixTimestampSeconds(new Date()),
+      { requireRoom: true },
+    );
+    if (added) return "added";
+    const existing = await this.client.execute({
+      sql: "SELECT 1 FROM match_session_participants WHERE session_id = $1 AND player_id = $2",
+      args: [sessionId, playerId],
+    });
+    return existing.rows.length > 0 ? "exists" : "full";
+  }
+
+  /**
    * 게스트 회원을 만들고 그 세션의 참여자로 넣는다.
    * 한 트랜잭션이라 참여자 추가가 실패하면 게스트 행도 남지 않는다.
+   * 정원이 찼으면 참여자 insert가 들어가지 않아 SessionFullError를 던지고 게스트 행도 남기지 않는다.
    * 아이디가 겹치면 Postgres unique_violation(23505)을 그대로 던진다.
    */
   async createGuestParticipant(
@@ -975,22 +1056,16 @@ export class MatchRepository {
     const now = toUnixTimestampSeconds(new Date());
     try {
       const created = await new PlayerRepository(transaction.db).create(guest);
-      await transaction.execute({
-        sql: `
-          INSERT INTO match_session_participants (
-            id,
-            session_id,
-            player_id,
-            created_at
-          )
-          VALUES ($1, $2, $3, $4)
-        `,
-        args: [`${sessionId}-${created.id}`, sessionId, created.id, now],
-      });
-      await transaction.execute({
-        sql: "UPDATE match_sessions SET updated_at = $1 WHERE id = $2",
-        args: [now, sessionId],
-      });
+      const added = await insertSessionParticipants(
+        transaction,
+        sessionId,
+        [created.id],
+        now,
+        { requireRoom: true },
+      );
+      if (!added) {
+        throw new SessionFullError();
+      }
       await transaction.commit();
       committed = true;
       return created;
@@ -2817,6 +2892,10 @@ export class MatchRepository {
     if (data.placementMethod !== undefined) {
       payload.placementsOverridden = false;
     }
+    // 정원은 회원 세션만 가진다. 읽은 뒤 관리자가 종류를 바꿨어도 다른 종류 세션에 정원이 남지 않게 쓰는 순간의 종류로 정한다
+    if (data.capacity !== undefined) {
+      payload.capacity = sql`CASE WHEN ${matchSessions.kind} = 'custom' THEN ${data.capacity}::integer ELSE NULL END`;
+    }
     await this.db
       .update(matchSessions)
       .set({ ...payload, updatedAt: new Date() })
@@ -2987,7 +3066,7 @@ export class MatchRepository {
             UPDATE match_sessions
             SET kind = 'regular', regular_date_key = $2, auto_created = false,
                 "date" = $3, start_time = NULL, end_time = NULL, completed_at = NULL,
-                updated_at = $4
+                capacity = NULL, updated_at = $4
             WHERE id = $1
           `,
           args: [
@@ -3019,7 +3098,8 @@ export class MatchRepository {
         });
       } else {
         await transaction.execute({
-          sql: "UPDATE match_sessions SET kind = $2, completed_at = NULL, updated_at = $3 WHERE id = $1",
+          // 정원은 회원 세션만 가진다(match_sessions_capacity_custom_check)
+          sql: "UPDATE match_sessions SET kind = $2, completed_at = NULL, capacity = CASE WHEN $2 = 'custom' THEN capacity ELSE NULL END, updated_at = $3 WHERE id = $1",
           args: [sessionId, kind, updatedAt],
         });
       }
@@ -3041,6 +3121,8 @@ export class MatchRepository {
           "placements_overridden",
           data.placementMethod === undefined ? undefined : false,
         ],
+        // 정원은 회원 세션만 가진다. 다른 종류로 바꾸면 위 UPDATE가 이미 지웠다
+        ["capacity", kind === "custom" ? data.capacity : undefined],
       ];
       const columns = values.filter(([, value]) => value !== undefined);
       if (columns.length) {
@@ -3571,6 +3653,7 @@ export class MatchRepository {
     session: Session,
     kind: NonRegularSessionKind = "custom",
     placementMethod: TournamentPlacementMethod = "manual",
+    capacity: number | null = null,
   ): Promise<string> {
     if (!isEntityId(session.id, "session")) {
       throw new Error("유효한 세션 ID가 필요합니다.");
@@ -3603,6 +3686,7 @@ export class MatchRepository {
           location,
           kind,
           placementMethod,
+          capacity: kind === "custom" ? capacity : null,
           startTime: session.startTime ?? null,
           endTime: session.endTime ?? null,
           createdAt: now,

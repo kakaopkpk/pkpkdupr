@@ -9,8 +9,10 @@ import {
   addKstDays,
   canOpenRegularSession,
   getRegularSessionDateKeys,
+  isMatchSessionEditable,
   isSessionOnToday,
   kstDateKeyToDate,
+  SESSION_FULL_MESSAGE,
   REGULAR_SESSION_LOOKAHEAD_DAYS,
   toKstDateKey,
   type AddMatchSessionGuestRequest,
@@ -20,6 +22,7 @@ import {
   type StartSessionMatchRequest,
   type TodayMatchSessionsResponse,
   type UpcomingMatchSessionsResponse,
+  type UpdateMatchSessionRequest,
 } from "@pkpkdupr/shared/session";
 import { isEntityId } from "@pkpkdupr/shared/entityId";
 import {
@@ -77,7 +80,9 @@ import {
 import {
   MatchSessionRequestError,
   parseCreateMatchSessionRequest,
+  parseSessionUpdateFields,
   requireMatchSessionDetail,
+  resolveSessionScheduleUpdate,
   sendMatchSessionFailure,
 } from "../http/matchSessionRequests";
 import { loadRankingSource } from "../http/rankingRequests";
@@ -107,6 +112,7 @@ const requireOpenSessionForParticipants = async (
       403,
     );
   }
+  return session;
 };
 
 /** 게스트는 세션 참여자 추가·빼기를 본인에게만 한다 */
@@ -262,7 +268,7 @@ matchSessionsRouter.post("/api/match-sessions", async (req, res) => {
     }
 
     const now = new Date();
-    const { name, location, dateKey, startTime, endTime } =
+    const { name, location, dateKey, startTime, endTime, capacity } =
       parseCreateMatchSessionRequest(
         req.body as Partial<CreateMatchSessionRequest> | undefined,
         now,
@@ -273,7 +279,7 @@ matchSessionsRouter.post("/api/match-sessions", async (req, res) => {
     // 같은 날 같은 이름은 (name, date) 유니크로 막는다.
     const created = await matchRepository.createSession(
       { name, date: kstDateKeyToDate(dateKey), location, startTime, endTime },
-      { conflictOnDuplicate: true },
+      { conflictOnDuplicate: true, capacity },
     );
     res.status(201).json(await requireMatchSessionDetail(created.id, now));
   } catch (err) {
@@ -294,6 +300,57 @@ matchSessionsRouter.get("/api/match-sessions/:sessionId", async (req, res) => {
     const now = new Date();
     await matchRepository.cleanupExpired(now);
     res.json(await requireMatchSessionDetail(sessionId, now));
+  } catch (err) {
+    sendMatchSessionFailure(res, err);
+  }
+});
+
+/**
+ * 회원 세션 수정. 활성 정회원 누구나(게스트 403), 끝나기 전·완료 전 회원 세션만(isMatchSessionEditable) 이름·장소·날짜·시각·정원을 고친다.
+ * 날짜·시각 규칙은 관리자 수정과 같은 resolveSessionScheduleUpdate다. 생략한 필드는 그대로 둔다
+ */
+matchSessionsRouter.patch("/api/match-sessions/:sessionId", async (req, res) => {
+  try {
+    if (!(await getMemberAuthPayload(req, res))) {
+      return;
+    }
+    const sessionId = req.params.sessionId;
+    if (!isEntityId(sessionId, "session")) {
+      throw new MatchSessionRequestError("유효한 세션 ID가 필요합니다.", 400);
+    }
+    const body = (req.body ?? {}) as UpdateMatchSessionRequest;
+    const { name, location, capacity } = parseSessionUpdateFields(body);
+
+    const now = new Date();
+    await matchRepository.cleanupExpired(now);
+    const session = await matchRepository.findSessionById(sessionId);
+    if (!session) {
+      throw new MatchSessionRequestError("세션을 찾을 수 없습니다.", 404);
+    }
+    if (session.kind !== "custom") {
+      throw new MatchSessionRequestError(
+        "회원 세션만 고칠 수 있어요.",
+        409,
+      );
+    }
+    if (!isMatchSessionEditable(session, now)) {
+      throw new MatchSessionRequestError(
+        "끝난 세션은 고칠 수 없어요.",
+        409,
+      );
+    }
+    const schedule = resolveSessionScheduleUpdate(session, body, "custom", now);
+    const [updated, activePlayersById] = await Promise.all([
+      matchRepository.updateSession(sessionId, {
+        name,
+        location,
+        ...schedule,
+        capacity,
+      }),
+      loadActivePlayersById(),
+    ]);
+    // 회원 세션이라 대회 순위를 붙이지 않는다
+    res.json(toMatchSessionDetail(updated, activePlayersById, now));
   } catch (err) {
     sendMatchSessionFailure(res, err);
   }
@@ -568,7 +625,8 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/participants", async (r
       );
     }
     // 한 명만 추가(ON CONFLICT DO NOTHING)하므로 동시에 다른 회원을 추가해도 서로 덮어쓰지 않는다.
-    await matchRepository.addSessionParticipants(sessionId, [playerId]);
+    // 회원 세션 정원이 찼으면 409(이미 참여자면 그대로 성공)
+    await matchRepository.addSessionParticipantWithinCapacity(sessionId, playerId);
     res.json(await requireMatchSessionDetail(sessionId, now));
   } catch (err) {
     sendMatchSessionFailure(res, err);
@@ -613,7 +671,18 @@ matchSessionsRouter.post("/api/match-sessions/:sessionId/guests", async (req, re
     const sessionId = req.params.sessionId;
     const now = new Date();
     await matchRepository.cleanupExpired(now);
-    await requireOpenSessionForParticipants(sessionId, now);
+    const session = await requireOpenSessionForParticipants(sessionId, now);
+    // 정원이 찼으면 Auth 계정을 만들기 전에 409로 막는다. 동시 요청은 저장소의 조건부 insert가 한 번 더 막는다.
+    // 인원은 세션 응답 participants와 같은 활성 회원 수(게스트 포함)다
+    if (session.capacity != null) {
+      const activePlayersById = await loadActivePlayersById();
+      const activeCount = session.participantIds.filter((id) =>
+        activePlayersById.has(id),
+      ).length;
+      if (activeCount >= session.capacity) {
+        throw new MatchSessionRequestError(SESSION_FULL_MESSAGE, 409);
+      }
+    }
     const guest = await authService.createGuestPlayer({
       username,
       addedByPlayerId: decoded.playerId,

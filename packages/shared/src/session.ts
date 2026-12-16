@@ -35,6 +35,33 @@ export const DEFAULT_MATCH_LOCATION = REGULAR_SESSION_LOCATION;
 /** 회원이 만드는 세션의 이름·장소 최대 글자 수(`Array.from(value).length` 기준) */
 export const MATCH_SESSION_NAME_MAX_LENGTH = 30;
 export const MATCH_SESSION_LOCATION_MAX_LENGTH = 30;
+
+/** 회원 세션 정원(참여자 수, 게스트 포함)의 하한. 복식 한 판을 할 수 있는 인원이다 */
+export const MATCH_SESSION_CAPACITY_MIN = 4;
+/** 회원 세션 정원의 상한 */
+export const MATCH_SESSION_CAPACITY_MAX = 20;
+/** 정원이 찬 세션에 참여자·게스트를 더하려 할 때의 409 문구 */
+export const SESSION_FULL_MESSAGE = "정원이 찼어요.";
+
+/** 정원 값이 MATCH_SESSION_CAPACITY_MIN~MAX 정수면 true(null은 제한 없음이라 따로 본다) */
+export const isValidSessionCapacity = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= MATCH_SESSION_CAPACITY_MIN &&
+  value <= MATCH_SESSION_CAPACITY_MAX;
+
+/** 참여 인원 표기. 정원이 있으면 "5/8", 없으면 "5"(뒤에 "명"·"명 참여"를 붙여 쓴다) */
+export const formatParticipantCount = (
+  count: number,
+  capacity: number | null,
+): string => (capacity != null ? `${count}/${capacity}` : `${count}`);
+
+/** 정원이 있고 참여자 수가 정원 이상이면 true. 정원보다 많은 참여자(정원 예외 경로·정원을 줄인 경우)도 찬 것이다 */
+export const isSessionFull = (session: {
+  capacity: number | null;
+  participants: readonly unknown[];
+}): boolean =>
+  session.capacity != null && session.participants.length >= session.capacity;
 /** 점수 없는 진행 중 경기가 무효로 삭제되기까지의 시간(시작 시각 기준) */
 export const IN_PROGRESS_MATCH_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 /** 시작 2시간이 지나 무효가 된 진행 중 경기에 점수를 넣으려 할 때 api·web이 보이는 문구 */
@@ -496,6 +523,8 @@ export interface MatchSessionDetail {
   isToday: boolean;
   /** active 회원만 */
   participants: MatchSessionMember[];
+  /** 회원 세션의 정원(게스트 포함 참여자 수). 정원이 없거나 회원 세션이 아니면 null */
+  capacity: number | null;
   matchCount: number;
   /**
    * 대회 세션의 최종 순위(순위 오름차순). 대회가 아닌 세션은 생략.
@@ -541,7 +570,37 @@ export interface CreateMatchSessionRequest {
    */
   startTime?: string;
   endTime?: string;
+  /** 정원(MATCH_SESSION_CAPACITY_MIN~MAX 정수). 생략·null이면 제한 없음, 그 밖의 값은 400 */
+  capacity?: number | null;
 }
+
+/**
+ * PATCH /api/match-sessions/:sessionId 요청(회원 세션 수정). 생략한 필드는 그대로 둔다. 응답은 MatchSessionDetail.
+ * 활성 정회원 누구나, 끝나기 전·완료 전 회원 세션만 고친다(isMatchSessionEditable). 날짜·시각 규칙은 회원 세션 만들기와 같다
+ */
+export interface UpdateMatchSessionRequest {
+  name?: string;
+  location?: string;
+  /** KST 날짜 키(YYYY-MM-DD). 바꿀 때만 오늘 이후여야 하고, 경기가 있는 세션은 바꿀 수 없다(409) */
+  dateKey?: string;
+  /** "HH:MM" KST. 둘 다 보내거나 둘 다 생략한다. 둘 다 null이면 시각 없는 세션 */
+  startTime?: string | null;
+  endTime?: string | null;
+  /** 정원. null이면 제한 없음. 지금 참여자보다 작게 바꿔도 기존 참여자는 그대로 둔다 */
+  capacity?: number | null;
+}
+
+/**
+ * 회원이 세션을 고칠 수 있으면 true. 회원 세션이고, 완료 전이며, 끝나기 전(getSessionEndsAt)일 때다.
+ * 서버 PATCH /api/match-sessions/:sessionId 검증과 웹 편집 버튼 노출이 같이 쓴다(게스트 여부는 호출부가 본다)
+ */
+export const isMatchSessionEditable = (
+  session: { kind: MatchSessionKind; date: Date } & SessionEndSource,
+  now: Date,
+): boolean =>
+  session.kind === "custom" &&
+  !session.completedAt &&
+  now.getTime() < getSessionEndsAt(session.kind, session.date, session).getTime();
 
 /** GET /api/match-sessions/upcoming 응답 */
 export interface UpcomingMatchSessionsResponse {
@@ -583,6 +642,8 @@ export interface AdminCreateMatchSessionRequest extends CreateMatchSessionReques
   kind: MatchSessionKind;
   /** 대회 세션만. 생략하면 manual. 대회가 아닌 종류에 보내면 400 */
   placementMethod?: TournamentPlacementMethod;
+  /** 회원 세션만. 생략·null이면 제한 없음. 회원 세션이 아닌 종류에 정원을 보내면 400 */
+  capacity?: number | null;
 }
 
 /**
@@ -605,6 +666,11 @@ export interface AdminUpdateMatchSessionRequest {
   endTime?: string | null;
   /** 바꾼 뒤 종류가 대회일 때만(아니면 400). 보내면 같은 값이어도 placementsOverridden이 false가 된다 */
   placementMethod?: TournamentPlacementMethod;
+  /**
+   * 정원. null이면 제한 없음. 바꾼 뒤 종류가 회원 세션일 때만 숫자를 받는다(아니면 400).
+   * 회원 세션이 아닌 종류로 바꾸면 정원을 지운다
+   */
+  capacity?: number | null;
 }
 
 /** 정기 세션을 만들지 않는 날(공휴일·정기 쉬는 날) */

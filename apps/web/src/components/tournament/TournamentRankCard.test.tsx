@@ -27,6 +27,7 @@ const makeSession = (
   endTime: "18:00",
   completedAt: null,
   lastRecommendedStart: null,
+  capacity: null,
   isToday: false,
   participants: [member("alice"), member("bob"), member("carol")] as MatchSessionDetailInfo["participants"],
   matchCount: 6,

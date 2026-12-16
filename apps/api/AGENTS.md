@@ -142,8 +142,16 @@
   - 종료 < 시작이면 다음 날 종료.
   - 오늘 세션의 시작 시각이 지금보다 이르면 400.
   - 세션 날짜는 시작 시각의 날짜이고 세션 시각(`date`)은 시작 시각과 상관없이 그날 00:00 KST라, 같은 날 같은 이름은 409.
+  - 선택 `capacity`(정원, 4~20 정수, 생략·null은 제한 없음)가 그 밖의 값이면 400(루트 `AGENTS.md` "회원 세션 정원").
+- 회원 세션 수정 `PATCH /api/match-sessions/:sessionId` `{ name?, location?, dateKey?, startTime?, endTime?, capacity? }`: 200 `MatchSessionDetail`
+  - 생략한 필드는 그대로 둔다. 활성 정회원 누구나, 게스트 403(`GUEST_FORBIDDEN_MESSAGE`).
+  - 없는 세션 404, id 형식 오류 400, 회원 세션이 아니면 409, 끝난 세션(`getSessionEndsAt` ≤ 지금)·완료한 세션이면 409(`isMatchSessionEditable`).
+  - 날짜·시각은 관리자 수정과 같다(`resolveSessionScheduleUpdate`): 지난 날짜 400, 시각은 둘 다 보내거나 둘 다 생략(둘 다 null이면 시각 없음), 경기가 있으면 날짜 409, 날짜나 시작 시각이 바뀌고 오늘 세션 시작이 지금보다 이르면 400, 날짜·시각이 바뀌면 완료 시각을 지운다.
+  - 이름·장소가 비었거나 30자를 넘으면 400, 같은 날 같은 이름 409, 정원이 4~20 정수·null이 아니면 400.
+  - 정원을 지금 인원보다 작게 바꿔도 받는다. 구글 캘린더(`onSessionsChanged`)에 반영한다.
 - 세션 응답의 `startTime`·`endTime`은 정기 세션이면 18:00~21:00, 시각 없이 만든 회원 세션이면 null
 - 세션 응답의 `completedAt`은 회원이 세션을 완료한 시각이고, 완료 전이면 null
+- 세션 응답의 `capacity`는 회원 세션 정원이고, 정원이 없거나 회원 세션이 아니면 null
 - 세션 응답 `MatchSessionDetail`의 `lastRecommendedStart`는 그 세션에서 마지막으로 추천 매칭을 시작한 기록 `{ playerId, username, startedAt }`이다.
   - 시작한 적 없거나 시작한 회원이 비활성·삭제면 null. 시작한 회원은 세션 참여자가 아닐 수 있다.
   - `startedAt`은 그때 만든 경기의 `matchStartsAt`과 같은 시각(초 단위 저장)이다.
@@ -206,16 +214,17 @@
     - 랭킹 원천을 못 읽으면 특수 유형 가산점 없이(남복·여복·혼복 가산점은 그대로) 추천하고 `specialMatch`는 모두 null이다. 요청은 실패하지 않는다.
 - 참여자 한 명씩 추가 `POST /api/match-sessions/:sessionId/participants`·삭제 `DELETE /api/match-sessions/:sessionId/participants/:playerId`
   - 활성 회원 누구나·대리 가능(게스트는 본인만), 오늘·미래 세션만(지난 세션 403), 멱등.
+  - 추가는 회원 세션 정원이 찼으면 409 "정원이 찼어요."다(이미 참여자면 200). 인원 확인과 추가는 조건부 insert 한 문장이다.
   - 삭제는 그 선수가 그 세션의 진행 중 경기(점수 없는 created, 시작했고 만료 전)에 있으면 409 "경기 중에는 참여를 취소할 수 없어요."다. 다른 세션 경기 중이면 빠질 수 있다.
 - 게스트 추가 `POST /api/match-sessions/:sessionId/guests` `{ username }`
   - 그 아이디로 게스트를 만들고 세션 참여자로 넣어 201 `Player`.
   - 같은 아이디로 Auth 계정(임시 비밀번호 `ADMIN_ISSUED_PASSWORD`, 첫 로그인 비밀번호 변경 강제)을 함께 만든다. DB 저장이 실패하면 만든 Auth 사용자를 지운다.
-  - 세션 규칙은 참여자 추가와 같다.
+  - 세션 규칙은 참여자 추가와 같다. 정원이 찼으면 Auth 계정을 만들기 전에 409 "정원이 찼어요."이고, 동시 요청은 저장 트랜잭션의 조건부 insert가 막아 만든 Auth 사용자를 지운다.
   - `isValidUsername` 실패 400, 대소문자 무시 중복(같은 이메일 Auth 사용자 포함) 409.
   - 추가한 회원·세션을 저장한다.
 - 게스트 세션의 쓰기 제한: 아래 요청은 로그인한 게스트면 403(`FORBIDDEN`, `GUEST_FORBIDDEN_MESSAGE`)이다.
   - `POST /api/matches`, `POST /api/matches/start`, `POST /api/matches/:matchId/start`, `PUT·DELETE /api/matches/:matchId`
-  - `POST /api/match-sessions`, `POST /api/match-sessions/regular/today`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/recommended-matches`, `POST /api/match-sessions/:sessionId/complete`, `POST /api/match-sessions/:sessionId/guests`
+  - `POST /api/match-sessions`, `PATCH /api/match-sessions/:sessionId`, `POST /api/match-sessions/regular/today`, `POST /api/match-sessions/:sessionId/matches`, `POST /api/match-sessions/:sessionId/recommended-matches`, `POST /api/match-sessions/:sessionId/complete`, `POST /api/match-sessions/:sessionId/guests`
   - 참여자 추가·삭제는 본인(`playerId`가 자기 id)만 되고 다른 회원이면 403이다.
 
 ## 랭킹·세션 리포트
@@ -377,6 +386,7 @@
   - `sessions`·`players`: `POST /api/match-sessions/:sessionId/guests`
   - `sessions`·`achievements`(세션 지배자·무패 세션 확정): `POST /api/match-sessions/:sessionId/complete`
   - `sessions`·`achievements`(칭찬 수·칭찬 업적): `POST /api/match-sessions/:sessionId/praise`
+  - `sessions`·`matches`(경기 응답에 실리는 세션 이름·장소·시각): `PATCH /api/match-sessions/:sessionId`
   - `sessions`: 그 밖의 `/api/match-sessions*`, `/api/cron/*`, `/api/admin/regular-session-skips*`
   - `sessions`·`achievements`(순위 업적): `PUT /api/admin/match-sessions/:sessionId/placements`
   - `sessions`·`matches`: `POST /api/admin/match-sessions/:sessionId/bracket-matches`
@@ -442,14 +452,17 @@
 ### 세션
 
 - 목록 `GET /api/admin/match-sessions`
+- 관리자 세션 응답 `ManagedMatchSession`의 `capacity`는 회원 세션 정원(없거나 회원 세션이 아니면 null)이다.
 - 관리자 세션 응답 `ManagedMatchSession`에는 종류와 상관없이 순위 방식 `placementMethod`(기본 `manual`)와 관리자 정정 여부 `placementsOverridden`이 항상 있다(`match_sessions.placement_method`·`placements_overridden`).
   - 순위는 저장하지 않고 방식·정정 여부만 저장한다.
-- 만들기 `POST /api/admin/match-sessions` `{ kind, name, location, dateKey?, startTime?, endTime?, placementMethod? }`: 응답 `ManagedMatchSession`
+- 만들기 `POST /api/admin/match-sessions` `{ kind, name, location, dateKey?, startTime?, endTime?, placementMethod?, capacity? }`: 응답 `ManagedMatchSession`
   - `placementMethod`는 대회 세션만 받고, 생략하면 `manual`이다. 대회가 아닌 종류에 보내거나 `manual`·`rating_rise`가 아니면 400.
+  - `capacity`(정원)는 회원 세션만 받는다. 다른 종류에 숫자를 보내거나 4~20 정수·null이 아니면 400.
   - 회원·대회 세션은 회원 세션 생성과 같은 규칙이다.
   - 정기 세션은 그 날짜의 직접 만든 정기 세션(18:00~21:00, 보낸 시각 무시, `autoCreated` false)이 된다. 정기 요일(월·목)이 아니면 400, 이미 그날 정기 세션이 있거나 공휴일이면 409.
   - 정기 쉬는 날에도 만들고 쉬는 날 기록은 그대로 둔다.
-- 수정 `PATCH /api/admin/match-sessions/:sessionId` `{ name?, location?, kind?, dateKey?, startTime?, endTime?, placementMethod? }`
+- 수정 `PATCH /api/admin/match-sessions/:sessionId` `{ name?, location?, kind?, dateKey?, startTime?, endTime?, placementMethod?, capacity? }`
+  - 정원 `capacity`는 바꾼 뒤 종류가 회원 세션일 때만 숫자를 받고(아니면 400), 회원 세션이 아닌 종류로 바꾸면 정원을 지운다. 날짜·시각 규칙은 회원 세션 수정과 같은 `resolveSessionScheduleUpdate`다.
   - 이름·장소·종류는 지난 세션을 포함한 모든 세션에서 고친다.
   - 날짜·시각은 오늘·미래의 정기가 아닌 세션(바꾼 뒤 종류 기준)만, 아니면 409. 경기가 있는 세션은 날짜 409.
   - 날짜·시각이 실제로 바뀌면 완료 시각을 지운다.

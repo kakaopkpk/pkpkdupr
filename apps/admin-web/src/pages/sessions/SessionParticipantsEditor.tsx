@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
 import type { AdminPlayer } from "@pkpkdupr/shared/player";
-import type { MatchSessionDetail } from "@pkpkdupr/shared/session";
+import {
+  formatParticipantCount,
+  type MatchSessionDetail,
+} from "@pkpkdupr/shared/session";
 import { addSessionParticipant, removeSessionParticipant } from "../../api/sessions";
 import { Button } from "../../components/ui/Button";
 import { InlineError } from "../../components/ui/InlineError";
@@ -50,7 +53,8 @@ export const SessionParticipantsEditor: React.FC<{
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-pk-12 font-bold text-pk-muted">
-          참여자 {detail.participants.length}
+          {/* 회원 세션 정원. 관리자도 정원이 차면 회원 참여 API가 409로 막는다 */}
+          참여자 {formatParticipantCount(detail.participants.length, detail.capacity)}
         </h3>
         <Button
           size="sm"
