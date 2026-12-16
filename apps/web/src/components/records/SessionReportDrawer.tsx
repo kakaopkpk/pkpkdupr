@@ -161,8 +161,9 @@ export interface SessionReportDrawerProps {
  * - 끝난 일반 세션: 일정 탭 지난 세션 카드(누를 수 없음) → 리포트 → "경기".
  *   리포트가 없으면(완료 경기 없이 끝남) 버튼 없는 블루 카드
  * 끝난 세션 머리 카드에는 내 기록을 넣지 않는다. 내 기록은 리포트의 내 평점 카드에만 있다.
- * 머리 오른쪽 카카오톡 공유 아이콘은 끝나기 전이면 초대 카드, 끝났으면 결과 카드를 바로 보낸다.
- * 리포트가 있는 끝난 세션은 화면 머리 오른쪽 위 공유 아이콘으로 리포트 공유 시트(세션 요약·내 기록 이미지)를 연다.
+ * 머리 오른쪽 카카오톡 아이콘은 끝나기 전이면 초대(봉투) 카드, 리포트가 있는 끝난 세션이면 결과(링크) 카드를 바로 보낸다.
+ * 리포트가 있는 끝난 세션은 그 오른쪽 공유 아이콘으로 리포트 공유 시트(세션 요약·내 기록 이미지)를 연다.
+ * 리포트가 없는 끝난 세션은 머리 오른쪽 아이콘이 없다.
  * 리포트 카드는 데이터가 있는 것만 보인다.
  */
 export default function SessionReportDrawer({
@@ -371,6 +372,15 @@ export default function SessionReportDrawer({
         : null,
     [playerId, report],
   );
+  // 머리 카카오톡 카드. 끝나기 전은 초대, 리포트가 있는 끝난 세션은 결과이고, 리포트가 없는 끝난 세션은 보내지 않는다
+  const kakaoShareRequest =
+    loadState.kind !== "ready"
+      ? null
+      : !loadState.isEnded
+        ? buildSessionKakaoShare(loadState.session, { isEnded: false })
+        : report
+          ? buildSessionKakaoShare(loadState.session, { isEnded: true, counts: report.session })
+          : null;
   // 공유 이미지 내용. 리포트가 있는 끝난 세션만 공유한다
   const username = player?.username;
   const summaryShareTarget = useMemo(
@@ -586,7 +596,8 @@ export default function SessionReportDrawer({
         onBack={close}
         headerRight={
           loadState.kind === "ready" ? (
-            // 순서는 [편집][카카오톡 공유][리포트 공유]다. 편집은 끝나기 전, 리포트 공유는 끝난 뒤라 함께 최대 둘이다
+            // 끝나기 전은 [편집][초대], 리포트가 있는 끝난 세션은 [링크(결과 카드)][리포트 공유]다.
+            // 리포트가 없는 끝난 세션은 보낼 결과도 열 시트도 없어 아이콘이 없다
             <>
               {editableSession ? (
                 <HeaderIconButton
@@ -598,15 +609,12 @@ export default function SessionReportDrawer({
                   <EditIcon size={22} />
                 </HeaderIconButton>
               ) : null}
-              <SessionKakaoShareButton
-                isEnded={loadState.isEnded}
-                request={buildSessionKakaoShare(
-                  loadState.session,
-                  loadState.isEnded
-                    ? { isEnded: true, counts: loadState.report?.session ?? null }
-                    : { isEnded: false },
-                )}
-              />
+              {kakaoShareRequest ? (
+                <SessionKakaoShareButton
+                  isEnded={loadState.isEnded}
+                  request={kakaoShareRequest}
+                />
+              ) : null}
               {summaryShareTarget ? (
                 <SessionShareHeaderButton onPress={() => setIsShareOpen(true)} />
               ) : null}

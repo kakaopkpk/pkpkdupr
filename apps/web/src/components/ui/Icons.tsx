@@ -174,7 +174,7 @@ export const MoonIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-/** 사람 + 더하기 (게스트 추가, 세션 상세 머리 카카오톡 초대) */
+/** 사람 + 더하기 (게스트 추가) */
 export const PersonAddIcon: React.FC<{
   className?: string;
   size?: number;
@@ -264,8 +264,8 @@ export const ShareIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
-/** 말풍선(카카오톡 결과 공유). 끝난 세션 상세 머리에서 리포트 공유(상자 + 화살표)와 구분한다 */
-export const ChatBubbleIcon: React.FC<{ size?: number; className?: string }> = ({
+/** 봉투(초대장). 끝나기 전 세션 상세 머리의 카카오톡 초대에 쓴다 */
+export const EnvelopeIcon: React.FC<{ size?: number; className?: string }> = ({
   size = 18,
   className,
 }) => (
@@ -281,11 +281,12 @@ export const ChatBubbleIcon: React.FC<{ size?: number; className?: string }> = (
     strokeLinejoin="round"
     className={cx("shrink-0", className)}
   >
-    <path d="M12 4.5c-4.7 0-8.5 2.9-8.5 6.6 0 2.4 1.6 4.5 4 5.7l-.9 3.2 3.7-2.4c.6.1 1.1.1 1.7.1 4.7 0 8.5-2.9 8.5-6.6S16.7 4.5 12 4.5z" />
+    <rect x="3" y="5.5" width="18" height="13" rx="2" />
+    <path d="m3.8 7.2 8.2 5.8 8.2-5.8" />
   </svg>
 );
 
-/** 체인 두 고리(링크 복사). 규칙 안내 머리에 쓴다 */
+/** 체인 두 고리. 규칙 안내 머리 링크 복사와 끝난 세션 상세 머리 카카오톡 결과 공유에 쓴다 */
 export const LinkIcon: React.FC<{ size?: number; className?: string }> = ({
   size = 18,
   className,

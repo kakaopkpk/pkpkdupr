@@ -152,12 +152,12 @@
       - 세션 상세에는 내 새 업적 카드가 없다. 업적은 홈 소식·업적 축하·나 탭에서 본다.
       - 하이라이트는 칭찬 섹션 `praise/SessionPraiseSection`이다(섹션 제목만 "하이라이트"). 끝난 세션이 칭찬하는 세션(`isSessionPraiseEnabled`)이면 리포트와 함께 `GET /api/match-sessions/:sessionId/praise`를 읽고, 후보가 없으면 섹션이 없다. 칭찬을 못 읽으면 보이던 칭찬을 두고 화면은 그대로 그린다.
       - 끝난 세션 머리 카드는 `mine`을 넘기지 않는다(내 기록 띠·줄 없음). 내 기록은 `LastSessionMeCard` 하나만 보인다.
-      - 머리 오른쪽은 세션을 불러온 뒤 [편집(끝나기 전 회원 세션)][카카오톡 공유][리포트 공유(끝난 세션)] 순서다. 모양·문구는 `docs/design.md` "세션 링크".
-        - 카카오톡 공유 아이콘은 `session/SessionKakaoShareButton`이다. 끝나기 전은 `PersonAddIcon`(초대), 끝난 세션은 `ChatBubbleIcon`(결과)이고, 누르면 고르는 시트 없이 `lib/kakaoShare`의 `sendKakaoShare`(`Kakao.Share.sendCustom`)를 부른다.
+      - 머리 오른쪽은 세션을 불러온 뒤 끝나기 전 [편집(회원 세션)][초대], 리포트가 있는 끝난 세션 [링크][리포트 공유]이고, 리포트가 없는 끝난 세션은 아이콘이 없다. 모양·문구는 `docs/design.md` "세션 링크".
+        - 카카오톡 공유 아이콘은 `session/SessionKakaoShareButton`이다. 끝나기 전은 `EnvelopeIcon`(초대), 끝난 세션은 `LinkIcon`(결과)이고, 누르면 고르는 시트 없이 `lib/kakaoShare`의 `sendKakaoShare`(`Kakao.Share.sendCustom`)를 부른다.
         - 카드(템플릿 ID·`TITLE`·`DESCRIPTION`·`SESSION_ID`)는 `session/sessionKakaoShare`의 `buildSessionKakaoShare`가 상세 응답 세션과 리포트 `session`(참여 수·경기 수)으로 만든다.
         - 빌드 env `VITE_KAKAO_JS_KEY`가 없으면 아이콘을 그리지 않는다. 아이콘이 보일 때 SDK를 미리 불러 둔다(누른 뒤 불러오면 iOS Safari가 카카오톡을 열지 않을 수 있음). 열지 못하면 "카카오톡 공유를 열지 못했어요" 토스트이고 링크 복사로 대신하지 않는다.
       - `joinOnOpen`(세션 링크 `?join=1`)으로 열었으면 `session/useSessionJoinOnOpen`이 처음 세션을 받은 뒤 한 번 `addMatchSessionParticipant`를 부른다. 끝난 세션이면 하지 않고, 이미 참여 중이면 요청 없이 토스트만이다. 문구·오류 판정(`RequestError` 409 정원 마감, 403 지난 세션은 알리지 않음)은 `session/sessionJoinOnOpen`, 네트워크 오류는 `createSaveFailureRetry`의 저장 실패 토스트다.
-      - 리포트가 있는 끝난 세션은 카카오톡 공유 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
+      - 리포트가 있는 끝난 세션은 링크 아이콘 오른쪽 공유 아이콘으로 `records/SessionReportShareSheet`를 연다. 내용은 `lib/sessionReportShare`가 리포트·칭찬 응답으로 만들고(새 API 없음), 이미지는 `records/sessionReportShareImage`, 미리 만들기·공유는 `hooks/useSessionReportShare`다.
     - `record/`: 경기 기록 시트. 새 경기는 자리가 다 차면(`getSlotTeams`) `hooks/useSpecialMatchPreview`로 `GET /api/special-match-preview`를 물어, 선수 고르기 제목 줄 오른쪽에 `ui/SpecialMatchLabel`의 `SpecialMatchPill`, 점수 단계 제목 줄 오른쪽에 `SpecialMatchLabel`을 둔다. 같은 구성은 다시 묻지 않고, 응답 전·실패·고치는 경기면 없다. 완료 단계는 이 경기로 참가자 전원이 받은 업적을 띠(`match/MatchAchievementRow`)로 보이고, 그중 내 새 업적만 화면 전체 축하 연출 `AchievementCelebration`으로 띄우고 닫으면 확인 처리
       - 새 경기(`editingMatchId` 없음)는 플레이어 선택(`footerMode` new)·점수 단계 하단 버튼 위에 `ui/RatedMatchRow`("경기" 평점 반영 줄)를 둔다. 모양은 `docs/design.md` "경기 기록·수정".
         - 회원 선택(`ratedChoice`, 기본 꺼짐)과 고정값을 따로 두고, 보이는 값은 `lib/ratedMatch`의 `resolveRatedSelection`이 정한다. 고정이 풀리면 마지막 선택으로 돌아간다.

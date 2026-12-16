@@ -62,12 +62,12 @@ export const getSessionResultDescription = (
   ]);
 
 /**
- * 세션 상세 머리 공유 아이콘이 여는 카드. 끝나기 전이면 초대, 끝났으면 결과다.
- * 결과 숫자는 리포트 값이고, 리포트가 없으면(완료 경기 없이 끝남) 참여자 수와 0경기다
+ * 세션 상세 머리 카카오톡 아이콘이 여는 카드. 끝나기 전이면 초대, 끝났으면 결과다.
+ * 결과 숫자는 리포트 값이다. 리포트가 없는(완료 경기 없이 끝난) 세션은 결과 카드를 보내지 않는다
  */
 export const buildSessionKakaoShare = (
   session: SessionShareSource,
-  result: { isEnded: false } | { isEnded: true; counts: SessionResultCounts | null },
+  result: { isEnded: false } | { isEnded: true; counts: SessionResultCounts },
 ): KakaoShareRequest => {
   if (!result.isEnded) {
     return {
@@ -83,13 +83,7 @@ export const buildSessionKakaoShare = (
     templateId: SESSION_RESULT_TEMPLATE_ID,
     templateArgs: {
       TITLE: session.name,
-      DESCRIPTION: getSessionResultDescription(
-        session,
-        result.counts ?? {
-          participantCount: session.participants.length,
-          matchCount: 0,
-        },
-      ),
+      DESCRIPTION: getSessionResultDescription(session, result.counts),
       SESSION_ID: session.id,
     },
   };
