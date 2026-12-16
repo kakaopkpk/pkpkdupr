@@ -17,16 +17,16 @@ const normalizeBasePath = (value: string | undefined) => {
 
 const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
+const devPort = 8080;
+
 /**
- * 링크 미리보기(og:url·og:image)에 쓰는 사이트 절대 주소. 끝은 `/`다.
- * 미리보기 수집기는 상대 주소를 읽지 못해 Pages 빌드가 `VITE_SITE_URL`(origin + base)로 넘긴다
- * (`scripts/pages/assemble.sh`). 없으면 로컬 dev 주소다.
+ * 링크 미리보기(og:url·og:image)에 쓰는 사이트 절대 주소(origin + base). 미리보기 수집기는 상대 주소를 읽지 못한다.
+ * Pages 빌드가 `VITE_SITE_ORIGIN`을 넘기고(`scripts/pages/assemble.sh`), 없으면 로컬 dev 주소다.
  */
-const siteUrl = (() => {
-  const value = process.env.VITE_SITE_URL?.trim();
-  if (!value) return `http://localhost:8080${basePath}`;
-  return value.endsWith("/") ? value : `${value}/`;
-})();
+const siteOrigin =
+  process.env.VITE_SITE_ORIGIN?.trim().replace(/\/+$/, "") ||
+  `http://localhost:${devPort}`;
+const siteUrl = `${siteOrigin}${basePath}`;
 
 const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -60,17 +60,11 @@ const appVersion = (() => {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
+    // index.html의 `%VITE_SITE_URL%`도 이 값으로 바뀐다(Vite html env 치환)
+    "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
   },
   base: basePath,
   plugins: [
-    {
-      // index.html의 `__SITE_URL__`을 사이트 절대 주소로 바꾼다(링크 미리보기 og 태그).
-      name: "pkpkdupr-site-url",
-      transformIndexHtml: {
-        order: "pre",
-        handler: (html) => html.replaceAll("__SITE_URL__", siteUrl),
-      },
-    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -196,7 +190,7 @@ export default defineConfig({
   },
   server: {
     host: "0.0.0.0",
-    port: 8080,
+    port: devPort,
     proxy: {
       "/api": {
         target: "http://localhost:4000",

@@ -81,7 +81,7 @@ pnpm lint                        # 루트 eslint.config.mjs로 전체 워크스�
 - `apps/web/AGENTS.md`의 모바일·PWA·UI 세부 규칙(디자인 규칙 포함)을 함께 따릅니다. `apps/web/CLAUDE.md`가 그 문서를 불러오므로 web 파일을 다루면 자동으로 읽힙니다.
 - 모바일 고정 하단 UI는 `env(safe-area-inset-bottom)`과 `--app-keyboard-offset`을 고려합니다. 스크롤 소유자는 `app-tab-panel-scroll-area`입니다.
 - PWA 아이콘은 URL 기반입니다. 아이콘을 변경하면 `apps/web/index.html`의 favicon/Apple touch icon과 `apps/web/vite.config.ts`의 manifest·`includeAssets`를 같이 확인합니다.
-- 링크 미리보기 og·twitter 태그는 `apps/web/index.html`의 `og:start`~`og:end` 묶음 하나이고, 절대 주소는 `__SITE_URL__`을 빌드가 바꿉니다(`docs/deploy.md` "링크 미리보기"). 문구·이미지 규칙은 `docs/design.md` "링크 미리보기"입니다.
+- 링크 미리보기 og 태그는 `apps/web/index.html`의 `og:start`~`og:end` 묶음 하나이고, 절대 주소는 `%VITE_SITE_URL%`을 빌드가 바꿉니다(`docs/deploy.md` "링크 미리보기"). 문구·이미지 규칙은 `docs/design.md` "링크 미리보기"입니다.
 
 ## API와 도메인 계약
 
