@@ -12,20 +12,16 @@ import {
 } from "./useRulesGuideCarousel";
 import "./rulesGuide.css";
 
-/** 머리 오른쪽 링크 아이콘(로그인 없이 보는 /rules 링크 복사)과 "지금 장 / 전체 장" */
-export const RulesGuideHeaderRight: React.FC<{ activeIndex: number }> = ({
-  activeIndex,
-}) => (
-  <>
-    <LinkCopyHeaderButton
-      label="규칙 안내 링크 복사"
-      url={getRulesGuideUrl()}
-      copiedMessage="링크를 복사했어요"
-    />
-    <span className="pr-2 text-pk-13 font-bold tabular-nums text-pk-sub">
-      {activeIndex + 1} / {CARD_COUNT}
-    </span>
-  </>
+/**
+ * 머리 오른쪽 링크 아이콘(로그인 없이 보는 /rules 링크 복사). 세션 상세 머리처럼 맨 오른쪽 끝에 붙는다.
+ * 지금 장은 위치 점과 카드의 섹션 라벨이 보여 머리에 쪽수를 두지 않는다
+ */
+export const RulesGuideHeaderRight: React.FC = () => (
+  <LinkCopyHeaderButton
+    label="규칙 안내 링크 복사"
+    url={getRulesGuideUrl()}
+    copiedMessage="링크를 복사했어요"
+  />
 );
 
 /** 하단 이전·다음 버튼. 마지막 카드의 주 버튼은 lastLabel을 보이고 onLast를 부른다 */
